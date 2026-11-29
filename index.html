@@ -700,6 +700,19 @@ body.calc-on .sheet.ed{height:auto;bottom:var(--calch,300px)}
 body.calc-on .sheet.ed #sb{padding-bottom:16px}
 body.calc-on .sheet.ed .efbar{padding-bottom:10px}
 body.kb-on .sheet.ed{height:auto;bottom:var(--kbh,0px)}
+.sheet.ed[data-k="tr"]>.sh{flex:none;padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:4px}
+.sheet.ed[data-k="tr"]>#sb{flex:1;min-height:0;align-content:start;gap:8px;padding-top:6px!important;padding-bottom:8px}
+.sheet.ed[data-k="tr"] .mtabs{margin-top:0;margin-bottom:0}
+.sheet.ed[data-k="tr"] .transfer-account{gap:4px;padding-block:8px}
+.sheet.ed[data-k="tr"] .transfer-account-icon{width:64px;height:64px}
+.sheet.ed[data-k="tr"] .transfer-amounts{row-gap:4px}
+.sheet.ed[data-k="tr"] .field{gap:2px}
+.sheet.ed[data-k="tr"] .in{min-height:44px;padding-block:7px}
+.sheet.ed[data-k="tr"] .transfer-posting .in,.sheet.ed[data-k="tr"] .transfer-posting .mbtn{min-height:44px;font-size:14px;padding-inline:6px}
+.sheet.ed[data-k="tr"] .editor-actions>.btn{min-height:44px}
+.sheet.ed[data-k="tr"]>.efbar{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+.sheet.ed[data-k="tr"]>.efbar .btn{min-height:48px}
+body.calc-on .sheet.ed[data-k="tr"]>.efbar,body.kb-on .sheet.ed[data-k="tr"]>.efbar{padding-bottom:6px}
 /* 首頁 */
 .calnav{display:flex!important;margin:0 0 2px}
 .calnav .ibtn{width:40px;height:40px}
@@ -2077,7 +2090,7 @@ function renderEditor(){
     if(md==='rep')return modeControl;
     if(md==='inst'&&canI)return modeControl;
     if(ei)return f.dep?`<div class="grid2"><label class="field"><span>總金額（上面金額＝訂金）</span><input class="in num" id="f-depT" data-f="depT" data-calc inputmode="${CALC_IM}" value="${esc(f.depT||'')}"></label><label class="field"><span>尾款預計日期</span><input class="in" type="date" id="f-depD" data-f="depD" value="${esc(f.depD||'')}"></label></div>`:'';
-    return modeControl+`<div class="grid2">${postSel}<label class="field"><span>訂金尾款追蹤</span><select class="in" id="f-dep" data-act-change="ef-dep"><option value="">關閉</option><option value="1" ${f.dep?'selected':''}>開啟</option></select></label></div>${f.dep?`<div class="grid2"><label class="field"><span>總金額（上面金額＝訂金）</span><input class="in num" id="f-depT" data-f="depT" data-calc inputmode="${CALC_IM}" value="${esc(f.depT||'')}"></label><label class="field"><span>尾款預計日期</span><input class="in" type="date" id="f-depD" data-f="depD" value="${esc(f.depD||'')}"></label></div><div class="hint">存檔後先記訂金；尾款（總金額－訂金）會放進鈴鐺的待入帳清單，付款時點「入帳」即可。</div>`:''}`})():''}
+    return `<div class="grid3 transfer-posting">${modeControl}${postSel}<label class="field"><span>訂金尾款追蹤</span><select class="in" id="f-dep" data-act-change="ef-dep"><option value="">關閉</option><option value="1" ${f.dep?'selected':''}>開啟</option></select></label></div>${f.dep?`<div class="grid2"><label class="field"><span>總金額（上面金額＝訂金）</span><input class="in num" id="f-depT" data-f="depT" data-calc inputmode="${CALC_IM}" value="${esc(f.depT||'')}"></label><label class="field"><span>尾款預計日期</span><input class="in" type="date" id="f-depD" data-f="depD" value="${esc(f.depD||'')}"></label></div><div class="hint">存檔後先記訂金；尾款（總金額－訂金）會放進鈴鐺的待入帳清單，付款時點「入帳」即可。</div>`:''}`})():''}
   ${f._dupMsg?`<div class="note alert" id="ef-dup"><div class="grow"><b>可能重複</b>：同帳戶已有 ${f._dupMsg}。確定不是同一筆，再按一次「儲存」。</div></div>`:''}
   ${f._edit&&efRule(f)?`<div class="note" style="flex-wrap:wrap"><div class="grow">這是週期記錄「${esc(ruleName(efRule(f).rule.fs,efRule(f).rule.name))}」的第 ${efRule(f).k+1+(efRule(f).rule.off||0)} 期，要改哪些？</div></div>`:''}
   ${f._edit&&!ei?`<div class="btns editor-actions"><button class="btn sm" data-act="ef-copy">複製</button><button class="btn sm danger" data-act="ef-del" id="ef-del">刪除</button>${f.kind==='exp'?`<button class="btn sm" data-act="ef-refund">退款</button>`:''}</div>`:''}
