@@ -451,9 +451,21 @@ body.calc-on #sb{padding-bottom:330px}
 .sheet.ed .sh{padding-top:calc(10px + env(safe-area-inset-top,0px));border-bottom:0}
 .sheet.ed .sh h2{text-align:center;font-size:18px}
 .sheet.ed .sh .editor-head-spacer{width:44px;flex:none}
-.transfer-accounts{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:end;gap:8px}
-.transfer-accounts .field{min-width:0}
-.transfer-accounts .in,.transfer-swap{min-height:44px}
+.transfer-accounts{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:center;gap:8px}
+.transfer-account{position:relative;display:grid;justify-items:center;gap:6px;min-width:0;padding:12px 5px;border:1px solid var(--rule);border-radius:14px;background:var(--paper)}
+.transfer-account:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.transfer-account select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.transfer-account-icon{display:grid;place-items:center;width:68px;height:68px;border-radius:16px;background:var(--paper2);font-size:27px;font-weight:650;color:var(--ink)}
+.transfer-account-icon img{width:52px;height:52px;object-fit:contain}
+.transfer-account-icon svg{width:38px;height:38px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.transfer-account-name{width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.transfer-account-note{color:var(--muted);font-size:12px}
+.transfer-balance{max-width:100%;text-align:center;overflow-wrap:anywhere;font-size:14px;font-weight:600}
+.transfer-amounts .in{min-height:44px;font-size:19px;text-align:right}
+.transfer-amounts .in[readonly]{background:var(--paper2)}
+.transfer-amounts .hint{grid-column:1/-1}
+.transfer-amounts .hint:empty{display:none}
+.transfer-swap{min-height:44px}
 .transfer-swap{display:grid;place-items:center;padding:0;border:1px solid var(--rule);border-radius:10px;background:var(--paper2);color:var(--ink);font-size:22px;touch-action:manipulation}
 .transfer-swap:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 @media (min-width:700px){.sheet.ed{top:50%;bottom:auto;height:min(880px,94vh);border-radius:18px}}
@@ -742,7 +754,7 @@ body.kb-on .sheet.ed{height:auto;bottom:var(--kbh,0px)}
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.23';
+window.APP_VER='v3.0.24';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1283,7 +1295,9 @@ function recordToForm(r){
     }else{f.c=r.c;f.s=r.s;f.amt=String(sign*r.m)}
   }
   else if(r.t==='轉出'||r.t==='轉入'){f.kind='tr';const o=grp.find(x=>x.t==='轉出')||r;const i=grp.find(x=>x.t==='轉入');
-    f.a=o.t==='轉出'?o.a:'';f.a2=i?i.a:'';f.amt=String(Math.abs(o.t==='轉出'?o.m:i.m));f.amt2=i&&o.t==='轉出'&&Math.abs(i.m)!==Math.abs(o.m)?String(i.m):'';f.n=o.n||i?.n||'';
+    f.a=o.t==='轉出'?o.a:'';f.a2=i?i.a:'';f.amt=String(Math.abs(o.t==='轉出'?o.m:i.m));
+    f.amt2=i&&o.t==='轉出'&&(Math.abs(i.m)!==Math.abs(o.m)||D.acct.get(o.a)?.cur!==D.acct.get(i.a)?.cur)?String(i.m):'';
+    f.n=o.n||i?.n||'';
     f.fee=o.t==='轉出'&&o.f?String(Math.abs(o.f)):'';
     f.feeIn=i?.f?String(Math.abs(i.f)):'';
   }
@@ -1894,12 +1908,42 @@ function transferRateAmount(f){
 function transferReceivedAmount(f){
   const from=D.acct.get(f.a),to=D.acct.get(f.a2);
   if(!from||!to)return NaN;
-  if(from.cur===to.cur)return evalAmt(f.amt);
-  return String(f.amt2??'').trim()?evalAmt(f.amt2):transferRateAmount(f);
+  if(String(f.amt2??'').trim())return evalAmt(f.amt2);
+  return from.cur===to.cur?evalAmt(f.amt):transferRateAmount(f);
 }
-function transferEstimateLabel(f,cur){
-  const estimate=transferRateAmount(f);
-  return !f.amt2&&estimate>0?' · 依匯率約 '+fmt(estimate,cur):'';
+function transferEstimateLabel(f,diffCur){
+  if(!diffCur||f.amt2||!(evalAmt(f.amt)>0))return '';
+  return transferRateAmount(f)>0?'依帳本匯率估算，可改填實際轉入金額':'目前無可用匯率，請輸入實際轉入金額';
+}
+const TRANSFER_BANKS=[
+  [/富邦|fubon/i,'fubon'],
+  [/richart|richard/i,'richart'],
+  [/台新|臺新|taishin/i,'taishin'],
+  [/國泰世華|cathay/i,'cathay'],
+  [/玉山|e[. ]?sun/i,'esun'],
+  [/聯邦|union bank/i,'union'],
+  [/line\s*bank|連線商業銀行/i,'linebank'],
+  [/中華郵政|郵局/i,'post'],
+];
+function transferBankLogo(name){return TRANSFER_BANKS.find(([pattern])=>pattern.test(name))?.[1]}
+function transferAccountIcon(a){
+  if(a?.cur&&a.cur!=='TWD'){
+    const currency=/^[A-Z]{3}$/.test(a.cur)?new Intl.NumberFormat('zh-TW',{style:'currency',currency:a.cur}).formatToParts(0).find(p=>p.type==='currency'):null;
+    return esc(currency?.value||a.cur);
+  }
+  const logo=transferBankLogo(a?.name||'');
+  return logo?`<img src="./bank-icons/${logo}.png" alt="">`:IC.wallet;
+}
+function transferAccountField(side,a,selected){
+  const from=side==='a',label=from?'轉出帳戶':'轉入帳戶',id='f-'+side;
+  const balance=a?money(acctBal(a),a.cur):'—';
+  return `<label class="transfer-account">
+    <span class="transfer-account-note">${label}</span>
+    <span class="transfer-account-icon" aria-hidden="true">${transferAccountIcon(a)}</span>
+    <span class="transfer-account-name">${esc(a?.name||'選擇帳戶')} <span aria-hidden="true">⌄</span></span>
+    <span class="transfer-balance num" id="${id}-balance"><small class="transfer-account-note">餘額</small> ${esc(balance)}</span>
+    <select id="${id}" data-f="${side}" data-rr="1" aria-label="${label}" aria-describedby="${id}-balance">${acctOptions(selected,1)}</select>
+  </label>`;
 }
 function isBalanceAdjustment(f){return f?.kind==='sys'&&f.st==='餘額調整'}
 function balanceForAdjustment(f){
@@ -1949,7 +1993,7 @@ function renderEditor(){
   }else if(ei&&f.c){
     strip=`<div class="cstrip">${ctile(f.c,f.s,'ef-reopen','',true,f.s||f.c,`<b class="num camt" id="sp-v-s">$${fmt(evalAmt(f.amt)||0)}</b>`)}${canSp?`<button class="ctile" data-act="sp-on"><span class="cbd plus">＋</span><span class="cl">&nbsp;</span></button>`:''}</div>`}
   const acA=D.acct.get(f.a),acB=D.acct.get(f.a2);const diffCur=f.kind==='tr'&&acA&&acB&&acA.cur!==acB.cur;
-  const estimate=diffCur?transferRateAmount(f):NaN;
+  const received=f.kind==='tr'?transferReceivedAmount(f):NaN;
   const amtLabel=balanceTarget?'目標餘額':(!f._edit&&f.mode==='inst'&&f.kind==='exp'?'分期總金額':'金額');
   const ev=evalAmt(f.amt);const showEv=/[+\-*/×÷]/.test(String(f.amt).slice(1))&&isFinite(ev);
   const curSel=ei?`<select class="cursel" id="f-cu" data-f="cu" data-rr="1" aria-label="幣別"><option value="">${cur}</option>${CURS.filter(c=>c!==cur).map(c=>`<option ${c===f.cu?'selected':''}>${c}</option>`).join('')}</select>`:`<span class="cur">${amtCur}</span>`;
@@ -1964,8 +2008,13 @@ function renderEditor(){
   const dateBtn=`<label class="mbtn ov" data-ic="📅"><span id="f-dt-x">${dateBtnText(f.dt)}</span><input type="date" id="f-dt" data-f="dt" data-rr="1" value="${f.dt}"></label>`;
   const timeBtn=`<button type="button" class="mbtn tmb" data-act="tw-open"><span id="f-tm-x">${esc(f.tm)}</span></button>`;
   const dateRow=`<div class="grid2"><label class="field"><span>日期</span><input class="in" type="date" id="f-dt" data-f="dt" value="${f.dt}"></label><label class="field"><span>時間</span><input class="in" type="time" id="f-tm" data-f="tm" value="${f.tm}"></label></div>`;
-  const acctRow=f.kind==='tr'?`<div class="transfer-accounts"><label class="field"><span>從</span><select class="in" id="f-a" data-f="a" data-rr="1">${acctOptions(f.a,1)}</select></label><button type="button" class="transfer-swap" data-act="ef-swap-accts" aria-label="對調轉出與轉入帳戶" title="對調帳戶"><span aria-hidden="true">⇄</span></button><label class="field"><span>到</span><select class="in" id="f-a2" data-f="a2" data-rr="1">${acctOptions(f.a2,1)}</select></label></div>${diffCur?`<label class="field"><span>轉入金額（${acB.cur}）<span id="f-transfer-estimate">${transferEstimateLabel(f,acB.cur)}</span></span><input class="in num" id="f-amt2" data-f="amt2" data-calc inputmode="${CALC_IM}" value="${esc(f.amt2||'')}" placeholder="${estimate>0?estimate:''}"></label>`:''}`
+  const acctRow=f.kind==='tr'?`<div class="transfer-accounts">${transferAccountField('a',acA,f.a)}<button type="button" class="transfer-swap" data-act="ef-swap-accts" aria-label="對調轉出與轉入帳戶" title="對調帳戶"><span aria-hidden="true">⇄</span></button>${transferAccountField('a2',acB,f.a2)}</div>`
     :`<label class="field"><span>帳戶</span><select class="in" id="f-a" data-f="a" data-rr="1">${acctOptions(f.a)}</select></label>`;
+  const transferAmounts=f.kind==='tr'?`<div class="grid2 transfer-amounts">
+    <label class="field"><span>轉出金額${acA?'（'+esc(acA.cur)+'）':''}</span><input class="in num" id="f-amt" data-f="amt" data-calc inputmode="${CALC_IM}" autocomplete="off" value="${esc(f.amt)}" placeholder="0"></label>
+    <label class="field"><span>轉入金額${acB?'（'+esc(acB.cur)+'）':''}</span><input class="in num" id="f-amt2" ${diffCur?'data-f="amt2" data-calc':'readonly'} inputmode="${CALC_IM}" autocomplete="off" value="${esc(f.amt2||(received>0?received:''))}" placeholder="0" aria-describedby="f-transfer-estimate"></label>
+    <span class="hint" id="f-transfer-estimate">${transferEstimateLabel(f,diffCur)}</span>
+  </div>`:'';
   const groupFields=f.splits&&f._si===-1;
   const acctText=groupFields&&!f.a?aggTxt(f.splits.map(x=>x.a),'帳戶'):'';
   const shopText=groupFields&&!f.sh?aggTxt(f.splits.map(x=>x.sh),'商家'):'';
@@ -2014,13 +2063,13 @@ function renderEditor(){
   })():'';
   sb.innerHTML=`  ${f.kind==='sys'?`<label class="field"><span>類型</span><select class="in" id="f-st" data-f="st" data-rr="1">${SYS_T.filter(t=>!SYS_HIDE.has(t)||f.st===t).map(t=>`<option ${t===f.st?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
   ${f.kind==='debt'?`<div class="field"><span>動作</span><div class="chips">${Object.entries(DEBT_ACT).map(([k,v])=>`<button class="chip${f.act===k?' on':''}" data-act="ef-debt" data-k="${k}">${v[3]}<small style="opacity:.7">${v[0]==='應收款項'?'應收':'應付'}</small></button>`).join('')}</div></div><label class="field"><span>對象</span><input class="in" id="f-w" data-f="w" list="dl-who" value="${esc(f.w)}" placeholder="例如：家人、同事姓名"></label>`:''}
-  <div id="ef-cat"${ei&&strip&&!showCat?' class="split-compact"':''}>${tabsH}${showCat?'':strip}${grid}</div>${balanceTarget?`<div class="field"><span>目標餘額（${cur}）</span><small class="hint">輸入希望調整後的餘額，系統會自動計算增減金額。</small></div>`:''}${amtBox}${shareRow}${ei&&nameRow?`<div class="mcard">${nameRow}</div>`:nameRow}
+  <div id="ef-cat"${ei&&strip&&!showCat?' class="split-compact"':''}>${tabsH}${showCat?'':strip}${grid}</div>${balanceTarget?`<div class="field"><span>目標餘額（${cur}）</span><small class="hint">輸入希望調整後的餘額，系統會自動計算增減金額。</small></div>`:''}${f.kind==='tr'?acctRow+transferAmounts+feeRow:amtBox+shareRow}${ei&&nameRow?`<div class="mcard">${nameRow}</div>`:nameRow}
   ${ei?(()=>{const cap=(h,l)=>h.replace(/^(<[^>]*>)/,'$1<span class="mlb">'+l+'</span>');
     const feeB=`<div class="mbtn inp${evalAmt(f.fee)>0?'':' ph'}"><input id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="無" aria-label="手續費"></div>`;
     const osB=f.kind==='exp'&&!f._edit&&f.mode!=='inst'?cap(`<button class="mbtn${(f._osManual?f.os:canAutoOsFee(f))?' on':''}" data-act="ef-os">${(f._osManual?f.os:canAutoOsFee(f))?'是（1.5%）':'否'}</button>`,'海外交易'):'';
     const postB=!f._edit&&!(f.mode||f.rep)?cap(`<label class="mbtn sel"><select id="f-post" data-f="post" aria-label="入帳方式"><option value="">立即</option><option value="m" ${f.post==='m'?'selected':''}>手動確認後</option></select></label>`,'入帳')+cap(`<button class="mbtn${f.dep?' on':''}" data-act="ef-deptog">${f.dep?'追蹤中':'無'}</button>`,'訂金尾款'):'';
     const more=cap(dateBtn,'日期')+cap(timeBtn,'時間')+cap(feeB,'手續費')+(f._edit&&f.kind==='exp'?`<button class="mbtn" data-act="ef-refund">退款</button>`:'')+osB+postB;
-    return`<div class="mgrid${f._edit?' edit-fields':''}">${cap(acctBtn,'帳戶')}${cap(modeBtn,'重複')}${cap(shopBtn,'商家')}${cap(projBtn,'專案')}${more}${f._edit?`<button class="mbtn" data-act="ef-copy">複製</button><button class="mbtn" data-act="ef-del" id="ef-del">刪除</button>`:''}</div>`})():`${acctRow}${feeRow}${f.kind==='tr'?'':projRow}${dateRow}`}
+    return`<div class="mgrid${f._edit?' edit-fields':''}">${cap(acctBtn,'帳戶')}${cap(modeBtn,'重複')}${cap(shopBtn,'商家')}${cap(projBtn,'專案')}${more}${f._edit?`<button class="mbtn" data-act="ef-copy">複製</button><button class="mbtn" data-act="ef-del" id="ef-del">刪除</button>`:''}</div>`})():f.kind==='tr'?dateRow:acctRow+projRow+dateRow}
   ${!ei?osRow:''}
   ${(!f._edit||(canConv&&f.mode))&&['exp','inc','tr'].includes(f.kind)?(()=>{const md=f.mode||(f.rep?'rep':'');const canI=f.kind==='exp'&&!f.splits;
     const modeControl=ei?'':`<div class="field"><span>記帳方式</span>${modeBtn}</div>`;
@@ -2080,7 +2129,7 @@ async function saveEditor(again){
       if(p.int>0)out.push({id:uid(),a:f.a,t:'利息',c:'利息支出',s:'利息支出',m:-p.int,f:0,d:0,n:'分期利息',sh:f.sh||'',dt,tm:f.tm||'10:00',p:f.p||'',ds,tg:'',w:'',k:'',g:id,o:o+i*2+1})});
     if(convIds)await mutate([],convIds);S.rules.push({id,fq:'I',name,total:t,n:k,rate:r,start:f.dt,a:f.a,off,u:Date.now()});await saveKV('rules');S.settings.lastA=f.a;saveKV('settings');await mutate(out);closeSheet();if(S.view==='home'&&!S.stack.length){S.day=f.dt;S.month=f.dt.slice(0,7)}render(true);toast('已建立分期：第 '+(off+1)+'～'+k+' 期，每期約 '+money(plan[0].pr+plan[0].int));return}
   if(md==='rep'&&!f.rep)f.rep='M';
-  if(!f._edit&&md==='rep'&&f.rep){const rule={id:uid(),name:ruleName(f),fs:{...f,ids:[],rep:'',mode:'',post:'',sno:'',wk:'',mdays:null,_edit:false},fq:f.rep,iv:Math.max(1,parseInt(f.iv)||1),start:f.dt,end:'',cnt:parseInt(f.cnt)||0,done:0,next:'',on:1,off:Math.max(0,(parseInt(f.sno)||1)-1),wk:f.wk||'',u:Date.now()};
+  if(!f._edit&&md==='rep'&&f.rep){const rule={id:uid(),name:ruleName(f),fs:{...f,...(f.kind==='tr'?{amt2:transferIn}:{}),ids:[],rep:'',mode:'',post:'',sno:'',wk:'',mdays:null,_edit:false},fq:f.rep,iv:Math.max(1,parseInt(f.iv)||1),start:f.dt,end:'',cnt:parseInt(f.cnt)||0,done:0,next:'',on:1,off:Math.max(0,(parseInt(f.sno)||1)-1),wk:f.wk||'',u:Date.now()};
     if(f.rep==='M'&&f.mdays&&f.mdays.length){rule.md=[...new Set(f.mdays)].sort((x,y)=>x-y);const sd=+f.dt.slice(8),last=daysIn(+f.dt.slice(0,4),+f.dt.slice(5,7));rule.m0=rule.md.filter(d=>Math.min(d,last)<sd).length}
     if(convIds)await mutate([],convIds);
     S.rules.push(rule);await saveKV('rules');closeSheet();await runRules();toast('已建立週期記錄'+(ruleNext(rule)?'，下次 '+ruleNext(rule).replace(/-/g,'/'):''));if(S.view==='home'&&!S.stack.length){S.day=f.dt<=TODAY()?f.dt:S.day}render(true);return}
@@ -2088,7 +2137,7 @@ async function saveEditor(again){
   if(!f._edit&&!md&&f.dep){const tot=evalAmt(f.depT),dp=evalAmt(f.amt);if(!(tot>dp))return toast('總金額需大於訂金');
     S.settings.pend=[...(S.settings.pend||[]),{id:uid(),fs:{...f,ids:[],post:'',dep:'',depT:'',depD:'',mode:'',amt:String(r2(tot-dp)),n:(f.n||f.s||'')+'（尾款）',dt:f.depD||f.dt},due:f.depD||'',label:'尾款'}];recs.forEach(r=>{if(r.n&&!/訂金/.test(r.n))r.n+='（訂金）'})}
   if(f._edit&&f._scope==='all'){const ro=efRule(f);if(ro){const{rule,k}=ro;
-      rule.fs={...rule.fs,...f,ids:[],rep:'',mode:'',post:'',sno:'',wk:'',dep:'',_edit:false,_scope:'',dt:rule.fs.dt,os:!!rule.fs.os};delete rule.fs._pend;rule.name=ruleName(f,rule.name);rule.u=Date.now();
+      rule.fs={...rule.fs,...f,...(f.kind==='tr'?{amt2:transferIn}:{}),ids:[],rep:'',mode:'',post:'',sno:'',wk:'',dep:'',_edit:false,_scope:'',dt:rule.fs.dt,os:!!rule.fs.os};delete rule.fs._pend;rule.name=ruleName(f,rule.name);rule.u=Date.now();
       for(let q=k+1;q<rule.done;q++){const old=S.recs.filter(r=>!r.x&&r.id.startsWith(rule.id+'_'+q+'_'));if(!old.length)continue;const nw=ruleBuild(rule,q);const keep=new Set(nw.map(r=>r.id));nw.forEach(r=>{const o=S.byId.get(r.id);if(o)r.o=o.o});recs.push(...nw);old.forEach(o=>{if(!keep.has(o.id))del.push(o.id)})}
       await saveKV('rules')}}
   if(f._pend){
@@ -2259,7 +2308,7 @@ const ACT={
     const received=transferReceivedAmount(EF);
     const crossCurrency=D.acct.get(a)?.cur!==D.acct.get(a2)?.cur;
     [EF.a,EF.a2]=[a2,a];
-    if(crossCurrency&&received>0)[EF.amt,EF.amt2]=[received,amt];
+    if(received>0&&(crossCurrency||EF.amt2))[EF.amt,EF.amt2]=[received,amt];
     [EF.fee,EF.feeIn]=[EF.feeIn||'',EF.fee||''];
     renderEditor();
     $('[data-act="ef-swap-accts"]')?.focus({preventScroll:true});
@@ -2394,7 +2443,11 @@ let sTimer;
 function searchUpd(partial){const w=$('#sresWrap');if(partial&&w){w.innerHTML=searchResHTML();return}render(true)}
 document.addEventListener('compositionend',e=>{const t=e.target;if(!t.dataset||!t.dataset.sf)return;S.search[t.dataset.sf]=t.value;S.search.limit=300;clearTimeout(sTimer);sTimer=setTimeout(()=>searchUpd(true),60)});
 document.addEventListener('input',e=>{const t=e.target;
-  if(t.dataset.f&&EF){EF[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;
+  if(t.dataset.f&&EF){
+    const field=t.dataset.f;
+    const transferAccount=EF.kind==='tr'&&(field==='a'||field==='a2');
+    if(transferAccount&&D.acct.get(EF[field])?.cur!==D.acct.get(t.value)?.cur)EF.amt2='';
+    EF[field]=t.type==='checkbox'?t.checked:t.value;
     if(t.dataset.f==='n'){
       const merchant=$('#f-sh-sel')||$('#f-sh');
       if(merchant){merchant.disabled=isOverseasFee(t.value);if(merchant.disabled){merchant.value='';EF.sh=''}}
@@ -2407,12 +2460,15 @@ document.addEventListener('input',e=>{const t=e.target;
     if(EF.kind==='tr'&&(t.dataset.f==='amt'||t.dataset.f==='amt2')){
       const label=$('#f-transfer-estimate'),input=$('#f-amt2');
       if(label&&input){
-        const estimate=transferRateAmount(EF);
-        label.textContent=transferEstimateLabel(EF,D.acct.get(EF.a2)?.cur);
-        input.placeholder=estimate>0?String(estimate):'';
+        const crossCurrency=!input.readOnly;
+        if(input.readOnly&&t.id==='f-amt')EF.amt2='';
+        const incoming=transferReceivedAmount(EF);
+        if(t.id==='f-amt')input.value=EF.amt2||(incoming>0?String(incoming):'');
+        input.placeholder=t.id==='f-amt2'&&!EF.amt2&&incoming>0?String(incoming):'0';
+        label.textContent=transferEstimateLabel(EF,crossCurrency);
       }
     }
-    if(t.dataset.rr)renderEditor();return}
+    if(t.dataset.rr){renderEditor();if(transferAccount)document.getElementById(t.id)?.focus({preventScroll:true})}return}
   if(t.dataset.sp!=null&&EF){const i=+t.dataset.sp;const sp=EF.splits[i];if(t.dataset.spf==='cat'){const[c,s]=t.value.split('\u0001');sp.c=c;sp.s=s}else sp[t.dataset.spf]=t.value;if(t.dataset.spf==='amt'){const tv=$('#sp-tot');if(tv)tv.textContent=splitDisplayAmount(EF);const iv=$('#sp-v-'+i);if(iv)iv.textContent=fmt(evalAmt(sp.amt)||0)}return}
   if(t.dataset.sf){S.search[t.dataset.sf]=t.value;S.search.limit=300;if(e.isComposing)return;clearTimeout(sTimer);const txt=t.tagName==='INPUT'&&t.type!=='date';sTimer=setTimeout(()=>searchUpd(txt),txt?250:0)}
 });
@@ -4999,6 +5055,7 @@ function calcPv(){const pv=$('#calc-pv');if(!pv||!CK)return;const v=CK.value;con
   pv.textContent=/[+\-−*/×÷]/.test(v.slice(1))&&isFinite(ev)?v+' = '+fmt(r2(ev)):v||'0'}
 function calcSet(v){if(!CK)return;CK.value=v;CK.dispatchEvent(new Event('input',{bubbles:true}));calcPv()}
 function calcKey(k){if(!CK)return;let v=CK.value;const last=v.slice(-1),isOp=c=>/[+−\-×÷*/]/.test(c);
+  if(CK.id==='f-amt2'&&!EF?.amt2&&/^(?:\d+|\.)$/.test(k))return calcSet(k==='.'?'0.':k);
   if(k==='AC')return calcSet('');
   if(k==='⌫')return calcSet(v.slice(0,-1));
   if(k==='='||k==='完成'){const ev=evalAmt(v);if(v&&isFinite(ev))calcSet(String(r2(ev)));if(k==='完成'){const el=CK;calcHide();el.blur();el.dispatchEvent(new Event('change',{bubbles:true}));if(el.id==='f-amt'&&EF&&EF.kind!=='tr'&&EF.kind!=='sys'&&EF.kind!=='debt'&&!EF.n&&!(EF.splits&&EF._si===-1))setTimeout(()=>{const n=$('#f-n');n&&n.focus()},90)}return}
