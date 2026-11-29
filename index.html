@@ -1130,7 +1130,7 @@ function blankForm(kind='exp'){
   const lastA=S.settings.lastA&&D.acct.has(S.settings.lastA)?S.settings.lastA:(S.accts.find(a=>!a.arch)?.id||'');
   const c0=S.cats.exp[0];
   return{kind,a:lastA,a2:'',amt:'',amt2:'',c:kind==='inc'?S.cats.inc[0]?.n:c0?.n,s:kind==='inc'?S.cats.inc[0]?.subs[0]:c0?.subs[0],
-    n:'',sh:'',p:'',w:'',fee:'',feeSide:'out',disc:'',ds:'',cu:'',xr:'',dt:TODAY(),tm:NOWTM(),act:'lend',st:'紅利回饋',rep:'',iv:1,cnt:'',splits:null,ids:[],os:false};
+    n:'',sh:'',p:'',w:'',fee:'',feeIn:'',disc:'',ds:'',cu:'',xr:'',dt:TODAY(),tm:NOWTM(),act:'lend',st:'紅利回饋',rep:'',iv:1,cnt:'',splits:null,ids:[],os:false};
 }
 function buildRecords(fs){
   const out=buildRecords0(fs);const ac=D.acct.get(fs.a)?.cur||'TWD';
@@ -1255,9 +1255,8 @@ function buildRecords0(fs){
     }
     case'tr':{const k=uid();const to=D.acct.get(fs.a2);const sub=to&&to.grp==='信用卡'?'信用卡繳款':'轉帳';
       const a2=evalAmt(fs.amt2);const inAmt=isFinite(a2)&&a2>0?a2:amt;
-      const outFee=fs.feeSide==='in'?0:fee;
-      const inFee=fs.feeSide==='both'?(evalAmt(fs.feeIn)||0):fs.feeSide==='in'?fee:0;
-      return[R({a:fs.a,t:'轉出',c:'轉帳',s:sub,m:-amt,f:-outFee,k}),R({a:fs.a2,t:'轉入',c:'轉帳',s:sub,m:inAmt,f:-inFee,k,o:base.o+1})]}
+      const inFee=evalAmt(fs.feeIn)||0;
+      return[R({a:fs.a,t:'轉出',c:'轉帳',s:sub,m:-amt,f:-fee,k}),R({a:fs.a2,t:'轉入',c:'轉帳',s:sub,m:inAmt,f:-inFee,k,o:base.o+1})]}
     case'debt':{const[t,s,sg]=DEBT_ACT[fs.act]||DEBT_ACT.lend;return[R({a:fs.a,t,c:t,s,m:sg*amt,f:-fee})]}
     case'sys':{const t=fs.st;const sg=t==='紅利回饋'||t==='折扣'?1:t==='餘額調整'?(Math.sign(amt)||1):-1;
       const c=t==='利息'?'利息支出':t;return[R({a:fs.a,t,c,s:c,m:t==='餘額調整'?amt:sg*Math.abs(amt)})]}
@@ -1285,10 +1284,8 @@ function recordToForm(r){
   }
   else if(r.t==='轉出'||r.t==='轉入'){f.kind='tr';const o=grp.find(x=>x.t==='轉出')||r;const i=grp.find(x=>x.t==='轉入');
     f.a=o.t==='轉出'?o.a:'';f.a2=i?i.a:'';f.amt=String(Math.abs(o.t==='轉出'?o.m:i.m));f.amt2=i&&o.t==='轉出'&&Math.abs(i.m)!==Math.abs(o.m)?String(i.m):'';f.n=o.n||i?.n||'';
-    const outFee=o.t==='轉出'?Math.abs(o.f||0):0;
-    const inFee=Math.abs(i?.f||0);
-    f.fee=String(outFee||inFee||'');
-    if(inFee){f.feeSide=outFee?'both':'in';if(outFee)f.feeIn=String(inFee)}
+    f.fee=o.t==='轉出'&&o.f?String(Math.abs(o.f)):'';
+    f.feeIn=i?.f?String(Math.abs(i.f)):'';
   }
   else if(r.t==='應收款項'||r.t==='應付款項'){f.kind='debt';f.amt=String(Math.abs(r.m));
     f.act=r.t==='應收款項'?(r.m<0?(r.s==='代墊'?'adv':'lend'):'collect'):(r.m>0?'borrow':'repay')}
@@ -1314,8 +1311,7 @@ function validate(fs,{balanceTarget=false}={}){
   if(fs.kind==='tr'){
     if(!fs.a2||!D.acct.has(fs.a2))return'請選擇轉入帳戶';
     if(fs.a===fs.a2)return'轉出與轉入帳戶不能相同';
-    const fees=fs.feeSide==='both'?[fs.fee,fs.feeIn]:[fs.fee];
-    if(fees.some(fee=>String(fee??'').trim()&&!(evalAmt(fee)>=0)))return'手續費需為大於或等於 0 的數字';
+    if([fs.fee,fs.feeIn].some(fee=>String(fee??'').trim()&&!(evalAmt(fee)>=0)))return'手續費需為大於或等於 0 的數字';
   }
   if((fs.kind==='exp'||fs.kind==='inc')&&!fs.splits&&!fs.c)return'請選擇分類';
   if(!/^\d{4}-\d{2}-\d{2}$/.test(fs.dt||''))return'請選擇日期';
@@ -1974,15 +1970,10 @@ function renderEditor(){
   const acctText=groupFields&&!f.a?aggTxt(f.splits.map(x=>x.a),'帳戶'):'';
   const shopText=groupFields&&!f.sh?aggTxt(f.splits.map(x=>x.sh),'商家'):'';
   const acctBtn=`<label class="mbtn sel" data-ic="👛"><select id="f-a" data-f="a" data-rr="1" aria-label="${f.splits?(f._si===-1?'帳戶（整筆）':'帳戶（此分項）'):'帳戶'}">${acctOptions(f.a,!!acctText).replace('選擇帳戶<',esc(acctText)+'<')}</select></label>`;
-  const bothFees=f.feeSide==='both';
-  const feeCurrency=(f.feeSide==='in'?acB:acA)?.cur;
-  const feeRow=f.kind==='tr'?`<div class="grid2"><label class="field"><span>${bothFees?'移出戶頭':''}手續費${feeCurrency?'（'+esc(feeCurrency)+'）':''}</span><input class="in num" id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="0"></label>
-  <label class="field"><span>手續費扣款帳戶</span><select class="in" id="f-fee-side" data-f="feeSide" data-rr="1">
-    <option value="out" ${f.feeSide!=='in'&&!bothFees?'selected':''}>移出戶頭</option>
-    <option value="in" ${f.feeSide==='in'?'selected':''}>移入戶頭</option>
-    ${f.feeIn!=null?`<option value="both" ${bothFees?'selected':''}>兩個戶頭</option>`:''}
-  </select></label></div>
-  ${bothFees?`<label class="field"><span>移入戶頭手續費${acB?'（'+esc(acB.cur)+'）':''}</span><input class="in num" id="f-fee-in" data-f="feeIn" data-calc inputmode="${CALC_IM}" value="${esc(f.feeIn)}" placeholder="0"></label>`:''}`:'';
+  const feeRow=f.kind==='tr'?`<div class="grid2">
+    <label class="field"><span>移出手續費${acA?'（'+esc(acA.cur)+'）':''}</span><input class="in num" id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="0"></label>
+    <label class="field"><span>移入手續費${acB?'（'+esc(acB.cur)+'）':''}</span><input class="in num" id="f-fee-in" data-f="feeIn" data-calc inputmode="${CALC_IM}" value="${esc(f.feeIn)}" placeholder="0"></label>
+  </div>`:'';
   if(!f._edit&&f.kind==='exp'&&f._osFor!==(f.sh||'')){f._osFor=f.sh||'';f.osShop=isOsShop(f.sh);if(!f._osManual)f.os=canAutoOsFee(f)}
   const osRow=f.kind==='exp'&&!f._edit&&!(f.mode==='inst')?(()=>{const tot=f.splits?spTotal(f):(evalAmt(f.amt)||0);const xr=f.cu&&f.cu!==cur?(evalAmt(f.xr)>0?evalAmt(f.xr):rateOf(f.cu)/rateOf(cur)):1;const fe=osFeeOf(tot*xr);
     return`<label class="field osrow"><span>海外交易</span><span class="osline"><input type="checkbox" id="f-os" data-f="os" data-rr="1" ${f.os?'checked':''}> 是，另記一筆 1.5% 海外交易手續費<b id="f-osamt">${f.os&&fe>0?'：'+money(fe,cur):''}</b></span>${f.sh?`<span class="osline"><input type="checkbox" id="f-osshop" data-f="osShop" data-rr="1" ${f.osShop?'checked':''}> 「${esc(f.sh)}」是海外店家（之後選這個商家會自動勾選）</span>`:''}</label>`})():'';
@@ -2269,8 +2260,7 @@ const ACT={
     const crossCurrency=D.acct.get(a)?.cur!==D.acct.get(a2)?.cur;
     [EF.a,EF.a2]=[a2,a];
     if(crossCurrency&&received>0)[EF.amt,EF.amt2]=[received,amt];
-    if(EF.feeSide==='both')[EF.fee,EF.feeIn]=[EF.feeIn,EF.fee];
-    else if(evalAmt(EF.fee)>0)EF.feeSide=EF.feeSide==='in'?'out':'in';
+    [EF.fee,EF.feeIn]=[EF.feeIn||'',EF.fee||''];
     renderEditor();
     $('[data-act="ef-swap-accts"]')?.focus({preventScroll:true});
   },
@@ -2422,10 +2412,7 @@ document.addEventListener('input',e=>{const t=e.target;
         input.placeholder=estimate>0?String(estimate):'';
       }
     }
-    if(t.dataset.rr){
-      renderEditor();
-      if(t.id==='f-fee-side')$('#f-fee-side')?.focus({preventScroll:true});
-    }return}
+    if(t.dataset.rr)renderEditor();return}
   if(t.dataset.sp!=null&&EF){const i=+t.dataset.sp;const sp=EF.splits[i];if(t.dataset.spf==='cat'){const[c,s]=t.value.split('\u0001');sp.c=c;sp.s=s}else sp[t.dataset.spf]=t.value;if(t.dataset.spf==='amt'){const tv=$('#sp-tot');if(tv)tv.textContent=splitDisplayAmount(EF);const iv=$('#sp-v-'+i);if(iv)iv.textContent=fmt(evalAmt(sp.amt)||0)}return}
   if(t.dataset.sf){S.search[t.dataset.sf]=t.value;S.search.limit=300;if(e.isComposing)return;clearTimeout(sTimer);const txt=t.tagName==='INPUT'&&t.type!=='date';sTimer=setTimeout(()=>searchUpd(txt),txt?250:0)}
 });
