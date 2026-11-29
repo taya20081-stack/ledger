@@ -742,7 +742,7 @@ body.kb-on .sheet.ed{height:auto;bottom:var(--kbh,0px)}
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.22';
+window.APP_VER='v3.0.23';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1130,7 +1130,7 @@ function blankForm(kind='exp'){
   const lastA=S.settings.lastA&&D.acct.has(S.settings.lastA)?S.settings.lastA:(S.accts.find(a=>!a.arch)?.id||'');
   const c0=S.cats.exp[0];
   return{kind,a:lastA,a2:'',amt:'',amt2:'',c:kind==='inc'?S.cats.inc[0]?.n:c0?.n,s:kind==='inc'?S.cats.inc[0]?.subs[0]:c0?.subs[0],
-    n:'',sh:'',p:'',w:'',fee:'',disc:'',ds:'',cu:'',xr:'',dt:TODAY(),tm:NOWTM(),act:'lend',st:'紅利回饋',rep:'',iv:1,cnt:'',splits:null,ids:[],os:false};
+    n:'',sh:'',p:'',w:'',fee:'',feeIn:'',disc:'',ds:'',cu:'',xr:'',dt:TODAY(),tm:NOWTM(),act:'lend',st:'紅利回饋',rep:'',iv:1,cnt:'',splits:null,ids:[],os:false};
 }
 function buildRecords(fs){
   const out=buildRecords0(fs);const ac=D.acct.get(fs.a)?.cur||'TWD';
@@ -1255,7 +1255,8 @@ function buildRecords0(fs){
     }
     case'tr':{const k=uid();const to=D.acct.get(fs.a2);const sub=to&&to.grp==='信用卡'?'信用卡繳款':'轉帳';
       const a2=evalAmt(fs.amt2);const inAmt=isFinite(a2)&&a2>0?a2:amt;
-      return[R({a:fs.a,t:'轉出',c:'轉帳',s:sub,m:-amt,f:-fee,k}),R({a:fs.a2,t:'轉入',c:'轉帳',s:sub,m:inAmt,k,o:base.o+1})]}
+      const inFee=evalAmt(fs.feeIn)||0;
+      return[R({a:fs.a,t:'轉出',c:'轉帳',s:sub,m:-amt,f:-fee,k}),R({a:fs.a2,t:'轉入',c:'轉帳',s:sub,m:inAmt,f:-inFee,k,o:base.o+1})]}
     case'debt':{const[t,s,sg]=DEBT_ACT[fs.act]||DEBT_ACT.lend;return[R({a:fs.a,t,c:t,s,m:sg*amt,f:-fee})]}
     case'sys':{const t=fs.st;const sg=t==='紅利回饋'||t==='折扣'?1:t==='餘額調整'?(Math.sign(amt)||1):-1;
       const c=t==='利息'?'利息支出':t;return[R({a:fs.a,t,c,s:c,m:t==='餘額調整'?amt:sg*Math.abs(amt)})]}
@@ -1282,7 +1283,10 @@ function recordToForm(r){
     }else{f.c=r.c;f.s=r.s;f.amt=String(sign*r.m)}
   }
   else if(r.t==='轉出'||r.t==='轉入'){f.kind='tr';const o=grp.find(x=>x.t==='轉出')||r;const i=grp.find(x=>x.t==='轉入');
-    f.a=o.t==='轉出'?o.a:'';f.a2=i?i.a:'';f.amt=String(Math.abs(o.t==='轉出'?o.m:i.m));f.amt2=i&&o.t==='轉出'&&Math.abs(i.m)!==Math.abs(o.m)?String(i.m):'';f.fee=o.f?String(-o.f):'';f.n=o.n||i?.n||''}
+    f.a=o.t==='轉出'?o.a:'';f.a2=i?i.a:'';f.amt=String(Math.abs(o.t==='轉出'?o.m:i.m));f.amt2=i&&o.t==='轉出'&&Math.abs(i.m)!==Math.abs(o.m)?String(i.m):'';f.n=o.n||i?.n||'';
+    f.fee=o.t==='轉出'&&o.f?String(Math.abs(o.f)):'';
+    f.feeIn=i?.f?String(Math.abs(i.f)):'';
+  }
   else if(r.t==='應收款項'||r.t==='應付款項'){f.kind='debt';f.amt=String(Math.abs(r.m));
     f.act=r.t==='應收款項'?(r.m<0?(r.s==='代墊'?'adv':'lend'):'collect'):(r.m>0?'borrow':'repay')}
   else{f.kind='sys';f.st=SYS_T.includes(r.t)?r.t:'餘額調整';f.amt=String(r.t==='餘額調整'?r.m:Math.abs(r.m))}
@@ -1304,7 +1308,11 @@ function validate(fs,{balanceTarget=false}={}){
   else if(balanceTarget){if(!Number.isFinite(amt))return'請輸入有效的目標餘額'}
   else if(!isFinite(amt)||(fs.kind==='sys'&&fs.st==='餘額調整'?amt===0:amt<=0))return'金額需為大於 0 的數字';
   if(!fs.a||!D.acct.has(fs.a))return'請選擇帳戶';
-  if(fs.kind==='tr'){if(!fs.a2||!D.acct.has(fs.a2))return'請選擇轉入帳戶';if(fs.a===fs.a2)return'轉出與轉入帳戶不能相同'}
+  if(fs.kind==='tr'){
+    if(!fs.a2||!D.acct.has(fs.a2))return'請選擇轉入帳戶';
+    if(fs.a===fs.a2)return'轉出與轉入帳戶不能相同';
+    if([fs.fee,fs.feeIn].some(fee=>String(fee??'').trim()&&!(evalAmt(fee)>=0)))return'手續費需為大於或等於 0 的數字';
+  }
   if((fs.kind==='exp'||fs.kind==='inc')&&!fs.splits&&!fs.c)return'請選擇分類';
   if(!/^\d{4}-\d{2}-\d{2}$/.test(fs.dt||''))return'請選擇日期';
   return'';
@@ -1962,7 +1970,10 @@ function renderEditor(){
   const acctText=groupFields&&!f.a?aggTxt(f.splits.map(x=>x.a),'帳戶'):'';
   const shopText=groupFields&&!f.sh?aggTxt(f.splits.map(x=>x.sh),'商家'):'';
   const acctBtn=`<label class="mbtn sel" data-ic="👛"><select id="f-a" data-f="a" data-rr="1" aria-label="${f.splits?(f._si===-1?'帳戶（整筆）':'帳戶（此分項）'):'帳戶'}">${acctOptions(f.a,!!acctText).replace('選擇帳戶<',esc(acctText)+'<')}</select></label>`;
-  const feeRow=['exp','inc','tr'].includes(f.kind)?`<label class="field"><span>手續費${ei&&f.cu&&f.cu!==cur?'（'+f.cu+'）':''}</span><input class="in num" id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="0"></label>`:'';
+  const feeRow=f.kind==='tr'?`<div class="grid2">
+    <label class="field"><span>移出手續費${acA?'（'+esc(acA.cur)+'）':''}</span><input class="in num" id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="0"></label>
+    <label class="field"><span>移入手續費${acB?'（'+esc(acB.cur)+'）':''}</span><input class="in num" id="f-fee-in" data-f="feeIn" data-calc inputmode="${CALC_IM}" value="${esc(f.feeIn)}" placeholder="0"></label>
+  </div>`:'';
   if(!f._edit&&f.kind==='exp'&&f._osFor!==(f.sh||'')){f._osFor=f.sh||'';f.osShop=isOsShop(f.sh);if(!f._osManual)f.os=canAutoOsFee(f)}
   const osRow=f.kind==='exp'&&!f._edit&&!(f.mode==='inst')?(()=>{const tot=f.splits?spTotal(f):(evalAmt(f.amt)||0);const xr=f.cu&&f.cu!==cur?(evalAmt(f.xr)>0?evalAmt(f.xr):rateOf(f.cu)/rateOf(cur)):1;const fe=osFeeOf(tot*xr);
     return`<label class="field osrow"><span>海外交易</span><span class="osline"><input type="checkbox" id="f-os" data-f="os" data-rr="1" ${f.os?'checked':''}> 是，另記一筆 1.5% 海外交易手續費<b id="f-osamt">${f.os&&fe>0?'：'+money(fe,cur):''}</b></span>${f.sh?`<span class="osline"><input type="checkbox" id="f-osshop" data-f="osShop" data-rr="1" ${f.osShop?'checked':''}> 「${esc(f.sh)}」是海外店家（之後選這個商家會自動勾選）</span>`:''}</label>`})():'';
@@ -2009,8 +2020,8 @@ function renderEditor(){
     const osB=f.kind==='exp'&&!f._edit&&f.mode!=='inst'?cap(`<button class="mbtn${(f._osManual?f.os:canAutoOsFee(f))?' on':''}" data-act="ef-os">${(f._osManual?f.os:canAutoOsFee(f))?'是（1.5%）':'否'}</button>`,'海外交易'):'';
     const postB=!f._edit&&!(f.mode||f.rep)?cap(`<label class="mbtn sel"><select id="f-post" data-f="post" aria-label="入帳方式"><option value="">立即</option><option value="m" ${f.post==='m'?'selected':''}>手動確認後</option></select></label>`,'入帳')+cap(`<button class="mbtn${f.dep?' on':''}" data-act="ef-deptog">${f.dep?'追蹤中':'無'}</button>`,'訂金尾款'):'';
     const more=cap(dateBtn,'日期')+cap(timeBtn,'時間')+cap(feeB,'手續費')+(f._edit&&f.kind==='exp'?`<button class="mbtn" data-act="ef-refund">退款</button>`:'')+osB+postB;
-    return`<div class="mgrid${f._edit?' edit-fields':''}">${cap(acctBtn,'帳戶')}${cap(modeBtn,'重複')}${cap(shopBtn,'商家')}${cap(projBtn,'專案')}${more}${f._edit?`<button class="mbtn" data-act="ef-copy">複製</button><button class="mbtn" data-act="ef-del" id="ef-del">刪除</button>`:''}</div>`})():`${acctRow}${projRow}${dateRow}`}
-  ${!ei?feeRow+osRow:''}
+    return`<div class="mgrid${f._edit?' edit-fields':''}">${cap(acctBtn,'帳戶')}${cap(modeBtn,'重複')}${cap(shopBtn,'商家')}${cap(projBtn,'專案')}${more}${f._edit?`<button class="mbtn" data-act="ef-copy">複製</button><button class="mbtn" data-act="ef-del" id="ef-del">刪除</button>`:''}</div>`})():`${acctRow}${feeRow}${f.kind==='tr'?'':projRow}${dateRow}`}
+  ${!ei?osRow:''}
   ${(!f._edit||(canConv&&f.mode))&&['exp','inc','tr'].includes(f.kind)?(()=>{const md=f.mode||(f.rep?'rep':'');const canI=f.kind==='exp'&&!f.splits;
     const modeControl=ei?'':`<div class="field"><span>記帳方式</span>${modeBtn}</div>`;
     const postSel=`<label class="field"><span>入帳方式</span><select class="in" id="f-post" data-f="post"><option value="">立即入帳</option><option value="m" ${f.post==='m'?'selected':''}>手動確認後入帳</option></select></label>`;
@@ -2212,7 +2223,7 @@ const ACT={
   'search-more':()=>{S.search.limit+=500;render(true)},
   'ef-kind':el=>{let k=el.dataset.k,tab='';if(k==='sug'){k='exp';tab='sug'}else if(k==='exp')tab='full';
     if(EF.kind===k){if(k==='exp'||k==='inc'){EF._tab=tab;EF._cs='';if(!(EF.splits&&EF._si===-1))EF._spCat=1;renderEditor()}return}
-    const keep={a:EF.a,dt:EF.dt,tm:EF.tm,amt:EF.amt,n:EF.n,p:EF.p,ds:EF.ds,ids:EF.ids,_edit:EF._edit};const n=blankForm(k);Object.assign(n,keep);if(k==='tr'){n.a2=S.accts.find(a=>a.id!==n.a&&!a.arch)?.id||''}
+    const keep={a:EF.a,dt:EF.dt,tm:EF.tm,amt:EF.amt,n:EF.n,p:k==='tr'?'':EF.p,ds:EF.ds,ids:EF.ids,_edit:EF._edit};const n=blankForm(k);Object.assign(n,keep);if(k==='tr'){n.a2=S.accts.find(a=>a.id!==n.a&&!a.arch)?.id||''}
     if(k==='exp'||k==='inc'){n.c='';n.s='';n._spCat=1;n._tab=tab}EF=n;renderEditor()},
   'ef-cat':el=>{EF._catT=1;EF._autoC=0;EF.c=el.dataset.c;const m=S.cats[EF.kind==='inc'?'inc':'exp'].find(c=>c.n===EF.c);EF.s='';if(!m||!m.subs.length){EF._pickNew=0;EF._reop=0;EF._cs='';EF._spCat=0;renderEditor();return efFocusAmt()}EF._cs='sub';renderEditor()},
   'ef-sub':el=>{EF._pickNew=0;EF._reop=0;EF._catT=1;EF._autoC=0;EF.s=el.dataset.s;EF._spCat=0;EF._cs='';renderEditor();efFocusAmt()},
@@ -2249,11 +2260,12 @@ const ACT={
     const crossCurrency=D.acct.get(a)?.cur!==D.acct.get(a2)?.cur;
     [EF.a,EF.a2]=[a2,a];
     if(crossCurrency&&received>0)[EF.amt,EF.amt2]=[received,amt];
+    [EF.fee,EF.feeIn]=[EF.feeIn||'',EF.fee||''];
     renderEditor();
     $('[data-act="ef-swap-accts"]')?.focus({preventScroll:true});
   },
   'ef-save':async el=>{if(EF)EF._scope=el.dataset.scope||'';const had=!!$('#sheet');await saveEditor(!!el.dataset.again);if(had&&!$('#sheet'))savedFx()},
-  'ef-copy':()=>{const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};EF=f;$('.sheet h2').textContent='記一筆（複製）';renderEditor()},
+  'ef-copy':()=>{const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};if(f.kind==='tr')f.p='';EF=f;$('.sheet h2').textContent='記一筆（複製）';renderEditor()},
   'ef-refund':()=>{const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};const amt=f.splits?f.splits.reduce((s,x)=>s+(evalAmt(x.amt)||0),0):evalAmt(f.amt);
     const r={id:uid(),a:f.a,t:'支出',c:f.splits?f.splits[0].c:f.c,s:f.splits?f.splits[0].s:f.s,m:Math.abs(amt),f:0,d:0,n:'退款：'+(f.n||f.s||f.c),sh:f.sh||'',dt:TODAY(),tm:NOWTM(),p:f.p||'',ds:'',tg:'',w:'',k:'',g:'',o:Date.now()};
     return mutate([r]).then(()=>{closeSheet();render(true);toast('已建立退款 '+money(Math.abs(amt)))})},
