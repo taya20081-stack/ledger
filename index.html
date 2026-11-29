@@ -142,6 +142,11 @@ button{cursor:pointer}
 .li .grow div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .li small{display:block;font-size:12px;color:var(--muted)}
 .li .r{text-align:right;white-space:nowrap}
+.li.account-list-row{gap:10px;padding-block:10px;min-height:48px}
+.account-list-icon{flex:none;display:grid;place-items:center;width:30px;height:28px;border-radius:7px;background:var(--paper2);color:var(--ink);font-size:10px;font-weight:650}
+.account-list-icon img,.account-list-icon svg{width:22px;height:22px}
+.account-list-icon img{object-fit:contain}
+.account-list-icon svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .chev{color:var(--muted);flex:none}
 
 /* segmented, chips */
@@ -767,7 +772,7 @@ body.calc-on .sheet.ed[data-k="tr"]>.efbar,body.kb-on .sheet.ed[data-k="tr"]>.ef
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.24';
+window.APP_VER='v3.0.25';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1498,6 +1503,8 @@ const IC={
   cam:'<svg viewBox="0 0 24 24" width="22" height="22" style="stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>',
   list:'<svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
   wallet:'<svg viewBox="0 0 24 24"><path d="M4 7h15a1 1 0 0 1 1 1v11H5a1 1 0 0 1-1-1z"/><path d="M4 7l11-3v3"/><path d="M15 13h5"/></svg>',
+  card:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg>',
+  transit:'<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 11h14M12 3v8M8 18l-2 3m10-3 2 3M9 15h.01M15 15h.01"/></svg>',
   plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   chart:'<svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 16v-5M12 16V6M17 16v-8"/></svg>',
   more:'<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg>',
@@ -1742,7 +1749,7 @@ function pageAccts(){
   for(const g of GROUPS){const as=show.filter(a=>(a.grp||'其他')===g&&!(S.settings.hideZero&&Math.abs(acctBal(a))<0.005)).sort((x,y)=>(x.order||0)-(y.order||0));if(!as.length)continue;
     const tot=Math.round(as.reduce((s,a)=>s+acctBal(a)*rateOf(a.cur),0));
     groups+=`<div class="grp"><div class="grph"><span>${g}</span>${as.length>1?`<span class="num">${money(tot)}</span>`:''}</div><div class="list">${as.map(a=>{const b=acctBal(a);const cc=a.grp==='信用卡'?cardCycle(a):null;
-      return`<button class="li" data-act="push" data-p="acct" data-id="${a.id}"><div class="grow"><div>${esc(a.name)}${a.arch?'<span class="pill">已封存</span>':''}</div>${cc?`<small>本期 ${money(cc.cyc)} · ${cc.due?'繳款日 '+cc.due.slice(5).replace('-','/'):'結帳日 '+a.stmt+' 日'}</small>`:a.cur!=='TWD'?`<small>${a.cur} · 1 = ${S.rates.r[a.cur]||'?'} TWD</small>`:''}</div><div class="r"><div class="num ${b<0?'neg':''}">${money(b,a.cur)}</div>${a.cur!=='TWD'?`<small class="num">≈ ${money(Math.round(b*rateOf(a.cur)))}</small>`:''}</div><span class="chev">${IC.chev}</span></button>`}).join('')}</div></div>`}
+      return`<button class="li account-list-row" data-act="push" data-p="acct" data-id="${a.id}"><span class="account-list-icon" aria-hidden="true">${accountIcon(a,true)}</span><div class="grow"><div>${esc(a.name)}${a.arch?'<span class="pill">已封存</span>':''}</div>${cc?`<small>本期 ${money(cc.cyc)} · ${cc.due?'繳款日 '+cc.due.slice(5).replace('-','/'):'結帳日 '+a.stmt+' 日'}</small>`:a.cur!=='TWD'?`<small>${a.cur} · 1 = ${S.rates.r[a.cur]||'?'} TWD</small>`:''}</div><div class="r"><div class="num ${b<0?'neg':''}">${money(b,a.cur)}</div>${a.cur!=='TWD'?`<small class="num">≈ ${money(Math.round(b*rateOf(a.cur)))}</small>`:''}</div><span class="chev">${IC.chev}</span></button>`}).join('')}</div></div>`}
   return{head:`<h1>帳戶</h1><button class="ibtn" data-act="acct-new" aria-label="新增帳戶">${IC.plus}</button>`,
     body:`<div class="sum"><div class="lbl">淨資產（TWD）</div><div class="huge num">${fmt(asset+debt)}</div><div class="sumrow" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="lbl">資產</div><div class="num" style="font-size:17px">${fmt(asset)}</div></div><div><div class="lbl">負債</div><div class="num neg" style="font-size:17px">${fmt(debt)}</div></div></div></div>
     ${acctChartHTML()}
@@ -1928,7 +1935,7 @@ function transferEstimateLabel(f,diffCur){
   if(!diffCur||f.amt2||!(evalAmt(f.amt)>0))return '';
   return transferRateAmount(f)>0?'依帳本匯率估算，可改填實際轉入金額':'目前無可用匯率，請輸入實際轉入金額';
 }
-const TRANSFER_BANKS=[
+const ACCOUNT_BANKS=[
   [/富邦|fubon/i,'fubon'],
   [/richart|richard/i,'richart'],
   [/台新|臺新|taishin/i,'taishin'],
@@ -1938,21 +1945,29 @@ const TRANSFER_BANKS=[
   [/line\s*bank|連線商業銀行/i,'linebank'],
   [/中華郵政|郵局/i,'post'],
 ];
-function transferBankLogo(name){return TRANSFER_BANKS.find(([pattern])=>pattern.test(name))?.[1]}
-function transferAccountIcon(a){
-  if(a?.cur&&a.cur!=='TWD'){
-    const currency=/^[A-Z]{3}$/.test(a.cur)?new Intl.NumberFormat('zh-TW',{style:'currency',currency:a.cur}).formatToParts(0).find(p=>p.type==='currency'):null;
-    return esc(currency?.value||a.cur);
+function accountIcon(a,showCurrencyCode=false){
+  if(!a)return IC.wallet;
+  const name=a.name||'',cur=a.cur||'TWD';
+  if(/西瓜卡|suica/i.test(name))return accountLogo('suica');
+  const easyCard=/悠遊(?:聯名)?卡|easy\s*card/i.test(name);
+  const bank=ACCOUNT_BANKS.find(([pattern])=>pattern.test(name))?.[1];
+  if(easyCard)return bank?accountLogo(bank==='richart'?'taishin':bank):IC.transit;
+  if(showCurrencyCode&&(a.grp==='現金'||a.grp==='外幣'||cur!=='TWD'))return esc(cur);
+  if(cur!=='TWD'){
+    const currency=/^[A-Z]{3}$/.test(cur)?new Intl.NumberFormat('zh-TW',{style:'currency',currency:cur}).formatToParts(0).find(p=>p.type==='currency'):null;
+    return esc(currency?.value||cur);
   }
-  const logo=transferBankLogo(a?.name||'');
-  return logo?`<img src="./bank-icons/${logo}.png" alt="">`:IC.wallet;
+  if(bank)return accountLogo(bank);
+  if(a.grp==='信用卡'||a.grp==='電子支付')return IC.card;
+  return a.grp==='投資'?IC.chart:IC.wallet;
 }
+function accountLogo(name){return `<img src="./bank-icons/${name}.png" alt="">`}
 function transferAccountField(side,a,selected){
   const from=side==='a',label=from?'轉出帳戶':'轉入帳戶',id='f-'+side;
   const balance=a?money(acctBal(a),a.cur):'—';
   return `<label class="transfer-account">
     <span class="transfer-account-note">${label}</span>
-    <span class="transfer-account-icon" aria-hidden="true">${transferAccountIcon(a)}</span>
+    <span class="transfer-account-icon" aria-hidden="true">${accountIcon(a)}</span>
     <span class="transfer-account-name">${esc(a?.name||'選擇帳戶')} <span aria-hidden="true">⌄</span></span>
     <span class="transfer-balance num" id="${id}-balance"><small class="transfer-account-note">餘額</small> ${esc(balance)}</span>
     <select id="${id}" data-f="${side}" data-rr="1" aria-label="${label}" aria-describedby="${id}-balance">${acctOptions(selected,1)}</select>
