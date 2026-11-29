@@ -1976,12 +1976,12 @@ function renderEditor(){
   const acctBtn=`<label class="mbtn sel" data-ic="👛"><select id="f-a" data-f="a" data-rr="1" aria-label="${f.splits?(f._si===-1?'帳戶（整筆）':'帳戶（此分項）'):'帳戶'}">${acctOptions(f.a,!!acctText).replace('選擇帳戶<',esc(acctText)+'<')}</select></label>`;
   const bothFees=f.feeSide==='both';
   const feeCurrency=(f.feeSide==='in'?acB:acA)?.cur;
-  const feeRow=f.kind==='tr'?`<label class="field"><span>手續費扣款帳戶</span><select class="in" id="f-fee-side" data-f="feeSide" data-rr="1">
-    <option value="out" ${f.feeSide!=='in'&&!bothFees?'selected':''}>移出戶頭${acA?' · '+esc(acA.name):''}</option>
-    <option value="in" ${f.feeSide==='in'?'selected':''}>移入戶頭${acB?' · '+esc(acB.name):''}</option>
+  const feeRow=f.kind==='tr'?`<div class="grid2"><label class="field"><span>${bothFees?'移出戶頭':''}手續費${feeCurrency?'（'+esc(feeCurrency)+'）':''}</span><input class="in num" id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="0"></label>
+  <label class="field"><span>手續費扣款帳戶</span><select class="in" id="f-fee-side" data-f="feeSide" data-rr="1">
+    <option value="out" ${f.feeSide!=='in'&&!bothFees?'selected':''}>移出戶頭</option>
+    <option value="in" ${f.feeSide==='in'?'selected':''}>移入戶頭</option>
     ${f.feeIn!=null?`<option value="both" ${bothFees?'selected':''}>兩個戶頭</option>`:''}
-  </select></label>
-  <label class="field"><span>${bothFees?'移出戶頭':''}手續費${feeCurrency?'（'+esc(feeCurrency)+'）':''}</span><input class="in num" id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="0"></label>
+  </select></label></div>
   ${bothFees?`<label class="field"><span>移入戶頭手續費${acB?'（'+esc(acB.cur)+'）':''}</span><input class="in num" id="f-fee-in" data-f="feeIn" data-calc inputmode="${CALC_IM}" value="${esc(f.feeIn)}" placeholder="0"></label>`:''}`:'';
   if(!f._edit&&f.kind==='exp'&&f._osFor!==(f.sh||'')){f._osFor=f.sh||'';f.osShop=isOsShop(f.sh);if(!f._osManual)f.os=canAutoOsFee(f)}
   const osRow=f.kind==='exp'&&!f._edit&&!(f.mode==='inst')?(()=>{const tot=f.splits?spTotal(f):(evalAmt(f.amt)||0);const xr=f.cu&&f.cu!==cur?(evalAmt(f.xr)>0?evalAmt(f.xr):rateOf(f.cu)/rateOf(cur)):1;const fe=osFeeOf(tot*xr);
@@ -2029,8 +2029,8 @@ function renderEditor(){
     const osB=f.kind==='exp'&&!f._edit&&f.mode!=='inst'?cap(`<button class="mbtn${(f._osManual?f.os:canAutoOsFee(f))?' on':''}" data-act="ef-os">${(f._osManual?f.os:canAutoOsFee(f))?'是（1.5%）':'否'}</button>`,'海外交易'):'';
     const postB=!f._edit&&!(f.mode||f.rep)?cap(`<label class="mbtn sel"><select id="f-post" data-f="post" aria-label="入帳方式"><option value="">立即</option><option value="m" ${f.post==='m'?'selected':''}>手動確認後</option></select></label>`,'入帳')+cap(`<button class="mbtn${f.dep?' on':''}" data-act="ef-deptog">${f.dep?'追蹤中':'無'}</button>`,'訂金尾款'):'';
     const more=cap(dateBtn,'日期')+cap(timeBtn,'時間')+cap(feeB,'手續費')+(f._edit&&f.kind==='exp'?`<button class="mbtn" data-act="ef-refund">退款</button>`:'')+osB+postB;
-    return`<div class="mgrid${f._edit?' edit-fields':''}">${cap(acctBtn,'帳戶')}${cap(modeBtn,'重複')}${cap(shopBtn,'商家')}${cap(projBtn,'專案')}${more}${f._edit?`<button class="mbtn" data-act="ef-copy">複製</button><button class="mbtn" data-act="ef-del" id="ef-del">刪除</button>`:''}</div>`})():`${acctRow}${projRow}${dateRow}`}
-  ${!ei?feeRow+osRow:''}
+    return`<div class="mgrid${f._edit?' edit-fields':''}">${cap(acctBtn,'帳戶')}${cap(modeBtn,'重複')}${cap(shopBtn,'商家')}${cap(projBtn,'專案')}${more}${f._edit?`<button class="mbtn" data-act="ef-copy">複製</button><button class="mbtn" data-act="ef-del" id="ef-del">刪除</button>`:''}</div>`})():`${acctRow}${feeRow}${f.kind==='tr'?'':projRow}${dateRow}`}
+  ${!ei?osRow:''}
   ${(!f._edit||(canConv&&f.mode))&&['exp','inc','tr'].includes(f.kind)?(()=>{const md=f.mode||(f.rep?'rep':'');const canI=f.kind==='exp'&&!f.splits;
     const modeControl=ei?'':`<div class="field"><span>記帳方式</span>${modeBtn}</div>`;
     const postSel=`<label class="field"><span>入帳方式</span><select class="in" id="f-post" data-f="post"><option value="">立即入帳</option><option value="m" ${f.post==='m'?'selected':''}>手動確認後入帳</option></select></label>`;
@@ -2232,7 +2232,7 @@ const ACT={
   'search-more':()=>{S.search.limit+=500;render(true)},
   'ef-kind':el=>{let k=el.dataset.k,tab='';if(k==='sug'){k='exp';tab='sug'}else if(k==='exp')tab='full';
     if(EF.kind===k){if(k==='exp'||k==='inc'){EF._tab=tab;EF._cs='';if(!(EF.splits&&EF._si===-1))EF._spCat=1;renderEditor()}return}
-    const keep={a:EF.a,dt:EF.dt,tm:EF.tm,amt:EF.amt,n:EF.n,p:EF.p,ds:EF.ds,ids:EF.ids,_edit:EF._edit};const n=blankForm(k);Object.assign(n,keep);if(k==='tr'){n.a2=S.accts.find(a=>a.id!==n.a&&!a.arch)?.id||''}
+    const keep={a:EF.a,dt:EF.dt,tm:EF.tm,amt:EF.amt,n:EF.n,p:k==='tr'?'':EF.p,ds:EF.ds,ids:EF.ids,_edit:EF._edit};const n=blankForm(k);Object.assign(n,keep);if(k==='tr'){n.a2=S.accts.find(a=>a.id!==n.a&&!a.arch)?.id||''}
     if(k==='exp'||k==='inc'){n.c='';n.s='';n._spCat=1;n._tab=tab}EF=n;renderEditor()},
   'ef-cat':el=>{EF._catT=1;EF._autoC=0;EF.c=el.dataset.c;const m=S.cats[EF.kind==='inc'?'inc':'exp'].find(c=>c.n===EF.c);EF.s='';if(!m||!m.subs.length){EF._pickNew=0;EF._reop=0;EF._cs='';EF._spCat=0;renderEditor();return efFocusAmt()}EF._cs='sub';renderEditor()},
   'ef-sub':el=>{EF._pickNew=0;EF._reop=0;EF._catT=1;EF._autoC=0;EF.s=el.dataset.s;EF._spCat=0;EF._cs='';renderEditor();efFocusAmt()},
@@ -2275,7 +2275,7 @@ const ACT={
     $('[data-act="ef-swap-accts"]')?.focus({preventScroll:true});
   },
   'ef-save':async el=>{if(EF)EF._scope=el.dataset.scope||'';const had=!!$('#sheet');await saveEditor(!!el.dataset.again);if(had&&!$('#sheet'))savedFx()},
-  'ef-copy':()=>{const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};EF=f;$('.sheet h2').textContent='記一筆（複製）';renderEditor()},
+  'ef-copy':()=>{const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};if(f.kind==='tr')f.p='';EF=f;$('.sheet h2').textContent='記一筆（複製）';renderEditor()},
   'ef-refund':()=>{const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};const amt=f.splits?f.splits.reduce((s,x)=>s+(evalAmt(x.amt)||0),0):evalAmt(f.amt);
     const r={id:uid(),a:f.a,t:'支出',c:f.splits?f.splits[0].c:f.c,s:f.splits?f.splits[0].s:f.s,m:Math.abs(amt),f:0,d:0,n:'退款：'+(f.n||f.s||f.c),sh:f.sh||'',dt:TODAY(),tm:NOWTM(),p:f.p||'',ds:'',tg:'',w:'',k:'',g:'',o:Date.now()};
     return mutate([r]).then(()=>{closeSheet();render(true);toast('已建立退款 '+money(Math.abs(amt)))})},
