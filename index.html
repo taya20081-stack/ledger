@@ -2271,7 +2271,10 @@ function efFocusAmt(){
   },60);
 }
 const ACT={
-  'close-sheet':()=>closeSheet(),
+  'close-sheet':el=>{
+    if(el?.matches('#sheet.ed .sh button')&&dismissEditorCalculator())return;
+    closeSheet();
+  },
   'os-shop-settings':async()=>{
     const input=await askText('海外商家',osShops().join('、'),'請用頓號或逗號分隔商家名稱');
     if(input===null)return;
@@ -5244,6 +5247,13 @@ function calcShow(el){CK=el;{const sb=el.closest('#sb');if(sb)sb.scrollLeft=0;wi
 
   setTimeout(()=>{const r=el.getBoundingClientRect(),kt=k.getBoundingClientRect().top;const sb=el.closest('#sb');if(sb&&(r.bottom>kt-12||r.top<80))sb.scrollBy({top:r.bottom-(kt-24),behavior:'smooth'})},60)}
 function calcHide(){const k=$('#calc');if(k)k.hidden=true;document.body.classList.remove('calc-on');CK=null}
+function dismissEditorCalculator(){
+  const input=CK;
+  if(!input?.closest('#sheet.ed'))return false;
+  calcHide();
+  input.blur();
+  return true;
+}
 if(CALC_TOUCH){
   document.addEventListener('focusin',e=>{if(e.target.matches&&e.target.matches('input[data-calc]'))calcShow(e.target);else if(CK&&!e.target.closest('#calc'))calcHide()});
   document.addEventListener('focusout',e=>{if(e.target===CK)setTimeout(()=>{if(CK&&document.activeElement!==CK)calcHide()},60)});
