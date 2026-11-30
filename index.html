@@ -708,19 +708,25 @@ body.calc-on .sheet.ed{height:auto;bottom:var(--calch,300px)}
 body.calc-on .sheet.ed #sb{padding-bottom:16px}
 body.calc-on .sheet.ed .efbar{padding-bottom:10px}
 body.kb-on .sheet.ed{height:auto;bottom:var(--kbh,0px)}
-.sheet.ed[data-k="tr"]>.sh{flex:none;padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:4px}
-.sheet.ed[data-k="tr"]>#sb{flex:1;min-height:0;align-content:start;gap:8px;padding-top:6px!important;padding-bottom:8px}
-.sheet.ed[data-k="tr"] .mtabs{margin-top:0;margin-bottom:0}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"])>.sh{flex:none;padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:4px}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"])>#sb{flex:1;min-height:0;align-content:start;gap:8px;padding-top:6px!important;padding-bottom:8px}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"]) .mtabs{margin-top:0;margin-bottom:0}
 .sheet.ed[data-k="tr"] .transfer-account{gap:4px;padding-block:8px}
 .sheet.ed[data-k="tr"] .transfer-account-icon{width:64px;height:64px}
 .sheet.ed[data-k="tr"] .transfer-amounts{row-gap:4px}
-.sheet.ed[data-k="tr"] .field{gap:2px}
-.sheet.ed[data-k="tr"] .in{min-height:44px;padding-block:7px}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"]) .field{gap:2px}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"]) .in{min-height:44px;padding-block:7px}
 .sheet.ed[data-k="tr"] .transfer-posting .in,.sheet.ed[data-k="tr"] .transfer-posting .mbtn{min-height:44px;font-size:14px;padding-inline:6px}
-.sheet.ed[data-k="tr"] .editor-actions>.btn{min-height:44px}
-.sheet.ed[data-k="tr"]>.efbar{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
-.sheet.ed[data-k="tr"]>.efbar .btn{min-height:48px}
-body.calc-on .sheet.ed[data-k="tr"]>.efbar,body.kb-on .sheet.ed[data-k="tr"]>.efbar{padding-bottom:6px}
+.sheet.ed:is([data-k="tr"],[data-k="debt"],[data-k="sys"]) .editor-actions>.btn{min-height:44px}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"])>.efbar{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"])>.efbar .btn{min-height:48px}
+body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"])>.efbar{padding-bottom:6px}
+.sheet.ed:is([data-k="exp"],[data-k="debt"],[data-k="sys"]) :is(.amtwrap,.mcard){margin-bottom:0}
+.sheet.ed[data-k="exp"] .mgrid{margin:0;gap:6px}
+.sheet.ed[data-k="exp"] .mgrid .mbtn{min-height:46px;padding-block:3px}
+.editor-debt-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.editor-debt-choices .chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 1px;min-height:44px}
+.editor-sys-choices .btn{min-height:44px;padding-inline:5px}
 /* 首頁 */
 .calnav{display:flex!important;margin:0 0 2px}
 .calnav .ibtn{width:40px;height:40px}
@@ -775,7 +781,7 @@ body.calc-on .sheet.ed[data-k="tr"]>.efbar,body.kb-on .sheet.ed[data-k="tr"]>.ef
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.27';
+window.APP_VER='v3.0.28';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2079,9 +2085,13 @@ function renderEditor(){
     if(md==='inst'&&canI)fields=`<div class="grid2"><label class="field"><span>分期期數</span><input class="in num" id="f-ik" data-f="ik" inputmode="numeric" value="${esc(f.ik||'3')}"></label><label class="field"><span>年利率 %（無利息填 0）</span><input class="in num" id="f-ir" data-f="ir" inputmode="decimal" value="${esc(f.ir||'0')}"></label></div><label class="field"><span>起始期數</span><input class="in num" id="f-sno" data-f="sno" inputmode="numeric" value="${esc(f.sno||'')}" placeholder="首期"><small class="hint">已繳過 4 期就填 5。</small></label><div class="hint" id="f-iprev">${instPrev(f)}</div>`;
     return `<dialog id="ef-schedule" aria-labelledby="ef-schedule-title" data-mode="${md}"><div class="schedule-head"><h2 id="ef-schedule-title" tabindex="-1" autofocus>${md==='rep'?'週期設定':md==='inst'?'分期設定':'重複設定'}</h2>${choices}</div><div class="schedule-body">${fields}</div><div class="schedule-footer"><button class="btn" data-act="ef-schedule-cancel">取消</button><button class="btn pri" data-act="ef-schedule-done">完成</button></div></dialog>`;
   })():'';
-  sb.innerHTML=`  ${f.kind==='sys'?`<label class="field"><span>類型</span><select class="in" id="f-st" data-f="st" data-rr="1">${SYS_T.filter(t=>!SYS_HIDE.has(t)||f.st===t).map(t=>`<option ${t===f.st?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
-  ${f.kind==='debt'?`<div class="field"><span>動作</span><div class="chips">${Object.entries(DEBT_ACT).map(([k,v])=>`<button class="chip${f.act===k?' on':''}" data-act="ef-debt" data-k="${k}">${v[3]}<small style="opacity:.7">${v[0]==='應收款項'?'應收':'應付'}</small></button>`).join('')}</div></div><label class="field"><span>對象</span><input class="in" id="f-w" data-f="w" list="dl-who" value="${esc(f.w)}" placeholder="例如：家人、同事姓名"></label>`:''}
-  <div id="ef-cat"${ei&&strip&&!showCat?' class="split-compact"':''}>${tabsH}${showCat?'':strip}${grid}</div>${balanceTarget?`<div class="field"><span>目標餘額（${cur}）</span><small class="hint">輸入希望調整後的餘額，系統會自動計算增減金額。</small></div>`:''}${f.kind==='tr'?acctRow+transferAmounts+feeRow:amtBox+shareRow}${ei&&nameRow?`<div class="mcard">${nameRow}</div>`:nameRow}
+  const sysTypes=f.kind==='sys'?SYS_T.filter(t=>!SYS_HIDE.has(t)||t===f.st||t===saved?.t):[];
+  const sysChoices=sysTypes.length?`<div class="field"><span>類型</span><div class="grid${sysTypes.length} editor-sys-choices" role="group" aria-label="類型">${sysTypes.map(t=>`<button type="button" class="btn${t===f.st?' pri':''}" data-act="ef-sys" data-k="${t}" aria-pressed="${t===f.st}">${t}</button>`).join('')}</div></div>`:'';
+  const debtChoices=f.kind==='debt'?`<div class="field"><span>動作</span><div class="editor-debt-choices" role="group" aria-label="借貸動作">${Object.entries(DEBT_ACT).map(([k,v])=>`<button type="button" class="chip${f.act===k?' on':''}" data-act="ef-debt" data-k="${k}" aria-pressed="${f.act===k}">${v[3]}<small style="opacity:.7">${v[0]==='應收款項'?'應收':'應付'}</small></button>`).join('')}</div></div>
+    <label class="field"><span>對象</span><input class="in" id="f-w" data-f="w" list="dl-who" value="${esc(f.w)}" placeholder="例如：家人、同事姓名"></label>`:'';
+  sb.innerHTML=`<div id="ef-cat"${ei&&strip&&!showCat?' class="split-compact"':''}>${tabsH}${showCat?'':strip}${grid}</div>
+  ${sysChoices}${debtChoices}
+  ${balanceTarget?`<div class="field"><span>目標餘額（${cur}）</span><small class="hint">輸入希望調整後的餘額，系統會自動計算增減金額。</small></div>`:''}${f.kind==='tr'?acctRow+transferAmounts+feeRow:amtBox+shareRow}${ei&&nameRow?`<div class="mcard">${nameRow}</div>`:nameRow}
   ${ei?(()=>{const cap=(h,l)=>h.replace(/^(<[^>]*>)/,'$1<span class="mlb">'+l+'</span>');
     const feeB=`<div class="mbtn inp${evalAmt(f.fee)>0?'':' ph'}"><input id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="無" aria-label="手續費"></div>`;
     const osB=f.kind==='exp'&&!f._edit&&f.mode!=='inst'?cap(`<button class="mbtn${(f._osManual?f.os:canAutoOsFee(f))?' on':''}" data-act="ef-os">${(f._osManual?f.os:canAutoOsFee(f))?'是（1.5%）':'否'}</button>`,'海外交易'):'';
@@ -2308,6 +2318,7 @@ const ACT={
   'ef-reopen':()=>{EF._reop={c:EF.c,s:EF.s};EF._spCat=1;EF._cs='';renderEditor()},
   'ef-sub-new':async()=>{const f=EF;const v=await askText('新增子類別','','子類別名稱');if(v&&v.trim()){const m=S.cats[f.kind==='inc'?'inc':'exp'].find(c=>c.n===f.c);if(m&&!m.subs.includes(v.trim())){m.subs.push(v.trim());S.cats.u=Date.now();await saveKV('cats')}f.s=v.trim()}openSheet(f._edit?'編輯記錄':'記一筆','');EF=f;renderEditor()},
   'ef-debt':el=>{EF.act=el.dataset.k;renderEditor()},
+  'ef-sys':el=>{if(EF.kind!=='sys')return;EF.st=el.dataset.k;renderEditor();$('.editor-sys-choices [aria-pressed="true"]')?.focus({preventScroll:true})},
   'pend-post':el=>{const x=(S.settings.pend||[]).find(p=>p.id===el.dataset.id);if(!x)return;closeSheet();const f={...blankForm(x.fs.kind||'exp'),...x.fs,_edit:false,_pend:x.id,mode:'',rep:'',post:'',dep:''};if(el.dataset.today)f.dt=TODAY();setTimeout(()=>openEditor(f),250)},
   'pend-del':async el=>{if(el.dataset.armed!=='1'){el.dataset.armed='1';el.textContent='確定刪除';return}S.settings.pend=(S.settings.pend||[]).filter(p=>p.id!==el.dataset.id);await saveKV('settings');closeSheet();render(true);toast('已刪除待入帳項目')},
   'ef-md':el=>{if(!EF)return;const d=+el.dataset.d;const s=new Set(EF.mdays||[]);s.has(d)?s.delete(d):s.add(d);EF.mdays=[...s].sort((x,y)=>x-y);renderEditor()},
