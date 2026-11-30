@@ -146,6 +146,20 @@ button{cursor:pointer}
 .account-list-icon{flex:none;display:grid;place-items:center;width:30px;height:28px;border-radius:7px;background:var(--paper2);color:var(--ink);font-size:10px;font-weight:650}
 .account-list-icon img,.account-list-icon svg{width:22px;height:22px}
 .account-list-icon img{object-fit:contain}
+.account-select{min-width:0}
+.account-select .account-trigger{width:100%;min-height:44px}
+.account-trigger .account-choice-label{display:flex;align-items:center;gap:6px;min-width:0;width:100%}
+.account-trigger:not(.mbtn),.account-option{text-align:left}
+.account-choice-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-picker{box-sizing:border-box;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:18px 18px 0 0;width:min(100%,520px);max-width:100%;max-height:min(74dvh,640px);margin:auto auto 0;padding:0;overflow:auto;overscroll-behavior:contain}
+.account-picker::backdrop{background:rgba(10,15,25,.45)}
+.account-picker-head{position:sticky;top:0;background:var(--paper);display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid var(--rule);z-index:1}
+.account-picker-head h2{margin:0;font-size:17px}
+.account-picker-list{display:grid;padding:6px 12px calc(12px + env(safe-area-inset-bottom,0px))}
+.account-option{border:0;border-radius:10px;background:none;display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;padding:6px 8px;color:var(--ink)}
+.account-option[aria-pressed="true"]{background:var(--paper2);font-weight:650}
+.account-option:focus-visible{outline-offset:-2px}
+
 .account-list-icon svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .acct-record-controls{display:flex;justify-content:flex-end;margin-top:10px}
 .acct-record-controls button.btn{min-height:44px}
@@ -710,6 +724,22 @@ details.grp>summary{list-style:none;cursor:pointer}details.grp>summary::-webkit-
 .efbar .btn.pri{flex:1}
 .efbar .btn:not(.pri){flex:0 0 34%}
 .efbar.scoped .btn:not(.pri){flex-basis:50%}
+.sheet:has(>.efbar)>.sh{flex:none}
+.sheet:has(>.efbar)>.sb{min-height:0;scroll-padding-block:8px;padding-bottom:14px}
+body.calc-on .sheet:not(.ed):has(>.efbar){bottom:var(--calch,300px);max-height:calc(92dvh - var(--calch,300px))}
+body.kb-on .sheet:not(.ed):has(>.efbar){bottom:var(--kbh);max-height:calc(92dvh - var(--kbh))}
+body.calc-on .sheet:not(.ed):has(>.efbar)>#sb{padding-bottom:14px}
+body:is(.calc-on,.kb-on) .sheet:not(.ed):has(>.efbar)>.efbar{padding-bottom:10px}
+#main.has-save-bar{padding-bottom:calc(var(--page-nav-inset,0px) + var(--page-save-height,74px) + 16px)}
+.page-save-bar{position:fixed;left:0;right:0;bottom:var(--page-nav-inset,0px);z-index:24}
+.page-save-bar>.btn{width:100%;max-width:748px;margin-inline:auto}
+body.calc-on .page-save-bar{bottom:var(--calch,300px);padding-bottom:10px}
+body.kb-on .page-save-bar{bottom:var(--kbh);padding-bottom:10px}
+body:is(.calc-on,.kb-on):has(.page-save-bar) .tabbar{visibility:hidden}
+body.calc-on #main.has-save-bar{padding-bottom:calc(var(--calch,300px) + var(--page-save-height,74px) + 16px)}
+body.kb-on #main.has-save-bar{padding-bottom:calc(var(--kbh) + var(--page-save-height,74px) + 16px)}
+@media(max-width:959px){.page-save-bar{padding-bottom:10px}}
+@media(min-width:960px){.page-save-bar{left:92px;bottom:0}}
 body.calc-on .sheet.ed{height:auto;bottom:var(--calch,300px)}
 body.calc-on .sheet.ed #sb{padding-bottom:16px}
 body.calc-on .sheet.ed .efbar{padding-bottom:10px}
@@ -787,7 +817,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.32';
+window.APP_VER='v3.0.33';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1506,11 +1536,13 @@ function openSheet(title,body,opt={}){
   const sc=document.createElement('div');sc.className='scrim';sc.id='scrim';if(!opt.noClose)sc.dataset.act='close-sheet';
   const sh=document.createElement('div');sh.className='sheet';sh.id='sheet';sh.setAttribute('role','dialog');sh.setAttribute('aria-modal','true');sh.setAttribute('aria-label',title);
   sh.innerHTML=`<div class="sh"><h2>${esc(title)}</h2>${opt.head||''}${opt.noClose?'':`<button class="ibtn" data-act="close-sheet" aria-label="關閉">${IC.x}</button>`}</div><div class="sb" id="sb">${body}</div>`;
+  if(opt.footer)sh.insertAdjacentHTML('beforeend',saveBar(opt.footer));
   sh.tabIndex=-1;
   document.body.append(sc,sh);sheetOnClose=opt.onClose||null;sheetOpener=opener;
   $('#app').inert=true;
   (opt.focus&&sh.querySelector(opt.focus)||sh).focus({preventScroll:true});
 }
+function saveBar(button,extra=''){return `<div class="efbar ${extra}">${button}</div>`}
 function closeSheet(silent){
   const sheet=$('#sheet'),scrim=$('#scrim'),onClose=sheetOnClose,opener=sheetOpener;
   if($('#tw'))twClose(false);
@@ -1827,8 +1859,9 @@ function pageBudget(){
   const avg=new Map();{for(let i=1;i<=6;i++){const k=shiftYM(ym,-i);for(const r of D.live){if(r.dt.slice(0,7)!==k||excluded(r))continue;const v=spendOf(r)*rateOf(curOf(r));if(v)avg.set(r.c,(avg.get(r.c)||0)+v/6)}}}
   const rows=S.cats.exp.map(c=>`<div class="grid3" style="align-items:end"><div style="min-width:0"><div>${esc(c.n)}</div><div class="hint">本月 ${shortNum(used.get(c.n)||0)}</div><div class="hint">近 6 月均 ${shortNum(avg.get(c.n)||0)}</div></div><div></div><input class="in num" inputmode="decimal" id="bg-${esc(c.n)}" data-bc="${esc(c.n)}" placeholder="不限" value="${B.cats?.[c.n]||''}"></div>`).join('');
   const tAvg=[...avg.values()].reduce((a,b)=>a+b,0);
-  return{back:1,head:`<h1>預算</h1>`,body:`<div class="sum">${budgetBlock(ym)||'<div class="hint">設定每月總預算或分類預算後，首頁會顯示使用進度與每日可用金額。</div>'}</div>
-  <div class="card stack"><label class="field"><span>每月總預算（TWD）· 近 6 個月平均支出 ${money(tAvg)}</span><input class="in num" inputmode="decimal" id="bg-total" value="${B.total||''}" placeholder="例如 ${Math.round(tAvg/1000)*1000||30000}"></label><div class="lbl">分類預算</div>${rows}<button class="btn pri" data-act="save-budget">儲存預算</button></div>`};
+  const footer='<button type="button" class="btn pri" data-act="save-budget">儲存預算</button>';
+  return{back:1,head:`<h1>預算</h1>`,footer,body:`<div class="sum">${budgetBlock(ym)||'<div class="hint">設定每月總預算或分類預算後，首頁會顯示使用進度與每日可用金額。</div>'}</div>
+  <div class="card stack"><label class="field"><span>每月總預算（TWD）· 近 6 個月平均支出 ${money(tAvg)}</span><input class="in num" inputmode="decimal" id="bg-total" value="${B.total||''}" placeholder="例如 ${Math.round(tAvg/1000)*1000||30000}"></label><div class="lbl">分類預算</div>${rows}<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="bg-roll" ${B.roll?'checked':''}> <b>沒花完的結轉到下個月</b></label><div class="hint">開啟後，每月沒用完的預算會加到下個月；超支的部分會從下個月扣掉（總預算與分類預算都適用）。${B.roll&&B.since?'從 '+B.since.replaceAll('-','/')+' 開始計算。':''}</div></div>`};
 }
 /* 專案狀態：手動標記完成（projDone），或最後一筆記錄超過 PROJ_IDLE 天自動視為已完成；手動「重新開啟」（projOpen）可取消自動判定 */
 const PROJ_IDLE=90,PROJ_TRIP=14;let _pl=null;   // 名稱以年月開頭的（旅遊類，例如 202610 日本沖繩）14 天沒新記錄就算結束
@@ -1920,7 +1953,7 @@ function pageSettings(){
 /* ================= render ================= */
 const PAGES={home:pageHome,accts:pageAccts,stats:pageStats,more:pageMore,acct:pageAcct,inst:pageInst,budget:pageBudget,projects:pageProjects,project:pageProject,debts:pageDebts,debt:pageDebt,rules:pageRules,tpls:pageTpls,cats:pageCats,rates:pageRates,backup:pageBackup,settings:pageSettings,search:pageSearch};
 function render(keepScroll){
-  if(!S.ready||$('#date-picker')?.opener?.closest('#main'))return;
+  if(!S.ready||$('#date-picker')?.opener?.closest('#main')||$('#account-picker')?.open)return;
   // 回到前景時的背景重繪應保留仍在輸入的頁面表單。
   if(keepScroll&&($('#gl-name')?.value||$('#gl-target')?.value||$('#gl-due')?.value||$('#gl-a')?.value||
       ($('#rc-in')&&$('#rc-in').value!==$('#rc-in').defaultValue)))return;
@@ -1928,17 +1961,29 @@ function render(keepScroll){
   const pg=top?PAGES[top.p](top.id):PAGES[S.view]();
   const back=top||pg.back;
   const y=window.scrollY;
-  $('#main').className='shell'+(pg.cls?' '+pg.cls:'');$('#main').innerHTML=`<header class="top">${back?`<button class="ibtn" data-act="back" aria-label="返回">${IC.back}</button>`:''}${pg.head}</header>${pg.body}`;
+  const main=$('#main');
+  main.className='shell'+(pg.cls?' '+pg.cls:'')+(pg.footer?' has-save-bar':'');
+  main.innerHTML=`<header class="top">${back?`<button class="ibtn" data-act="back" aria-label="返回">${IC.back}</button>`:''}${pg.head}</header>${pg.body}${pg.footer?saveBar(pg.footer,'page-save-bar'):''}`;
+  if(pg.footer)positionPageSaveBar();
   document.querySelectorAll('.tab[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===S.view&&!top));
   if(keepScroll)window.scrollTo(0,y);
 }
+function positionPageSaveBar(){
+  const footer=$('.page-save-bar');if(!footer)return;
+  const nav=$('.tabbar');
+  const navTop=Math.min(nav.getBoundingClientRect().top,nav.querySelector('.plus').getBoundingClientRect().top);
+  const inset=matchMedia('(min-width:960px)').matches?0:Math.ceil(window.innerHeight-navTop);
+  footer.parentElement.style.setProperty('--page-nav-inset',inset+'px');
+  footer.parentElement.style.setProperty('--page-save-height',footer.offsetHeight+'px');
+}
+window.addEventListener('resize',positionPageSaveBar);
 function push(p,id){S.stack.push({p,id,y:window.scrollY});S.acctLimit=300;render();window.scrollTo(0,0);refreshInvestmentPrices()}
 function back(){if(S.view==='stats'&&!S.stack.length&&S.stat.drill){S.stat.drill=null;render();return}const t=S.stack.pop();render();if(t)window.scrollTo(0,t.y||0)}
 // 從螢幕左緣右滑只回到應用程式內的上一頁，表單和互動控制項留在原處。
 let backSwipe=null;
 document.addEventListener('touchstart',e=>{
   backSwipe=null;
-  if(e.touches.length!==1||!$('#main .top [data-act="back"]')||$('#sheet, #date-picker')||CK)return;
+  if(e.touches.length!==1||!$('#main .top [data-act="back"]')||$('#sheet, #date-picker, #account-picker')||CK)return;
   const touch=e.touches[0];
   if(touch.clientX>24||e.target.closest('input, textarea, select, [contenteditable], [draggable="true"], .proj-h, .cat-h, .sub-h, .srt-h, .hd-h'))return;
   backSwipe={id:touch.identifier,x:touch.clientX,y:touch.clientY,entry:S.stack.at(-1),drill:S.stat.drill};
@@ -1951,7 +1996,7 @@ document.addEventListener('touchmove',e=>{
 },{passive:false});
 document.addEventListener('touchend',e=>{
   const start=backSwipe;backSwipe=null;
-  if(!start||$('#sheet, #date-picker')||CK||start.entry!==S.stack.at(-1)||start.drill!==S.stat.drill)return;
+  if(!start||$('#sheet, #date-picker, #account-picker')||CK||start.entry!==S.stack.at(-1)||start.drill!==S.stat.drill)return;
   const touch=Array.from(e.changedTouches).find(t=>t.identifier===start.id);
   if(!touch)return;
   const dx=touch.clientX-start.x,dy=Math.abs(touch.clientY-start.y);
@@ -2027,6 +2072,42 @@ function balanceForAdjustment(f){
   return {current,base:r2(replaced.reduce((total,r)=>total-val(r),current))};
 }
 function acctOptions(sel,allowEmpty){return(allowEmpty?'<option value="">選擇帳戶</option>':'')+accountGroups().map(g=>{const as=orderedAccounts(g).filter(a=>!a.arch||a.id===sel);if(!as.length)return'';return`<optgroup label="${g}">${as.map(a=>`<option value="${a.id}" ${a.id===sel?'selected':''}>${esc(a.name)}${a.cur!=='TWD'?' ('+a.cur+')':''}</option>`).join('')}</optgroup>`}).join('')}
+function compactAccountField({id,classes,label,selected,empty='選擇帳戶',attrs,options,caption=''}){
+  const account=D.acct.get(selected);
+  const name=account?account.name+(account.cur!=='TWD'?' ('+account.cur+')':''):empty;
+  return `<div class="account-select"><button type="button" class="${classes} account-trigger" data-act="account-picker" aria-haspopup="dialog" aria-label="${esc(label+'：'+name)}">
+    ${caption?`<span class="mlb">${esc(caption)}</span>`:''}<span class="account-choice-label"><span class="account-list-icon" aria-hidden="true">${accountIcon(account,true)}</span><span class="account-choice-name">${esc(name)}</span><span aria-hidden="true">⌄</span></span>
+    </button><select hidden id="${id}" ${attrs} aria-label="${esc(label)}">${options}</select></div>`;
+}
+function openAccountPicker(button){
+  const select=button.nextElementSibling;
+  const picker=document.createElement('dialog');picker.className='account-picker';picker.id='account-picker';
+  picker.setAttribute('aria-labelledby','account-picker-title');
+  const options=Array.from(select.options);
+  picker.innerHTML=`<div class="account-picker-head"><h2 id="account-picker-title">選擇帳戶</h2><button type="button" class="ibtn" data-act="account-picker-close" aria-label="關閉">${IC.x}</button></div>
+    <div class="account-picker-list">${options.map((option,i)=>{
+      const chosen=i===select.selectedIndex;
+      return `<button type="button" class="account-option" data-option="${i}" aria-pressed="${chosen}" ${chosen?'autofocus':''}><span class="account-list-icon" aria-hidden="true">${accountIcon(D.acct.get(option.value),true)}</span><span class="account-choice-name">${esc(option.text)}</span>${chosen?'<span aria-hidden="true">✓</span>':''}</button>`;
+    }).join('')}</div>`;
+  picker.addEventListener('click',event=>{
+    const option=event.target.closest('button[data-option]');
+    if(!option){if(event.target===picker){const r=picker.getBoundingClientRect();if(event.clientY<r.top||event.clientX<r.left||event.clientX>r.right)picker.close()}return}
+    const index=Number(option.dataset.option);
+    picker.close();
+    if(index===select.selectedIndex||!select.isConnected)return;
+    const value=options[index].text;
+    button.querySelector('.account-choice-name').textContent=value;
+    button.querySelector('.account-list-icon').innerHTML=accountIcon(D.acct.get(options[index].value),true);
+    button.setAttribute('aria-label',select.getAttribute('aria-label')+'：'+value);
+    select.selectedIndex=index;
+    select.dispatchEvent(new Event('input',{bubbles:true}));
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+    const replacement=document.getElementById(select.id)?.previousElementSibling;
+    replacement?.focus({preventScroll:true});
+  });
+  picker.addEventListener('close',()=>{picker.remove();if(button.isConnected)button.focus({preventScroll:true})},{once:true});
+  document.body.append(picker);picker.showModal();
+}
 function catOptions(kind,c,s){return S.cats[kind].map(m=>`<optgroup label="${esc(m.n)}">${(m.subs.length?m.subs:['']).map(x=>`<option value="${esc(m.n+'\u0001'+x)}" ${m.n===c&&x===s?'selected':''}>${esc(m.n)}${x?' / '+esc(x):''}</option>`).join('')}</optgroup>`).join('')}
 function openEditor(fs,isEdit,focusAmount=true){
   if(!S.accts.length){toast('請先建立帳戶');return}
@@ -2082,7 +2163,7 @@ function renderEditor(){
   const timeBtn=twButton(f.tm,'mbtn');
   const dateRow=`<div class="grid2"><label class="field"><span>日期</span><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="f-dt" data-f="dt" value="${f.dt}"></label><div class="field"><span>時間</span>${twButton(f.tm,'in num')}</div></div>`;
   const acctRow=f.kind==='tr'?`<div class="transfer-accounts">${transferAccountField('a',acA,f.a)}<button type="button" class="transfer-swap" data-act="ef-swap-accts" aria-label="對調轉出與轉入帳戶" title="對調帳戶"><span aria-hidden="true">⇄</span></button>${transferAccountField('a2',acB,f.a2)}</div>`
-    :`<label class="field"><span>帳戶</span><select class="in" id="f-a" data-f="a" data-rr="1">${acctOptions(f.a)}</select></label>`;
+    :`<div class="field"><span>帳戶</span>${compactAccountField({id:'f-a',classes:'in',label:'帳戶',selected:f.a,attrs:'data-f="a" data-rr="1"',options:acctOptions(f.a)})}</div>`;
   const transferAmounts=f.kind==='tr'?`<div class="grid2 transfer-amounts">
     <label class="field"><span>轉出金額${acA?'（'+esc(acA.cur)+'）':''}</span><input class="in num" id="f-amt" data-f="amt" data-calc inputmode="${CALC_IM}" autocomplete="off" value="${esc(f.amt)}" placeholder="0"></label>
     <label class="field"><span>轉入金額${acB?'（'+esc(acB.cur)+'）':''}</span><input class="in num" id="f-amt2" ${diffCur?'data-f="amt2" data-calc':'readonly'} inputmode="${CALC_IM}" autocomplete="off" value="${esc(f.amt2||(received>0?received:''))}" placeholder="0" aria-describedby="f-transfer-estimate"></label>
@@ -2091,7 +2172,7 @@ function renderEditor(){
   const groupFields=f.splits&&f._si===-1;
   const acctText=groupFields&&!f.a?aggTxt(f.splits.map(x=>x.a),'帳戶'):'';
   const shopText=groupFields&&!f.sh?aggTxt(f.splits.map(x=>x.sh),'商家'):'';
-  const acctBtn=`<label class="mbtn sel" data-ic="👛"><select id="f-a" data-f="a" data-rr="1" aria-label="${f.splits?(f._si===-1?'帳戶（整筆）':'帳戶（此分項）'):'帳戶'}">${acctOptions(f.a,!!acctText).replace('選擇帳戶<',esc(acctText)+'<')}</select></label>`;
+  const acctBtn=compactAccountField({id:'f-a',classes:'mbtn',caption:'帳戶',label:f.splits?(f._si===-1?'帳戶（整筆）':'帳戶（此分項）'):'帳戶',selected:f.a,empty:acctText||'選擇帳戶',attrs:'data-f="a" data-rr="1"',options:acctOptions(f.a,!!acctText).replace('選擇帳戶<',esc(acctText)+'<')});
   const feeRow=f.kind==='tr'?`<div class="grid2">
     <label class="field"><span>轉出手續費${acA?'（'+esc(acA.cur)+'）':''}</span><input class="in num" id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="0"></label>
     <label class="field"><span>轉入手續費${acB?'（'+esc(acB.cur)+'）':''}</span><input class="in num" id="f-fee-in" data-f="feeIn" data-calc inputmode="${CALC_IM}" value="${esc(f.feeIn)}" placeholder="0"></label>
@@ -2146,7 +2227,7 @@ function renderEditor(){
     const osB=f.kind==='exp'&&!f._edit&&f.mode!=='inst'?cap(`<button class="mbtn${(f._osManual?f.os:canAutoOsFee(f))?' on':''}" data-act="ef-os">${(f._osManual?f.os:canAutoOsFee(f))?'是（1.5%）':'否'}</button>`,'海外交易'):'';
     const postB=!f._edit&&!(f.mode||f.rep)?cap(`<label class="mbtn sel"><select id="f-post" data-f="post" aria-label="入帳方式"><option value="">立即</option><option value="m" ${f.post==='m'?'selected':''}>手動確認後</option></select></label>`,'入帳')+cap(`<button class="mbtn${f.dep?' on':''}" data-act="ef-deptog">${f.dep?'追蹤中':'無'}</button>`,'訂金尾款'):'';
     const more=cap(dateBtn,'日期')+cap(timeBtn,'時間')+cap(feeB,'手續費')+(f._edit&&f.kind==='exp'?`<button class="mbtn" data-act="ef-refund">退款</button>`:'')+osB+postB;
-    return`<div class="mgrid${f._edit?' edit-fields':''}">${cap(acctBtn,'帳戶')}${cap(modeBtn,'重複')}${cap(shopBtn,'商家')}${cap(projBtn,'專案')}${more}${f._edit?`<button class="mbtn" data-act="ef-copy">複製</button><button class="mbtn" data-act="ef-del" id="ef-del">刪除</button>`:''}</div>`})():f.kind==='tr'?dateRow:acctRow+projRow+dateRow}
+    return`<div class="mgrid${f._edit?' edit-fields':''}">${acctBtn}${cap(modeBtn,'重複')}${cap(shopBtn,'商家')}${cap(projBtn,'專案')}${more}${f._edit?`<button class="mbtn" data-act="ef-copy">複製</button><button class="mbtn" data-act="ef-del" id="ef-del">刪除</button>`:''}</div>`})():f.kind==='tr'?dateRow:acctRow+projRow+dateRow}
   ${!ei?osRow:''}
   ${(!f._edit||(canConv&&f.mode))&&['exp','inc','tr'].includes(f.kind)?(()=>{const md=f.mode||(f.rep?'rep':'');const canI=f.kind==='exp'&&!f.splits;
     const modeControl=ei?'':`<div class="field"><span>記帳方式</span>${modeBtn}</div>`;
@@ -2264,13 +2345,14 @@ function openAcctEditor(a){
   <div class="grid3"><label class="field"><span>結帳日</span><input class="in num" id="ac-stmt" inputmode="numeric" value="${a.stmt||''}" placeholder="信用卡"></label><label class="field"><span>繳款日</span><input class="in num" id="ac-due" inputmode="numeric" value="${a.due||''}"></label><label class="field"><span>信用額度</span><input class="in num" id="ac-limit" inputmode="decimal" value="${a.limit||''}"></label></div>
   ${typeof alFields==='function'?alFields(a):''}
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ac-arch" ${a.arch?'checked':''}> 封存（不再顯示於記帳選單，餘額仍保留）</label>
-  <div class="btns fill"><button class="btn pri" id="ac-save">儲存</button></div>${isNew?'':used?'<div class="hint">此帳戶已有記錄，無法刪除；不再使用可改為封存。</div>':'<button class="btn danger" id="ac-del">刪除帳戶</button>'}`,{focus:isNew?'#ac-name':null});
+  ${isNew?'':used?'<div class="hint">此帳戶已有記錄，無法刪除；不再使用可改為封存。</div>':'<button class="btn danger" id="ac-del">刪除帳戶</button>'}`,{focus:isNew?'#ac-name':null,footer:'<button type="button" class="btn pri" id="ac-save">儲存</button>'});
+  const sheet=$('#sheet');
   $('#ac-save').onclick=asyncAction(async()=>{const name=$('#ac-name').value.trim();if(!name)return toast('請輸入帳戶名稱');
     if(S.accts.some(x=>x.name===name&&x.id!==a.id))return toast('已有同名帳戶');
     const alErr=typeof alRead==='function'?alRead(a):null;if(alErr)return toast(alErr);
     Object.assign(a,{name,grp:$('#ac-grp').value,cur:$('#ac-cur').value,init:evalAmt($('#ac-init').value)||0,stmt:parseInt($('#ac-stmt').value)||'',due:parseInt($('#ac-due').value)||'',limit:evalAmt($('#ac-limit').value)||'',arch:$('#ac-arch').checked?1:0,u:Date.now()});
     if(isNew)S.accts.push(a);if(a.cur!=='TWD'&&!S.rates.r[a.cur]){S.rates.r[a.cur]=DEFAULT_RATES[a.cur]||1;saveKV('rates')}
-    await saveKV('accts');recompute();closeSheet();render(true);toast(isNew?'已新增帳戶':'已更新帳戶');if(a.al&&a.al.on)runAutoload().then(n=>{if(n)render(true)}).catch(onActionError)});
+    await saveKV('accts');recompute();if(sheet.isConnected)closeSheet();render(true);toast(isNew?'已新增帳戶':'已更新帳戶');if(a.al&&a.al.on)runAutoload().then(n=>{if(n)render(true)}).catch(onActionError)});
   const del=$('#ac-del');if(del)del.onclick=asyncAction(async()=>{S.accts=S.accts.filter(x=>x.id!==a.id);await saveKV('accts');recompute();closeSheet();S.stack=S.stack.filter(s=>!(s.p==='acct'&&s.id===a.id));render();toast('已刪除帳戶')});
 }
 
@@ -2448,6 +2530,8 @@ const ACT={
   'ef-deptog':()=>{EF.dep=EF.dep?'':1;renderEditor()},
   'tw-open':button=>{document.activeElement.blur();twOpen(button)},
   'calendar-picker':input=>openDatePicker(input),
+  'account-picker':button=>openAccountPicker(button),
+  'account-picker-close':button=>button.closest('dialog').close(),
   'ef-cback':()=>{EF._cs='';renderEditor()},
   'ef-pcancel':()=>{if(EF._pickNew){EF._pickNew=0;EF._spCat=0;EF._cs='';return ACT['sp-del']()}if(EF._reop){EF.c=EF._reop.c;EF.s=EF._reop.s;EF._reop=0}EF._spCat=0;EF._cs='';renderEditor()},
   'ef-reopen':()=>{EF._reop={c:EF.c,s:EF.s};EF._spCat=1;EF._cs='';renderEditor()},
@@ -2604,10 +2688,11 @@ document.addEventListener('mousedown',e=>{
   if(e.button!==0)return;
   const active=document.activeElement;
   if(button&&active.matches('#sheet.ed input')||
-     active===CK&&e.target.closest('#sheet button'))e.preventDefault();
+     active===CK&&e.target.closest('#sheet button, .page-save-bar button'))e.preventDefault();
 });
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const fn=ACT[el.dataset.act];if(fn){e.preventDefault();try{Promise.resolve(fn(el,e)).catch(onActionError)}catch(error){onActionError(error)}}});
 document.addEventListener('keydown',e=>{
+  if($('#account-picker')?.open)return;
   if(e.key==='Escape'&&$('#ef-schedule')?.open){e.preventDefault();ACT['ef-schedule-cancel']();return}
   if(e.key==='Escape'){
     if($('#date-picker')){e.preventDefault();closeDatePicker();return}
@@ -2780,7 +2865,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     let mode='merge';
     if(needsChoice()){
       // 避免首次同步的選擇視窗蓋掉正在使用的表單。
-      while($('#sheet, #date-picker')){
+      while($('#sheet, #date-picker, #account-picker')){
         await new Promise(resolve=>setTimeout(resolve,500));
         if(this.user!==user||this.q!==queue)return;
       }
@@ -3854,7 +3939,11 @@ function renderInvoiceReview(){
   ${v.mode==='merge'?`<div class="card stack" style="margin-top:0"><label class="field"><span>大項目 / 小項目</span><select class="in" id="iv-mc" data-iv="mcs">${catOptions(K,v.mc,v.ms)}</select></label><label class="field"><span>名稱</span><input class="in" id="iv-mn" data-iv="mn" value="${esc(v.mn)}"></label><div class="toolbar"><span class="lbl">金額（${v.no?'發票總計':'總計'}）</span><span class="num" style="font-size:18px;font-weight:600">${money(v.total,cur)}</span></div></div>`:''}
   <div class="list">${v.lines.map((l,i)=>`<div class="li" style="cursor:default;align-items:flex-start"><input type="checkbox" ${l.on?'checked':''} data-ivl="${i}" data-ivf="on" aria-label="包含此品項" style="margin-top:12px"><div class="grow stack" style="gap:6px"><input class="in" value="${esc(l.n)}" data-ivl="${i}" data-ivf="n" id="ivl-n-${i}" aria-label="品名">${v.mode==='split'?`<select class="in" data-ivl="${i}" data-ivf="cs" id="ivl-c-${i}">${catOptions(K,l.c,l.s)}</select>`:''}<small>${l.q!==1?esc(l.q)+' × '+esc(l.p)+' · ':''}${confPill(l)} ${esc(l.c)}・${esc(l.s)}</small></div><input class="in num" style="width:96px;text-align:right" inputmode="decimal" value="${l.amt}" data-ivl="${i}" data-ivf="amt" id="ivl-a-${i}" aria-label="金額"></div>`).join('')}</div>
   <div class="hint num">品項合計 ${fmt(sum)}${diff?` · 與總計差 <b class="${diff<0?'pos':'neg'}">${fmt(diff,'TWD',true)}</b>（折扣或未列品項${v.mode==='split'?'，儲存時另記一筆「差額」':''}）`:' · 與總計相符'}</div>
-  <div class="btns fill"><button class="btn pri" data-act="inv-save">儲存${v.mode==='split'?' '+(on.length+(diff?1:0))+' 筆':''}</button></div>`;
+  `;
+  const button=$('[data-act="inv-save"]');
+  const label='儲存'+(v.mode==='split'?' '+(on.length+(diff?1:0))+' 筆':'');
+  if(button)button.textContent=label;
+  else sb.insertAdjacentHTML('afterend',saveBar(`<button type="button" class="btn pri" data-act="inv-save">${label}</button>`));
 }
 document.addEventListener('input',e=>{const t=e.target;if(!INV)return;
   if(t.dataset.iv){const k=t.dataset.iv;if(k==='mcs'){[INV.mc,INV.ms]=t.value.split('\u0001')}else INV[k]=t.value;
@@ -3875,7 +3964,7 @@ Object.assign(ACT,{
   'inv-photo':()=>scanFromPhoto(),
   'inv-mode':el=>{INV.mode=el.dataset.k;renderInvoiceReview()},
   'inv-kind':el=>{INV.kind=el.dataset.k;INV.a=(INV.kind==='inc'?acctForIncome():acctForShop(INV.shop))||INV.a;invSuggest();renderInvoiceReview()},
-  'inv-save':async()=>{const v=INV;if(!v.a||!D.acct.has(v.a))return toast('請選擇帳戶');if(!/^\d{4}-\d{2}-\d{2}$/.test(v.dt))return toast('請選擇日期');
+  'inv-save':async()=>{const v=INV,sheet=$('#sheet');if(!v.a||!D.acct.has(v.a))return toast('請選擇帳戶');if(!/^\d{4}-\d{2}-\d{2}$/.test(v.dt))return toast('請選擇日期');
     const shop=(v.shop||'').trim();const K=v.kind||'exp',sg=K==='inc'?1:-1;const base={a:v.a,t:K==='inc'?'收入':'支出',f:0,d:0,sh:shop,dt:v.dt,tm:v.tm||'12:00',p:(v.p||'').trim(),ds:'',tg:v.no?'inv:'+v.no:'rcpt',w:'',k:'',o:Date.now()};
     const on=v.lines.filter(l=>l.on&&l.amt);const recs=[];
     if(v.mode==='merge'){if(!v.mc)return toast('請選擇分類');recs.push({...base,id:uid(),c:v.mc,s:v.ms,m:sg*v.total,n:(v.mn||'').trim()||shop||(v.no?'發票 '+v.no:'明細表'),g:''})}
@@ -3883,7 +3972,7 @@ Object.assign(ACT,{
       const diff=r2(v.total-on.reduce((s,l)=>s+l.amt,0));if(diff){const top=on.slice().sort((a,b)=>b.amt-a.amt)[0];recs.push({...base,id:uid(),c:top.c,s:top.s,m:sg*diff,n:v.no?'發票差額':'差額',g,o:base.o+on.length})}}
     if(shop&&v.seller){S.sellers={...(S.sellers||{}),[v.seller]:shop};saveKV('sellers')}
     S.settings.lastA=v.a;saveKV('settings');
-    await mutate(recs);INV=null;closeSheet();
+    await mutate(recs);if(INV===v)INV=null;if(sheet?.isConnected)closeSheet();
     if(S.view==='home'&&!S.stack.length){S.month=v.dt.slice(0,7);S.day=v.dt}render(true);toast('已記錄發票 '+money(v.total)+(recs.length>1?'，'+recs.length+' 筆':''))}
 });
 
@@ -4140,7 +4229,7 @@ function pageSearch(){
   <div class="chips">${ranges.map(([l,f,t])=>`<button class="chip${q.from===f&&q.to===t?' on':''}" data-act="search-range" data-f="${f}" data-t="${t}">${l}</button>`).join('')}${q.from||q.to?'<button class="chip" data-act="search-range" data-f="" data-t="">不限日期</button>':''}</div>
   <div class="grid2"><input class="in calendar-field" id="s-from" data-date-optional="1" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" value="${q.from}" data-sf="from" aria-label="起日"><input class="in calendar-field" id="s-to" data-date-optional="1" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" value="${q.to}" data-sf="to" aria-label="迄日">
   <select class="in" id="s-type" data-sf="type"><option value="">全部類型</option>${types.map(t=>`<option ${q.type===t?'selected':''}>${t}</option>`).join('')}</select>
-  <select class="in" id="s-a" data-sf="a"><option value="">全部帳戶</option>${S.accts.map(a=>`<option value="${a.id}" ${q.a===a.id?'selected':''}>${esc(a.name)}</option>`).join('')}</select>
+  ${compactAccountField({id:'s-a',classes:'in',label:'帳戶',selected:q.a,empty:'全部帳戶',attrs:'data-sf="a"',options:'<option value="">全部帳戶</option>'+S.accts.map(a=>`<option value="${esc(a.id)}" ${q.a===a.id?'selected':''}>${esc(a.name)}${a.cur!=='TWD'?' ('+esc(a.cur)+')':''}</option>`).join('')})}
   <select class="in" id="s-c" data-sf="c"><option value="">全部大項目</option>${[...new Set(mains)].map(c=>`<option ${q.c===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
   <select class="in" id="s-p" data-sf="p"><option value="">全部專案</option>${D.projs.map(p=>`<option ${q.p===p?'selected':''}>${esc(p)}</option>`).join('')}</select>
   <input class="in num" id="s-min" inputmode="decimal" placeholder="金額下限" value="${esc(q.min||'')}" data-sf="min"><input class="in num" id="s-max" inputmode="decimal" placeholder="金額上限" value="${esc(q.max||'')}" data-sf="max"></div>
@@ -4785,7 +4874,7 @@ const _mutateDK=mutate;
 mutate=async function(add=[],del=[]){await _mutateDK(add,del);
   const pays=add.filter(r=>r&&!r.x&&(r.t==='應收款項'&&r.m>0||r.t==='應付款項'&&r.m<0));if(!pays.length)return;
   setTimeout(()=>{const keys=new Set(pays.map(r=>r.t+'|'+(r.w==='不限定對象'?'':(r.w||''))));
-    const hit=debtSummary().filter(o=>keys.has(o.t+'|'+o.w)&&debtSuspect(o));if(!hit.length||$('#sheet, #date-picker'))return;
+    const hit=debtSummary().filter(o=>keys.has(o.t+'|'+o.w)&&debtSuspect(o));if(!hit.length||$('#sheet, #date-picker, #account-picker'))return;
     openSheet('還要繼續追蹤嗎？',hit.map(debtAskHTML).join(''))},450)};
 
 /* ================= 週期與分期總覽：剩餘期數、未來預計支出／收入／轉帳 ================= */
@@ -5294,8 +5383,7 @@ PAGES.applepay=pageApplePay;PAGES.gold=pageGold;PAGES.market=pageMarket;PAGES.fx
   return r}}
 {const _acct=PAGES.acct;PAGES.acct=function(id){const r=_acct(id);r.body=r.body.replace(/(<button class="btn sm" data-act="adjust" data-id="[^"]*">調整餘額<\/button>)/,`$1<button class="btn sm" data-act="push" data-p="recon" data-id="${id}">對帳</button>`);return r}}
 {const _rules=PAGES.rules;PAGES.rules=function(){const r=_rules();const h=subHTML();if(h)r.body=r.body.replace(/(<div class="grp"><div class="grph"><span>週期)/,h+'$1');if(h&&!r.body.includes('可能的訂閱'))r.body+=h;return r}}
-{const _bud=PAGES.budget;PAGES.budget=function(){const r=_bud();const B=S.budgets;
-  r.body=r.body.replace(/(<button class="btn pri" data-act="save-budget">)/,`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="bg-roll" ${B.roll?'checked':''}> <b>沒花完的結轉到下個月</b></label><div class="hint">開啟後，每月沒用完的預算會加到下個月；超支的部分會從下個月扣掉（總預算與分類預算都適用）。${B.roll&&B.since?'從 '+B.since.replace('-','/')+' 開始計算。':''}</div>$1`);
+{const _bud=PAGES.budget;PAGES.budget=function(){const r=_bud();
   const gh=goalsHTML(true);if(gh)r.body+=`<div class="grp"><div class="grph"><span>存錢目標</span><button class="btn sm" data-act="push" data-p="goals">管理</button></div><div class="card stack">${gh}</div></div>`;return r}}
 
 /* ---------- 動作 ---------- */
@@ -5432,7 +5520,8 @@ function fixX(){if(window.scrollX)window.scrollTo(0,window.scrollY)}document.add
 function calcShow(el){CK=el;{const sb=el.closest('#sb');if(sb)sb.scrollLeft=0;window.scrollTo(0,window.scrollY)}const k=calcEl();k.hidden=false;document.body.classList.add('calc-on');calcPv();
   {const q=$('#calc-q');if(q){let arr=[];if(el.id==='f-amt'&&EF&&EF.c){const e=recentIdx().by.get(EF.c+'\u0001'+EF.s);arr=(e?e.a:[]).slice(0,6)}q.innerHTML=arr.map(v=>`<button type="button" data-cq="${v}">${v}</button>`).join('')}}
 
-  setTimeout(()=>{const r=el.getBoundingClientRect(),kt=k.getBoundingClientRect().top;const sb=el.closest('#sb');if(sb&&(r.bottom>kt-12||r.top<80))sb.scrollBy({top:r.bottom-(kt-24),behavior:'smooth'})},60)}
+  setTimeout(()=>{const r=el.getBoundingClientRect(),kt=k.getBoundingClientRect().top;const sb=el.closest('#sb'),footer=el.closest('#sheet, #main')?.querySelector('.efbar');const limit=footer?Math.min(kt,footer.getBoundingClientRect().top):kt;
+    if(r.bottom>limit-12)(sb||window).scrollBy({top:r.bottom-limit+16,behavior:'smooth'})},60)}
 function calcHide(){const k=$('#calc');if(k)k.hidden=true;document.body.classList.remove('calc-on');CK=null}
 function dismissCalculator(){
   const input=CK;
@@ -5454,7 +5543,7 @@ boot();
 if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
     navigator.serviceWorker.register('./sw.js').then(reg=>{
-      const go=w=>{const run=()=>{if(document.querySelector('#sheet, #date-picker')){setTimeout(run,1500);return}w.postMessage('skip')};run()};
+      const go=w=>{const run=()=>{if(document.querySelector('#sheet, #date-picker, #account-picker')){setTimeout(run,1500);return}w.postMessage('skip')};run()};
       if(reg.waiting&&navigator.serviceWorker.controller)go(reg.waiting);
       reg.addEventListener('updatefound',()=>{const w=reg.installing;w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)go(w)})});
       reg.update().catch(()=>{});
@@ -5466,7 +5555,7 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
       reloadPending=true;
       // 其他分頁也可能啟用新版，這一頁仍須等自己的視窗關閉才重載。
       const reloadWhenIdle=()=>{
-        if(document.querySelector('#sheet, #date-picker')){setTimeout(reloadWhenIdle,500);return}
+        if(document.querySelector('#sheet, #date-picker, #account-picker')){setTimeout(reloadWhenIdle,500);return}
         location.reload();
       };
       reloadWhenIdle();
