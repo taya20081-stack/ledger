@@ -781,7 +781,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.31';
+window.APP_VER='v3.0.32';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2044,8 +2044,8 @@ function renderEditor(){
   const shopText=groupFields&&!f.sh?aggTxt(f.splits.map(x=>x.sh),'商家'):'';
   const acctBtn=`<label class="mbtn sel" data-ic="👛"><select id="f-a" data-f="a" data-rr="1" aria-label="${f.splits?(f._si===-1?'帳戶（整筆）':'帳戶（此分項）'):'帳戶'}">${acctOptions(f.a,!!acctText).replace('選擇帳戶<',esc(acctText)+'<')}</select></label>`;
   const feeRow=f.kind==='tr'?`<div class="grid2">
-    <label class="field"><span>移出手續費${acA?'（'+esc(acA.cur)+'）':''}</span><input class="in num" id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="0"></label>
-    <label class="field"><span>移入手續費${acB?'（'+esc(acB.cur)+'）':''}</span><input class="in num" id="f-fee-in" data-f="feeIn" data-calc inputmode="${CALC_IM}" value="${esc(f.feeIn)}" placeholder="0"></label>
+    <label class="field"><span>轉出手續費${acA?'（'+esc(acA.cur)+'）':''}</span><input class="in num" id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="0"></label>
+    <label class="field"><span>轉入手續費${acB?'（'+esc(acB.cur)+'）':''}</span><input class="in num" id="f-fee-in" data-f="feeIn" data-calc inputmode="${CALC_IM}" value="${esc(f.feeIn)}" placeholder="0"></label>
   </div>`:'';
   if(!f._edit&&f.kind==='exp'&&f._osFor!==(f.sh||'')){f._osFor=f.sh||'';f.osShop=isOsShop(f.sh);if(!f._osManual)f.os=canAutoOsFee(f)}
   const osRow=f.kind==='exp'&&!f._edit&&!(f.mode==='inst')?(()=>{const tot=f.splits?spTotal(f):(evalAmt(f.amt)||0);const xr=f.cu&&f.cu!==cur?(evalAmt(f.xr)>0?evalAmt(f.xr):rateOf(f.cu)/rateOf(cur)):1;const fe=osFeeOf(tot*xr);
