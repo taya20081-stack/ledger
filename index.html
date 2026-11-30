@@ -781,7 +781,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.30';
+window.APP_VER='v3.0.31';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2472,7 +2472,9 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ef-schedule')?.open){e.preventDefault();ACT['ef-schedule-cancel']();return}
   if(e.key==='Escape'&&$('#sheet')&&!$('#sheet .sh .ibtn')?.dataset.noclose)closeSheet();
   if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-act]')){e.preventDefault();e.target.click()}
-  if(e.key==='Enter'&&EF&&e.target.id==='f-amt'){e.preventDefault();saveEditor(false).catch(onActionError)}});
+  if(e.key==='Enter'&&!e.isComposing&&e.target.matches('#sheet.ed input[data-calc]:not([readonly])')){
+    e.preventDefault();finishAmountInput(e.target);
+  }});
 let sTimer;
 function searchUpd(partial){const w=$('#sresWrap');if(partial&&w){w.innerHTML=searchResHTML();return}render(true)}
 document.addEventListener('compositionend',e=>{const t=e.target;if(!t.dataset||!t.dataset.sf)return;S.search[t.dataset.sf]=t.value;S.search.limit=300;clearTimeout(sTimer);sTimer=setTimeout(()=>searchUpd(true),60)});
@@ -5200,16 +5202,36 @@ const CALC_KEYS=[['÷','×','−','+'],['7','8','9','⌫'],['4','5','6','AC'],['
 function calcEl(){let k=$('#calc');if(k)return k;k=document.createElement('div');k.id='calc';k.className='calc';k.hidden=true;
   k.innerHTML=`<div class="calc-q" id="calc-q"></div><div class="calc-pv" id="calc-pv"></div><div class="calc-g">${CALC_KEYS.flat().map(x=>`<button type="button" data-ck="${x}" class="${/^[÷×−+=]$/.test(x)?'op':x==='完成'?'ok':x==='AC'||x==='⌫'?'fn':''}">${x}</button>`).join('')}</div>`;
   document.body.appendChild(k);
-  k.addEventListener('pointerdown',e=>{e.preventDefault();const q=e.target.closest('[data-cq]');if(q)return calcSet(q.dataset.cq);const b=e.target.closest('[data-ck]');if(b)calcKey(b.dataset.ck)});
+  // 保持金額欄位焦點，等點擊完成後才收起鍵盤，避免手指放開時點到後方的儲存列。
+  k.addEventListener('pointerdown',e=>e.preventDefault());
+  k.addEventListener('click',e=>{
+    const q=e.target.closest('[data-cq]');if(q)return calcSet(q.dataset.cq);
+    const b=e.target.closest('[data-ck]');if(b)calcKey(b.dataset.ck);
+  });
   k.addEventListener('mousedown',e=>e.preventDefault());return k}
 function calcPv(){const pv=$('#calc-pv');if(!pv||!CK)return;const v=CK.value;const ev=evalAmt(v);
   pv.textContent=/[+\-−*/×÷]/.test(v.slice(1))&&isFinite(ev)?v+' = '+fmt(r2(ev)):v||'0'}
 function calcSet(v){if(!CK)return;CK.value=v;CK.dispatchEvent(new Event('input',{bubbles:true}));calcPv()}
+function finishAmountInput(el){
+  const value=evalAmt(el.value);
+  if(el.value&&Number.isFinite(value)){
+    el.value=String(value);
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  if(CK===el)calcHide();
+  el.blur();
+  el.dispatchEvent(new Event('change',{bubbles:true}));
+  const f=EF;
+  if(el.id==='f-amt'&&f&&['exp','inc'].includes(f.kind)&&!f.n&&!(f.splits&&f._si===-1)){
+    setTimeout(()=>{if(EF===f&&el.isConnected&&document.activeElement===document.body)$('#f-n')?.focus()},90);
+  }
+}
 function calcKey(k){if(!CK)return;let v=CK.value;const last=v.slice(-1),isOp=c=>/[+−\-×÷*/]/.test(c);
   if(CK.id==='f-amt2'&&!EF?.amt2&&/^(?:\d+|\.)$/.test(k))return calcSet(k==='.'?'0.':k);
   if(k==='AC')return calcSet('');
   if(k==='⌫')return calcSet(v.slice(0,-1));
-  if(k==='='||k==='完成'){const ev=evalAmt(v);if(v&&isFinite(ev))calcSet(String(r2(ev)));if(k==='完成'){const el=CK;calcHide();el.blur();el.dispatchEvent(new Event('change',{bubbles:true}));if(el.id==='f-amt'&&EF&&EF.kind!=='tr'&&EF.kind!=='sys'&&EF.kind!=='debt'&&!EF.n&&!(EF.splits&&EF._si===-1))setTimeout(()=>{const n=$('#f-n');n&&n.focus()},90)}return}
+  if(k==='完成')return finishAmountInput(CK);
+  if(k==='='){const ev=evalAmt(v);if(v&&Number.isFinite(ev))calcSet(String(ev));return}
   if(isOp(k)){if(!v&&k!=='−')return;if(isOp(last))v=v.slice(0,-1);return calcSet(v+k)}
   if(k==='.'){const seg=v.split(/[+−\-×÷*/]/).pop();if(seg.includes('.'))return;return calcSet(v+(seg?'.':'0.'))}
   calcSet(v+k)}
@@ -5268,7 +5290,7 @@ PAGES.more=function(){
   const G=S.settings.goals||[];const n=(S.settings.pushSubs||[]).length;const mt=typeof mktTotal==='function'?mktTotal():0;
   return{head:`<h1>更多</h1>`,body:
     grp('同步與備份',(!window.__ARTIFACT__?it('cloud','☁️','雲端同步','<span id="cloud-label">'+esc(Cloud.label())+'</span>'):'')+it('backup','💾','備份與匯出','上次備份：'+bk))
-    +grp('資產',it('market','📈','投資市值',(mt?money(Math.round(mt))+' · ':'')+'股票・黃金・外匯 · 更新：'+(typeof mktDate==='function'?mktDate():'—'))+it('goals','🎯','存錢目標',G.length?G.length+' 個目標':'設定目標金額與期限')+it('debts','🤝','應收應付',debtN+' 筆未結清'))
+    +grp('資產',it('market','📈','投資市值',`更新日期 ${esc(mktDate())}<br>總計 ${money(Math.round(mt))}`)+it('goals','🎯','存錢目標',G.length?G.length+' 個目標':'設定目標金額與期限')+it('debts','🤝','應收應付',debtN+' 筆未結清'))
     +grp('記帳設定',it('cats','🗂️','分類管理',S.cats.exp.length+' 個支出主類別 · '+S.cats.inc.length+' 個收入主類別')+it('rules','🔁','週期與分期',S.rules.filter(r=>r.fq!=='I'&&r.on).length+' 個週期 · '+S.rules.filter(r=>r.fq==='I').length+' 個分期')+it('budget','💰','預算',S.budgets.total?'每月 '+money(S.budgets.total):'尚未設定')+it('projects','📁','專案',D.projs.length+' 個專案'))
     +grp('自動化',it('notify','🔔','推播提醒',n?'已開啟 · '+n+' 台裝置':'繳款日、扣款前一天提醒'))
     +grp('其他',it('search','🔍','搜尋與批次編輯','名稱、商家、描述、專案、金額')+it('rates','💱','匯率','更新：'+(S.rates.at||'—'))+it('settings','⚙️','設定','主題、統計排除分類、清除資料'))
