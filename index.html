@@ -708,22 +708,22 @@ body.calc-on .sheet.ed{height:auto;bottom:var(--calch,300px)}
 body.calc-on .sheet.ed #sb{padding-bottom:16px}
 body.calc-on .sheet.ed .efbar{padding-bottom:10px}
 body.kb-on .sheet.ed{height:auto;bottom:var(--kbh,0px)}
-.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"])>.sh{flex:none;padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:4px}
-.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"])>#sb{flex:1;min-height:0;align-content:start;gap:8px;padding-top:6px!important;padding-bottom:8px}
-.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"]) .mtabs{margin-top:0;margin-bottom:0}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"])>.sh{flex:none;padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:4px}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"])>#sb{flex:1;min-height:0;align-content:start;gap:8px;padding-top:6px!important;padding-bottom:8px}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"]) .mtabs{margin-top:0;margin-bottom:0}
 .sheet.ed[data-k="tr"] .transfer-account{gap:4px;padding-block:8px}
 .sheet.ed[data-k="tr"] .transfer-account-icon{width:64px;height:64px}
 .sheet.ed[data-k="tr"] .transfer-amounts{row-gap:4px}
-.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"]) .field{gap:2px}
-.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"]) .in{min-height:44px;padding-block:7px}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"]) .field{gap:2px}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"]) .in{min-height:44px;padding-block:7px}
 .sheet.ed[data-k="tr"] .transfer-posting .in,.sheet.ed[data-k="tr"] .transfer-posting .mbtn{min-height:44px;font-size:14px;padding-inline:6px}
 .sheet.ed:is([data-k="tr"],[data-k="debt"],[data-k="sys"]) .editor-actions>.btn{min-height:44px}
-.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"])>.efbar{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
-.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"])>.efbar .btn{min-height:48px}
-body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt"],[data-k="sys"])>.efbar{padding-bottom:6px}
-.sheet.ed:is([data-k="exp"],[data-k="debt"],[data-k="sys"]) :is(.amtwrap,.mcard){margin-bottom:0}
-.sheet.ed[data-k="exp"] .mgrid{margin:0;gap:6px}
-.sheet.ed[data-k="exp"] .mgrid .mbtn{min-height:46px;padding-block:3px}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"])>.efbar{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+.sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"])>.efbar .btn{min-height:48px}
+body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"])>.efbar{padding-bottom:6px}
+.sheet.ed:is([data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"]) :is(.amtwrap,.mcard){margin-bottom:0}
+.sheet.ed:is([data-k="exp"],[data-k="inc"]) .mgrid{margin:0;gap:6px}
+.sheet.ed:is([data-k="exp"],[data-k="inc"]) .mgrid .mbtn{min-height:46px;padding-block:3px}
 .editor-debt-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .editor-debt-choices .chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 1px;min-height:44px}
 .editor-sys-choices .btn{min-height:44px;padding-inline:5px}
@@ -781,7 +781,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.29';
+window.APP_VER='v3.0.30';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
