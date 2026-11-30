@@ -588,6 +588,27 @@ test('模糊搜尋同時比對日期、時間、商家、帳戶、專案與分�
   assert.equal(f.run('ledgerSearchRows(query,Array(13).fill(rows[0]),accounts).rows.length'),5);
 });
 
+test('持股查詢限定組合，保留零股數並按代號分頁', () => {
+  const f=fixture();
+  f.context.holdings=[
+    ...['9001','9002','9003','9004','9005','9006'].map((code,i)=>({pf:'測試甲',code,sh:i,cost:123})),
+    {pf:'測試乙',code:'9001',sh:100}
+  ];
+  const read=query=>{
+    f.context.query=query;
+    return JSON.parse(JSON.stringify(f.run('ledgerHoldingRows(query,holdings)')));
+  };
+  const result=read({query:'持股查詢：測試甲'});
+  assert.equal(result.total,6);
+  assert.equal(result.rows.length,5);
+  assert.deepEqual(result.rows[0],{portfolio:'測試甲',symbol:'9001',shares:0,currency:'TWD'});
+  assert.deepEqual(read({query:'持股查詢：測試甲',name:'9005'}).rows.map(row=>row.symbol),['9006']);
+  assert.deepEqual(read({query:'持股查詢：測試乙',item:'9001,9002'}).rows.map(row=>row.shares),[100]);
+  assert.equal(read({query:'持股查詢：測試'}).inbox_status,'missing');
+  assert.equal(read({query:'持股查詢：測試甲',project:'測試乙'}).inbox_status,'invalid');
+  assert.equal(f.Cloud.writes.length,0);
+});
+
 test('修改提示依指令來源顯示 ChatGPT 或 Claude', async () => {
   for(const [id,label] of [['chatgpt_'+'a'.repeat(36),'ChatGPT'],['claude-edit','Claude']]){
     const f=fixture();

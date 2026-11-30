@@ -820,7 +820,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.33';
+window.APP_VER='v3.0.34';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3118,6 +3118,24 @@ function ledgerSearchRows(q,records,accounts){
     amount:Math.abs(r.m),currency:r.cu||accounts.get(r.a)?.cur||'TWD',type:r.t,
     ...(r.hsc?{shares:recordedBuyShares(r,holdCodeOf(r)),stock_code:r.hsc}:{})}))};
 }
+// 持股使用既有的簽章查詢及加密回覆，只回傳指定組合的庫存資料。
+function ledgerHoldingRows(query,holdings){
+  const portfolio=query.query.slice('持股查詢：'.length).trim();
+  const codes=query.item?.split(',').map(code=>code.trim().toUpperCase());
+  const after=query.name?.trim().toUpperCase()||'';
+  const validCode=code=>/^(?:\d{4,6}[A-Z]?|[A-Z]{1,5}(?:\.[A-Z])?)$/.test(code);
+  if(!portfolio||Object.keys(query).some(key=>!['query','item','name'].includes(key))||
+      (codes&&(codes.length>5||codes.some(code=>!validCode(code))))||(after&&!validCode(after))){
+    return {total:0,rows:[],inbox_status:'invalid',inbox_reason:'持股查詢須填完整投資組合名稱，最多指定 5 個股票代號'};
+  }
+  const positions=(holdings||[]).filter(h=>(h.pf||'我的')===portfolio);
+  if(!positions.length)return {total:0,rows:[],inbox_status:'missing',inbox_reason:'找不到符合名稱的投資組合'};
+  const matches=positions.filter(h=>h.code>after&&(!codes||codes.includes(h.code)))
+    .sort((a,b)=>a.code<b.code?-1:a.code>b.code?1:0);
+  return {total:matches.length,rows:matches.slice(0,5).map(h=>({
+    portfolio,symbol:h.code,shares:Number(h.sh),currency:h.cu||(/^\d/.test(h.code)?'TWD':'USD')
+  }))};
+}
 function splitInboxLookup(reference,command,records,accounts){
   const group='ib_'+reference+'_split';
   const rows=ledgerSearchRows({},records.filter(r=>r.rv===1&&r.g===group),accounts);
@@ -3437,7 +3455,9 @@ async function executeInbox(docs){
       if(!request||Cloud.user?.uid!==owner||Cloud.db!==db){reject('搜尋要求已逾時或簽章無效');continue}
       const reference=Object.keys(request.query).length===1&&request.query.query;
       let result;
-      if(isChatGPTInboxId(reference)){
+      if(typeof request.query.query==='string'&&request.query.query.startsWith('持股查詢：')){
+        result=ledgerHoldingRows(request.query,S.settings.hold);
+      }else if(isChatGPTInboxId(reference)){
         const command=await inboxDeadline(db.doc('users/'+owner+'/inbox/'+reference).get({source:'server'}));
         result=splitInboxLookup(reference,command.data(),D.live,D.acct);
       }else result=ledgerSearchRows(request.query,D.live,D.acct);
