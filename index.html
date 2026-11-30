@@ -821,7 +821,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.36';
+window.APP_VER='v3.0.37';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -5492,11 +5492,15 @@ document.addEventListener('change',asyncAction(async e=>{const t=e.target;
 const VAPID_PUB='BOHdJcTqC1Qbq4Zp_tkaRJ-rLY3UqzL24ZG67TFkDC-9y5GFY7cyDUxBh6GvvE-IN9ccRG-lIDO1ZawND-Ajq8U';
 const VAPID_KID=VAPID_PUB.slice(0,16);   // pushSubs 記下訂閱時用的公鑰，換金鑰後舊訂閱會自動重訂
 function ntfCfg(){return Object.assign({card:1,rule:1,pend:1,ruleMin:0},S.settings.ntf||{})}
-function notifyItems(){const c=ntfCfg();const td=TODAY(),to=addDays(td,30);const out=[];const add=(dt,tm,id,t,b)=>{if(dt>=td&&dt<=to)out.push({id,at:dt+'T'+tm,t,b})};
+function notifyItems(forPreview=false){const c=ntfCfg();const td=TODAY(),to=addDays(td,30);const out=[];const add=(dt,tm,id,t,b)=>{if(dt>=td&&dt<=to)out.push({id,at:dt+'T'+tm,t,b})};
+  const dated=(dt,label)=>dt.slice(5).replace('-','/')+' '+label;
   if(c.card)for(const a of S.accts){if(a.arch||a.grp!=='信用卡')continue;const cc=cardCycle(a);if(!cc||!cc.due||!(cc.remain>0))continue;const amt=money(Math.round(cc.remain));
-    add(addDays(cc.due,-3),'18:00','c3_'+a.id+'_'+cc.due,a.name+' 3 天後繳款','待繳 '+amt+'（'+cc.due.slice(5).replace('-','/')+' 到期）');add(cc.due,'18:00','c0_'+a.id+'_'+cc.due,a.name+' 今天繳款','待繳 '+amt)}
-  if(c.rule)for(const x of upcoming(31)){if(x.k==='收入'||x.twd<(c.ruleMin||0))continue;add(addDays(x.dt,-1),'18:00','r_'+x.dt+'_'+x.n,'明天'+(x.tag==='分期'?'分期':'扣款')+'：'+x.n,money(Math.round(x.twd))+(x.a?' · '+x.a:''))}
-  if(c.pend)for(const p of S.settings.pend||[]){if(!p.due)continue;add(p.due,'09:00','p_'+p.id,(p.label||'待入帳')+'到期：'+(p.fs?.n||p.fs?.s||''),money(evalAmt(p.fs?.amt)||0)+' · 到鈴鐺確認入帳')}
+    const title=dated(cc.due,'繳款：'+a.name);
+    add(addDays(cc.due,-3),'18:00','c3_'+a.id+'_'+cc.due,forPreview?title:a.name+' 3 天後繳款','待繳 '+amt+(forPreview?'':'（'+cc.due.slice(5).replace('-','/')+' 到期）'));add(cc.due,'18:00','c0_'+a.id+'_'+cc.due,forPreview?title:a.name+' 今天繳款','待繳 '+amt)}
+  if(c.rule)for(const x of upcoming(31)){if(x.k==='收入'||x.twd<(c.ruleMin||0))continue;const label=(x.tag==='分期'?'分期扣款':'扣款')+'：'+x.n;
+    add(addDays(x.dt,-1),'18:00','r_'+x.dt+'_'+x.n,forPreview?dated(x.dt,label):'明天'+(x.tag==='分期'?'分期':'扣款')+'：'+x.n,money(Math.round(x.twd))+(x.a?' · '+x.a:''))}
+  if(c.pend)for(const p of S.settings.pend||[]){if(!p.due)continue;const title=(p.label||'待入帳')+'到期：'+(p.fs?.n||p.fs?.s||'');
+    add(p.due,'09:00','p_'+p.id,forPreview?dated(p.due,title):title,money(evalAmt(p.fs?.amt)||0)+' · 到鈴鐺確認入帳')}
   return out.sort((a,b)=>a.at<b.at?-1:1).slice(0,120)}
 let _ntfLast='',_ntfT=null;
 async function ntfSync(force){if(!window.Cloud||!Cloud.user||!Cloud.db)return;const subs=S.settings.pushSubs||[];if(!subs.length)return;
@@ -5524,14 +5528,14 @@ async function ntfRekey(){if(ntfRekey.done||!S.ready||!window.Cloud||!Cloud.user
     S.settings.pushSubs=subs.slice(-5);await saveKV('settings');await ntfSync(true)}catch(e){ntfRekey.done=false}}
 async function ntfDisable(){try{const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();if(sub){const ep=sub.endpoint;await sub.unsubscribe();S.settings.pushSubs=(S.settings.pushSubs||[]).filter(x=>x.endpoint!==ep)}}catch(e){}
   await saveKV('settings');await ntfSync(true);render(true);toast('這台裝置已關閉推播')}
-function pageNotify(){const c=ntfCfg();const subs=S.settings.pushSubs||[];const items=notifyItems();const perm=('Notification' in window)?Notification.permission:'unsupported';
+function pageNotify(){const c=ntfCfg();const subs=S.settings.pushSubs||[];const items=notifyItems(true);const perm=('Notification' in window)?Notification.permission:'unsupported';
   const tg=(k,l,h)=>`<label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-ntf="${k}" ${c[k]?'checked':''} style="margin-top:4px"><div><b>${l}</b><div class="hint">${h}</div></div></label>`;
   return{back:1,head:`<h1>推播提醒</h1>`,body:`
   <div class="sum"><div class="lbl">這台裝置</div><div style="font-size:17px;margin:4px 0">${perm==='granted'&&subs.length?'已開啟':'尚未開啟'}</div>
    <div class="btns"><button class="btn pri" data-act="ntf-on">開啟這台裝置的推播</button>${subs.length?'<button class="btn" data-act="ntf-off">關閉</button><button class="btn" data-act="ntf-sync">立即更新排程</button>':''}</div>
    <div class="hint">iPhone 需 iOS 16.4 以上，而且要從「主畫面」上的 App 圖示打開才能開啟通知。已登記 ${subs.length} 台裝置。</div></div>
   <div class="card stack">${tg('card','信用卡繳款','繳款日前 3 天與當天早上 9 點，提醒待繳金額（繳清後就不會再提醒）。')}${tg('rule','週期、分期扣款','扣款前一天晚上 8 點提醒。')}${tg('pend','待入帳、尾款到期','到期當天早上 9 點提醒。')}</div>
-  <div class="grp"><div class="grph"><span>接下來的提醒</span><span>${items.length}</span></div><div class="list">${items.slice(0,15).map(x=>`<div class="li"><div class="grow"><div>${esc(x.t)}</div><small class="num">${x.at.slice(5).replace('-','/').replace('T',' ')} · ${esc(x.b)}</small></div></div>`).join('')||'<div class="empty">未來 30 天沒有提醒</div>'}</div>
+  <div class="grp"><div class="grph"><span>接下來的提醒</span><span>${items.length}</span></div><div class="list">${items.slice(0,15).map(x=>`<div class="li"><div class="grow"><div>${esc(x.t)}</div><small class="num">提醒 ${x.at.slice(5).replace('-','/').replace('T',' ')} · ${esc(x.b)}</small></div></div>`).join('')||'<div class="empty">未來 30 天沒有提醒</div>'}</div>
   <div class="hint">提醒由 GitHub 每 3 小時檢查一次發送（09、12、15、18、21 點…），可能晚幾分鐘到幾十分鐘。打開 App 時會自動更新排程。</div></div>`}}
 PAGES.notify=pageNotify;
 {const _more2=PAGES.more;PAGES.more=function(){const r=_more2();const n=(S.settings.pushSubs||[]).length;
