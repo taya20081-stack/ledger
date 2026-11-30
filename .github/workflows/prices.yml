@@ -161,18 +161,22 @@ jobs:
           tick = json.loads(info.get('us', {}).get('stringValue', '[]') or '[]')
           tick = [t for t in tick if re.fullmatch(r'[A-Z][A-Z.\-]{0,9}', t)]
           print('持有美股', len(tick), '檔')   # 不印代號，避免出現在公開的執行紀錄
-          p = {}; day = ''
+          p = {}; history = {}; day = ''
           ny = datetime.datetime.now(ZoneInfo('America/New_York'))
           latest_day = ny.date() if ny.hour >= 16 else ny.date() - datetime.timedelta(days=1)
           for t in tick:
               v, d = 0.0, ''
               try:
-                  chart = json.loads(req('https://query1.finance.yahoo.com/v8/finance/chart/%s?range=5d&interval=1d' % t))['chart']['result'][0]
-                  for stamp, close in reversed(list(zip(chart['timestamp'], chart['indicators']['quote'][0]['close']))):
+                  chart = json.loads(req('https://query1.finance.yahoo.com/v8/finance/chart/%s?range=3mo&interval=1d' % t))['chart']['result'][0]
+                  closes = {}
+                  for stamp, close in zip(chart['timestamp'], chart['indicators']['quote'][0]['close']):
                       quote_day = datetime.datetime.fromtimestamp(stamp, ny.tzinfo).date()
-                      if close and quote_day <= latest_day:
-                          v, d = float(close), quote_day.isoformat()
-                          break
+                      if close and math.isfinite(close) and close > 0 and quote_day <= latest_day:
+                          closes[quote_day.isoformat()] = float(close)
+                  if closes:
+                      history[t] = closes
+                      d = max(closes)
+                      v = closes[d]
               except Exception: pass
               if v <= 0:
                   try:
@@ -183,11 +187,14 @@ jobs:
                   date = datetime.date.fromisoformat(d)
                   if math.isfinite(v) and v > 0 and date <= latest_day and (ny.date() - date).days <= 7:
                       p[t] = [t, v, 'USD', d]; day = max(day, d)
+                      history.setdefault(t, {})[d] = v
               except (ValueError, TypeError):
                   pass
           print('取得', len(p), '檔')
-          if p:
-              req(BASE + '/inbox', {'fields': {'kind': {'stringValue': 'px'}, 'd': {'stringValue': day}, 'p': {'stringValue': json.dumps(p)}}}, A)
+          if p or history:
+              day = max([day, *(d for closes in history.values() for d in closes)])
+              req(BASE + '/inbox', {'fields': {'kind': {'stringValue': 'px'}, 'd': {'stringValue': day},
+                                               'p': {'stringValue': json.dumps(p)}, 'h': {'stringValue': json.dumps(history)}}}, A)
               print('已寫入收件匣')
           PY
       - name: 安裝 Playwright（使用 runner 內建的 Chrome）
