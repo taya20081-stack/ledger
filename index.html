@@ -820,7 +820,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.34';
+window.APP_VER='v3.0.35';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3214,7 +3214,11 @@ function inboxInvalidReason(x){
     if(!Array.isArray(lines)||!lines.length||lines.some(q=>!q||!Number.isFinite(+q.amt)||!+q.amt))return '分項欄位錯誤';
   }catch(e){return '分項 JSON 無效'}}
   switch(x.kind){
-    case 'px':try{const prices=JSON.parse(x.p);return prices&&typeof prices==='object'&&!Array.isArray(prices)&&x.d?'':'價格欄位錯誤'}catch(e){return '價格 JSON 無效'}
+    case 'px':try{
+      const prices=JSON.parse(x.p),history=x.h===undefined?{}:JSON.parse(x.h);
+      const map=value=>value&&typeof value==='object'&&!Array.isArray(value);
+      return map(prices)&&map(history)&&validRevisionDay(x.d)?'':'價格欄位錯誤';
+    }catch(e){return '價格 JSON 無效'}
     case 'stock_buy':{
       const code=holdCodeOf({t:'支出',c:x.c,s:x.s,n:x.n});
       const category=S.cats.exp.find(c=>c.n===x.c);
@@ -3448,7 +3452,10 @@ async function executeInbox(docs){
     }
 
     if(x.src==='ap'){if(!S.byId.has(id)){const o=apRecord(x,id);if(o.r){add.push(o.r);apN++;if(!o.sure)apUnk++}else if(o.skip==='dup')apDup++;else{reject('Apple Pay 指令資料不足');continue}}dels.push(d.ref);continue}
-    if(x.kind==='px'){try{const q=JSON.parse(x.p||'{}');const cur=S.settings.pxx||{d:'',p:{}};if((x.d||'')>=(cur.d||'')){S.settings.pxx={d:x.d||'',p:{...cur.p,...q}};pxApply(S.settings.pxx.p);pxN++}}catch(e){}dels.push(d.ref);continue}
+    if(x.kind==='px'){
+      applyPrivatePriceInbox(x);pxN++;
+      dels.push(d.ref);continue;
+    }
     if(x.kind==='ledger_search'){
       const owner=Cloud.user?.uid,db=Cloud.db;
       const request=await signedLedgerSearch(d,owner).catch(()=>null);
@@ -3672,6 +3679,27 @@ async function reviseInboxRecord(x,doc){
   return '';
 }
 
+function applyPrivatePriceInbox(x){
+  const prices=JSON.parse(x.p),history=JSON.parse(x.h||'{}');
+  const previous=S.settings.pxx||{};
+  const latest={...previous.p};
+  for(const [symbol,quote]of Object.entries(prices)){
+    if(Array.isArray(quote)&&quote[1]>0&&(quote[3]||x.d)>=(latest[symbol]?.[3]||previous.d||'')){
+      latest[symbol]=quote;
+    }
+  }
+  const datesBySymbol={...previous.h};
+  for(const [symbol,values]of Object.entries(history)){
+    if(!/^[A-Z][A-Z.\-]{0,9}$/.test(symbol)||!values||typeof values!=='object'||Array.isArray(values))continue;
+    const dates={...datesBySymbol[symbol]};
+    for(const [day,close]of Object.entries(values)){
+      if(validRevisionDay(day)&&day<=x.d&&Number.isFinite(close)&&close>0)dates[day]=close;
+    }
+    datesBySymbol[symbol]=Object.fromEntries(Object.entries(dates).sort(([a],[b])=>b.localeCompare(a)).slice(0,65));
+  }
+  S.settings.pxx={d:x.d>(previous.d||'')?x.d:previous.d,p:latest,h:datesBySymbol};
+  pxApply(latest);
+}
 async function manageInboxLedger(x,doc){
   if(!isRetainedInbox(doc)||!validRevisionDay(x.dt)||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x.tm))return '設定欄位有誤';
   let q;try{q=JSON.parse(x.cfg)}catch{return '設定格式有誤'}
@@ -3693,9 +3721,17 @@ async function manageInboxLedger(x,doc){
     const i=next.hold.findIndex(h=>(h.pf||'我的')===q.portfolio&&h.code===q.symbol);
     if(x.op==='remove_holding'){if(i>=0)next.hold.splice(i,1)}
     else{
-      const h={...(next.hold[i]||{id:uid(),name:''}),pf:q.portfolio,code:q.symbol,sh:q.shares};
+      const asOf=x.dt+'T'+x.tm;
+      if(next.hold[i]?.asOf>asOf)return '持股庫存已有較新的核對時間';
+      const h={...(next.hold[i]||{id:uid(),name:''}),pf:q.portfolio,code:q.symbol,sh:q.shares,asOf};
       h.cu=q.currency||h.cu||(/^[A-Z]/.test(q.symbol)?'USD':'TWD');
       if(i>=0)next.hold[i]=h;else next.hold.push(h);
+      next.hlog={...next.hlog};
+      for(const [id,entry]of Object.entries(next.hlog)){
+        const record=S.byId.get(id);
+        const when=record?record.dt+'T'+(record.tm||'00:00'):entry.when;
+        if(entry.code===q.symbol&&entry.pf===q.portfolio&&when&&when<=asOf)delete next.hlog[id];
+      }
     }
     await saveKV('settings',next);return '';
   }
@@ -5303,13 +5339,21 @@ function holdingQuoteOn(code,date,log){
   const publicQuote=PX?.p?.[code],privateQuote=S.settings.pxx?.p?.[code];
   if(publicQuote?.[1]>0&&(publicQuote[3]||PX.d)===date)return publicQuote;
   if(privateQuote?.[1]>0&&(privateQuote[3]||S.settings.pxx.d)===date)return privateQuote;
+  const historical=S.settings.pxx?.h?.[code]?.[date];
+  if(Number.isFinite(historical)&&historical>0)return [code,historical,'USD',date];
   if(log?.code===code&&log.px>0&&log.d===date)return [code,log.px,log.cu,date];
   return null;
 }
 async function holdSync(){if(_hsBusy||!S.ready)return;_hsBusy=true;try{
-  const log=S.settings.hlog||(S.settings.hlog={});const H=S.settings.hold||(S.settings.hold=[]);const msgs=[];let ch=false;
+  const settings=S.settings;
+  const log=settings.hlog||(settings.hlog={});const H=settings.hold||(settings.hold=[]);const msgs=[];let ch=false;
+  const find=(c,pf)=>H.find(h=>h.code===c&&(!pf||(h.pf||'我的')===pf));
   const want=new Map();const today=TODAY();for(const r of D.live){const c=holdCodeOf(r);if(!c||r.dt>today)continue;
-    const shares=recordedBuyShares(r,c);if(r.dt<HOLD_FROM&&shares===null)continue;want.set(r.id,{r,c,shares})}
+    const shares=recordedBuyShares(r,c);if(r.dt<HOLD_FROM&&shares===null)continue;
+    const entry=log[r.id],pf=entry?.code===c?entry.pf:(find(c)?.pf||'我的');
+    const when=r.dt+'T'+(r.tm||'00:00'),asOf=find(c,pf)?.asOf;
+    if(asOf&&when<=asOf)continue;
+    want.set(r.id,{r,c,shares,pf,when})}
   const current=(L,r,c,shares)=>L&&L.code===c&&(shares===null?!L.exact&&Math.abs(L.amt-Math.abs(r.m))<=0.5:
     L.exact&&L.sh===shares&&L.amt===Math.abs(r.m));
   const needsClose=(r,shares)=>shares===null||Math.abs(r.m)!==r.hsa;
@@ -5318,11 +5362,16 @@ async function holdSync(){if(_hsBusy||!S.ready)return;_hsBusy=true;try{
   if(needPx&&Date.now()-_holdPxAt>300000){_holdPxAt=Date.now();try{
     const table=await fetchPriceTable();if(table)PX=table;
   }catch(e){}}
-  const find=(c,pf)=>H.find(h=>h.code===c&&(!pf||(h.pf||'我的')===pf));
+  if(S.settings!==settings){holdSyncSoon();return}
   const add=(c,pf,d,cu)=>{let h=find(c,pf)||(pf?null:find(c));if(!h){h=holdUpsert(pf||(H.find(x=>x.code===c)?.pf)||'我的',c,0,0,cu)}h.sh=Math.max(0,Math.round(((+h.sh||0)+d)*1e5)/1e5);return h};
   // 刪掉的記錄 → 扣回
-  for(const id of Object.keys(log)){if(!want.has(id)){const L=log[id];add(L.code,L.pf,-L.sh);delete log[id];ch=true;msgs.push(L.code+' −'+fmtSh(L.sh)+' 股')}}
-  for(const[id,{r,c,shares}]of want){const amt=Math.abs(r.m),L=log[id];if(current(L,r,c,shares))continue;
+  for(const id of Object.keys(log)){if(!want.has(id)){
+    const L=log[id],asOf=find(L.code,L.pf)?.asOf,record=S.byId?.get(id);
+    const when=L.when||(record?record.dt+'T'+(record.tm||'00:00'):'');
+    if(!asOf||!when||when>asOf){add(L.code,L.pf,-L.sh);msgs.push(L.code+' −'+fmtSh(L.sh)+' 股')}
+    delete log[id];ch=true;
+  }}
+  for(const[id,{r,c,shares,pf,when}]of want){const amt=Math.abs(r.m),L=log[id];if(current(L,r,c,shares))continue;
     const q=holdingQuoteOn(c,r.dt,L),exact=shares!==null;
     if(needsClose(r,shares)&&(today<=r.dt||!q))continue;
     const scu=q?.[2]||(/^[A-Z]/.test(c)?'USD':'TWD');
@@ -5331,13 +5380,13 @@ async function holdSync(){if(_hsBusy||!S.ready)return;_hsBusy=true;try{
       const v=amt*rateOf(curOf(r))/rateOf(scu)/q[1];
       sh=scu==='TWD'?Math.round(v):Math.round(v*1e4)/1e4;
     }
-    const pf=L?.code===c?L.pf:(find(c)?.pf||'我的');
     const same=L?.code===c&&L.pf===pf;
-    if(L&&!same)add(L.code,L.pf,-L.sh);
+    const oldAsOf=L&&find(L.code,L.pf)?.asOf;
+    if(L&&!same&&(!oldAsOf||(L.when||when)>oldAsOf))add(L.code,L.pf,-L.sh);
     const delta=sh-(same?L.sh:0);
     if(delta){const h=add(c,pf,delta,scu);if(!h.name||h.name===h.code)h.name=q?.[0]||h.name;
       msgs.push(c+(delta>0?' +':' −')+fmtSh(Math.abs(delta))+' 股')}
-    if(exact||sh>0)log[id]={code:c,pf,sh,amt,...(exact?{exact:true}:{}),...(q?{px:+q[1],d:r.dt,cu:scu}:{})};
+    if(exact||sh>0)log[id]={code:c,pf,sh,amt,when,...(exact?{exact:true}:{}),...(q?{px:+q[1],d:r.dt,cu:scu}:{})};
     else delete log[id];
     ch=true;
   }

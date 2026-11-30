@@ -656,6 +656,47 @@ test('股票買入保存成交股數，改金額依原單價調整持股', async
   assert.equal(f.S.settings.hold[0].sh,0);
 });
 
+test('歷史收盤價補算美股，庫存核對日前的買入不重加', async () => {
+  const f=fixture();
+  f.context.pxApply=()=>{};
+  f.context.quoteInbox={d:'2026-11-30',p:JSON.stringify({TEST:['測試股票',22,'USD','2026-11-30']}),
+    h:JSON.stringify({TEST:{'2026-11-16':20,'2026-11-17':20,'2026-11-19':20,'2026-12-01':99}})};
+  f.run('applyPrivatePriceInbox(quoteInbox)');
+  f.context.legacyQuote={d:'2026-11-16',p:JSON.stringify({TEST:['測試股票',20,'USD','2026-11-16']})};
+  f.run('applyPrivatePriceInbox(legacyQuote)');
+  assert.equal(f.S.settings.pxx.p.TEST[1],22);
+  assert.equal(f.S.settings.pxx.h.TEST['2026-11-16'],20);
+  assert.equal(f.S.settings.pxx.h.TEST['2026-12-01'],undefined);
+
+  const position={id:'test-holding',pf:'測試甲',code:'TEST',sh:1};
+  const buy=(id,dt,tm)=>({id,dt,tm,t:'支出',c:'投資',s:'股票買入',n:'TEST 測試股票',m:-5});
+  f.S.settings.hold=[position];
+  f.S.recs=[buy('one','2026-11-16','09:00')];
+  f.S.byId=new Map(f.S.recs.map(r=>[r.id,r]));
+  f.D.live=f.S.recs;
+  f.S.ready=true;
+  const c=vm.createContext({S:f.S,D:f.D,PX:null,HOLD_FROM:'2026-11-16',TODAY:()=> '2026-11-30',uid:()=> 'test-holding',
+    curOf:()=> 'USD',rateOf:()=>1,toast(){},render(){},async saveKV(){},setTimeout,clearTimeout,setInterval(){}});
+  vm.runInContext(section('function validTradeShares(', 'function isRetainedInbox(')+
+    section('function holdCodeOf(', '/* ---------- 存錢目標'),c);
+  await vm.runInContext('holdSync()',c);
+  await vm.runInContext('holdSync()',c);
+  assert.equal(position.sh,1.25);
+
+  const snapshot=command({kind:'manage_ledger',op:'holding',dt:'2026-11-17',tm:'14:30',
+    cfg:JSON.stringify({portfolio:'測試甲',symbol:'TEST',shares:2.12345})},'chatgpt_'+'d'.repeat(36));
+  await process(f,snapshot);
+  assert.equal(f.S.settings.hold[0].sh,2.12345);
+  f.D.live=[buy('covered','2026-11-17','14:00'),buy('later','2026-11-19','14:00')];
+  for(const r of f.D.live)f.S.byId.set(r.id,r);
+  await vm.runInContext('holdSync()',c);
+  await vm.runInContext('holdSync()',c);
+  assert.equal(f.S.settings.hold[0].sh,2.37345);
+  assert.equal(f.S.settings.hlog.covered,undefined);
+  assert.equal(f.S.settings.hlog.later.sh,0.25);
+  assert.equal(f.S.settings.hlog.one,undefined);
+});
+
 test('發票可在原群組展開為各品項，維持原總額與分項專案', async () => {
   const f=fixture();
   const original='chatgpt_'+'a'.repeat(36), revise='chatgpt_'+'b'.repeat(36);
