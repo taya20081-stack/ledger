@@ -1,7 +1,7 @@
-const CACHE='passbook-ledger-v3.0.25';
+const CACHE='passbook-ledger-v3.0.26';
 const CORE=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png','./jsQR.js'];
 CORE.push(...['fubon','richart','taishin','cathay','esun','union','linebank','post'].map(name=>'./bank-icons/'+name+'.png'));
-CORE.push('./bank-icons/suica.png');
+CORE.push(...['suica','ipass-money','line-pay-money'].map(name=>'./bank-icons/'+name+'.png'));
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k.startsWith('passbook-ledger-')).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('message',e=>{if(e.data==='skip')self.skipWaiting()});
