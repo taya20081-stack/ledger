@@ -346,6 +346,7 @@ input[type=date].in,input[type=time].in{min-width:0;width:100%;display:block;-we
 .hlist{margin-top:6px}
 .row.hrow{grid-template-columns:48px minmax(0,1fr) auto;gap:12px;padding:11px 4px;border-bottom:1px solid color-mix(in srgb,var(--rule) 60%,transparent);border-radius:0}
 .row.hrow:last-child{border-bottom:0}
+.day>.row:not(.hrow){grid-template-columns:48px minmax(0,1fr) auto;padding-inline:4px}
 .row.hrow .t{font-size:16.5px}
 .row.hrow .s{font-size:12.5px}
 .row.hrow .amt{font-size:16.5px;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
@@ -820,7 +821,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.35';
+window.APP_VER='v3.0.36';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1588,13 +1589,6 @@ const IC={
 };
 
 /* ================= rows ================= */
-function badge(r){
-  const col=catColor(r);
-  if(col){const ch=(r.s&&r.s!=='其它'&&r.s!=='其他'?r.s:r.c||'?').slice(0,1);return`<span class="badge" style="background:${col}">${esc(ch)}</span>`}
-  if(r.t==='轉出'||r.t==='轉入')return`<span class="badge tr">${r.s==='信用卡繳款'?'繳':'轉'}</span>`;
-  if(r.t==='應收款項'||r.t==='應付款項')return`<span class="badge debt">${r.t==='應收款項'?'收':'付'}</span>`;
-  return`<span class="badge sys">${esc((r.t||'?').slice(0,1))}</span>`;
-}
 // 多類別記錄的「大項名稱」：新版存在 gn；舊版是每個分項都被填成同一個名稱
 /* 舊資料：獨立列項的海外交易手續費 → 併入同一時間、同帳戶的那筆支出 */
 async function fixOsGroups(){const up=[];const byKey=new Map();
@@ -1639,7 +1633,7 @@ function rowHTML(r,ctx){
   else amt=`<span class="num ${v<0?'neg':v>0?'pos':''}">${money(v,cur,true)}</span>`;
   const conv=cur!=='TWD'&&!(isTr&&ctx!=='acct')?`<small class="num">≈ ${money(Math.round(val(r)*rateOf(curOf(r))),'TWD')}</small>`:'';
   const fut=r.dt>td;const sel=S.search.selMode&&S.search.sel.has(r.id);
-  return`<button class="row${fut?' future':''}${sel?' sel':''}" data-act="${S.search.selMode&&ctx!=='acct'?'sel-toggle':'edit-rec'}" data-id="${r.id}">${badge(r)}<div style="min-width:0"><div class="t">${esc(titleOf(r))}${fut?'<span class="pill warn">未入帳</span>':''}</div><div class="s">${esc(subOf(r,ctx))}</div></div><div class="amt">${amt}${conv}</div></button>`;
+  return`<button class="row${fut?' future':''}${sel?' sel':''}" data-act="${S.search.selMode&&ctx!=='acct'?'sel-toggle':'edit-rec'}" data-id="${r.id}">${hbadge(r)}<div style="min-width:0"><div class="t">${esc(titleOf(r))}${fut?'<span class="pill warn">未入帳</span>':''}</div><div class="s">${esc(subOf(r,ctx))}</div></div><div class="amt">${amt}${conv}</div></button>`;
 }
 function hiddenInList(r){if(r.t!=='轉入'||!r.k)return false;const p=partner(r);return!!(p&&p.t==='轉出')}
 function dayGroups(list,ctx,limit){
