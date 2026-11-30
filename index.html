@@ -781,7 +781,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="debt
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.28';
+window.APP_VER='v3.0.29';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3794,15 +3794,22 @@ const isNone=n=>Object.values(NONE).includes(n);
 function dimKey(r,dim){switch(dim){case'cat':return r.c;case'proj':return r.p||NONE.proj;case'shop':return r.sh||NONE.shop;
   case'acct':return r.a||NONE.acct;case'name':return r.n||r.gn||NONE.name}
   return r.c}
+function statGroupLabel(dim,key){
+  if(dim!=='acct'||key===NONE.acct)return key;
+  const account=D.acct.get(key);
+  if(!account?.name)return '未對應帳戶（末四碼 '+String(key).slice(-4)+'）';
+  return account.name+(account.arch?'（已封存）':'');
+}
 function pageEntity(dr){
   const st=S.stat,td=TODAY(),mode=st.mode,R=periodRange(mode,st.anchor);
+  const entityName=statGroupLabel(dr.dim,dr.v);
   const allTime=dr.dim==='proj'&&st.projAll!==0;const pred=r=>dimKey(r,dr.dim)===dr.v;
   const recs=[];let exp=0,inc=0,f='',l='';const ce=new Map(),ci=new Map();
   for(const r of D.live){if(r.dt>td||!pred(r))continue;if(!allTime&&(r.dt<R.from||r.dt>R.to))continue;
     const k=rateOf(curOf(r));const e=spendOf(r)*k,i=incomeOf(r)*k;if(!e&&!i)continue;if(excluded(r)&&e)continue;
     recs.push(r);exp+=e;inc+=i;if(!f||r.dt<f)f=r.dt;if(!l||r.dt>l)l=r.dt;
     if(e){const g=ce.get(r.c)||{v:0,n:0,l:[]};g.v+=e;g.n++;g.l.push(r);ce.set(r.c,g)}if(i){const g=ci.get(r.s||r.c)||{v:0,n:0,l:[]};g.v+=i;g.n++;g.l.push(r);ci.set(r.s||r.c,g)}}
-  STAT_SUB={};const lblE=allTime?'全部期間':R.label;for(const[k,g]of ce)STAT_SUB['exp:'+k]={l:g.l,v:g.v,t:dr.v+' · '+k,kind:'exp',lbl:lblE};for(const[k,g]of ci)STAT_SUB['inc:'+k]={l:g.l,v:g.v,t:dr.v+' · '+k,kind:'inc',lbl:lblE};
+  STAT_SUB={};const lblE=allTime?'全部期間':R.label;for(const[k,g]of ce)STAT_SUB['exp:'+k]={l:g.l,v:g.v,t:entityName+' · '+k,kind:'exp',lbl:lblE};for(const[k,g]of ci)STAT_SUB['inc:'+k]={l:g.l,v:g.v,t:entityName+' · '+k,kind:'inc',lbl:lblE};
   exp=Math.round(exp);inc=Math.round(inc);
   const pie=(m,kind,title)=>{const arr=[...m.entries()].sort((a,b)=>b[1].v-a[1].v);const tot=arr.reduce((x,[,g])=>x+g.v,0);if(!arr.length)return'';
     const col=(n,i)=>kind==='exp'?`var(--c${D.ci.get('exp:'+n)??10})`:`var(--c${(i+2)%11})`;
@@ -3813,10 +3820,10 @@ function pageEntity(dr){
   const nav=allTime?'':(mode==='C'?`<div class="grid2" style="flex:1;min-width:0"><input class="in" type="date" id="st-from" data-stset="from" value="${R.from}" aria-label="起日"><input class="in" type="date" id="st-to" data-stset="to" value="${R.to}" aria-label="迄日"></div>`
     :`<div style="display:flex;align-items:center;gap:2px;min-width:0"><button class="ibtn" data-act="stat-nav" data-d="-1" aria-label="上一期">${IC.l}</button><span class="num" style="font-weight:600;white-space:nowrap">${esc(R.label)}</span><button class="ibtn" data-act="stat-nav" data-d="1" aria-label="下一期">${IC.r}</button></div>`);
   const lbl=DIML[dr.dim]||'分類';
-  return{back:1,head:`<h1>${esc(dr.v)}</h1>`,body:`<div class="stack">
+  return{back:1,head:`<h1>${esc(entityName)}</h1>`,body:`<div class="stack">
     ${dr.dim==='proj'?`<div class="toolbar"><span class="lbl">範圍</span><div class="seg"><button class="${allTime?'on':''}" data-act="stat-pall" data-k="1">全部期間</button><button class="${allTime?'':'on'}" data-act="stat-pall" data-k="0">指定期間</button></div></div>`:''}
     ${allTime?'':`<div class="toolbar"><div class="seg">${MODES.map(([k,l])=>`<button class="${mode===k?'on':''}" data-act="stat-mode" data-k="${k}">${l}</button>`).join('')}</div></div><div class="toolbar">${nav}</div>`}
-    <div class="note"><div class="grow">${lbl}：<b>${esc(dr.v)}</b></div><button class="btn sm" data-act="back">返回全部</button></div></div>
+    <div class="note"><div class="grow">${lbl}：<b>${esc(entityName)}</b></div><button class="btn sm" data-act="back">返回全部</button></div></div>
     <div class="card"><div class="kv"><div><div class="lbl">支出</div><div class="v num neg" style="font-size:20px">${money(exp)}</div></div><div><div class="lbl">收入</div><div class="v num pos" style="font-size:20px">${money(inc)}</div></div><div><div class="lbl">淨額</div><div class="v num">${money(inc-exp,'TWD',true)}</div></div><div><div class="lbl">筆數</div><div class="v num">${recs.length}</div></div>${f?`<div><div class="lbl">期間</div><div class="v num" style="font-size:14px">${f.replace(/-/g,'/')}${l!==f?'<br>– '+l.replace(/-/g,'/'):''}</div></div>`:''}</div>
     ${recs.length?pie(ce,'exp','支出分布（大項目）')+pie(ci,'inc','收入分布'):`<div class="empty">${allTime?'這個'+lbl+'還沒有收支記錄':'這段期間沒有記錄'}</div>`}</div>
     ${recs.length?`<div class="card"><h3>${tTitle}<small><span class="lgd se"></span>支出 <span class="lgd si"></span>收入</small></h3>${multiLine(tb.map(b=>b.short),[{vals:ts.map(x=>x.exp),cls:'se',name:'支出',area:1},{vals:ts.map(x=>x.inc),cls:'si',name:'收入'}])}</div>`:''}
@@ -3845,7 +3852,8 @@ function pageStats(){
   const catCol=n=>`var(--c${D.ci.get(ck+':'+n)??(n==='折扣'?11:10)})`;
   const useCatColor=(!dr&&dim==='cat')||(dr&&dr.dim!=='cat');
   const colOf=(n,i)=>useCatColor?catCol(n):(isNone(n)?'var(--c11)':`var(--c${i%11})`);
-  const segs=arr.slice(0,9).map(([n,g],i)=>({n,v:g.v,col:colOf(n,i)}));if(arr.length>9)segs.push({n:'其他',v:arr.slice(9).reduce((s,x)=>s+x[1].v,0),col:'var(--c11)'});
+  const groupLabel=key=>statGroupLabel(dr?'cat':dim,key);
+  const segs=arr.slice(0,9).map(([n,g],i)=>({n:groupLabel(n),v:g.v,col:colOf(n,i)}));if(arr.length>9)segs.push({n:'其他',v:arr.slice(9).reduce((s,x)=>s+x[1].v,0),col:'var(--c11)'});
   let PR;if(mode==='C'){const len=dayDiff(R.from,R.to)+1;PR={from:addDays(R.from,-len),to:addDays(R.from,-1)}}else PR=periodRange(mode,shiftAnchor(mode,st.anchor,-1));
   const prevS=sumBuckets([PR],pred)[0];const pv=st.kind==='exp'?prevS.exp:prevS.inc;const chg=allTime?null:(pv?(total-pv)/pv:null);
   const elapsed=Math.max(1,dayDiff(R.from,R.to<td?R.to:td)+1);
@@ -3853,7 +3861,7 @@ function pageStats(){
     :`<div style="display:flex;align-items:center;gap:2px;min-width:0"><button class="ibtn" data-act="stat-nav" data-d="-1" aria-label="上一期">${IC.l}</button><span class="num" style="font-weight:600;white-space:nowrap">${esc(R.label)}</span><button class="ibtn" data-act="stat-nav" data-d="1" aria-label="下一期">${IC.r}</button></div>`;
   const quick=mode==='C'?`<div class="chips">${[['近 7 天',-6],['近 30 天',-29],['近 90 天',-89],['近一年',-364]].map(([l,n])=>`<button class="chip" data-act="stat-quick" data-n="${n}">${l}</button>`).join('')}</div>`:'';
   const LIM=st.showAll?400:15;const canDrill=!dr;
-  const legend=arr.slice(0,LIM).map(([n,g],i)=>`<button class="lg lg2" ${canDrill?`data-act="stat-drill" data-dim="${dim}" data-v="${esc(n)}"`:`data-act="stat-sub" data-v="${esc(n)}"`}><i style="background:${i<9?colOf(n,i):'var(--c11)'}"></i><span>${esc(n)}<small>${g.n} 筆${dim!=='cat'||dr?' · 平均 '+fmt(Math.round(g.v/g.n)):''}</small></span><span class="p num">${gtotal?(g.v/gtotal*100).toFixed(1):0}%</span><span class="num ${g.v<0?'pos':''}">${fmt(Math.round(g.v))}</span></button>`).join('')
+  const legend=arr.slice(0,LIM).map(([n,g],i)=>`<button class="lg lg2" ${canDrill?`data-act="stat-drill" data-dim="${dim}" data-v="${esc(n)}"`:`data-act="stat-sub" data-v="${esc(n)}"`}><i style="background:${i<9?colOf(n,i):'var(--c11)'}"></i><span>${esc(groupLabel(n))}<small>${g.n} 筆${dim!=='cat'||dr?' · 平均 '+fmt(Math.round(g.v/g.n)):''}</small></span><span class="p num">${gtotal?(g.v/gtotal*100).toFixed(1):0}%</span><span class="num ${g.v<0?'pos':''}">${fmt(Math.round(g.v))}</span></button>`).join('')
     +(arr.length>LIM?`<button class="more-btn" data-act="stat-all">顯示全部 ${arr.length} 個</button>`:'');
   const SP=allTime&&spanF?{from:spanF,to:spanT}:null;
   const tb=SP?(dr?bucketsIn(SP,autoGran(SP)):[]):trendBuckets(mode,st.anchor);const ts=sumBuckets(tb,pred);
