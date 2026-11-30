@@ -523,7 +523,8 @@ body.calc-on #sb{padding-bottom:330px}
 .mbtn[data-ic]::before{content:attr(data-ic);font-size:16px;flex:none}
 .mbtn select{appearance:none;-webkit-appearance:none;border:0;background:none;font:inherit;color:inherit;flex:1;min-width:0;text-align:center;text-align-last:center;outline:none;padding:0;text-overflow:ellipsis}
 .mbtn.ph select{color:var(--muted)}
-.mbtn.ov input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.mbtn.ov:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.mbtn.ov input{z-index:1;position:absolute;inset:0;opacity:0;width:100%;height:100%}
 .mbtn.inp{overflow:visible;flex-wrap:wrap;height:auto;min-height:48px}
 .mbtn.inp input{border:0;background:none;flex:1;min-width:0;font:inherit;text-align:center;outline:none;padding:0}
 .mbtn.dis{color:var(--muted)}
@@ -752,6 +753,8 @@ body.kb-on .sheet.ed{height:auto;bottom:var(--kbh,0px)}
 .sheet.ed[data-k="tr"] .transfer-amounts{row-gap:4px}
 .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"]) .field{gap:2px}
 .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"]) .in{min-height:44px;padding-block:7px}
+.sheet.ed[data-k="tr"] .transfer-date-row{margin:0;gap:10px}
+.sheet.ed[data-k="tr"] .transfer-date-row .mbtn{min-height:44px;padding-block:3px}
 .sheet.ed[data-k="tr"] .transfer-posting .in,.sheet.ed[data-k="tr"] .transfer-posting .mbtn{min-height:44px;font-size:14px;padding-inline:6px}
 .sheet.ed:is([data-k="tr"],[data-k="debt"],[data-k="sys"]) .editor-actions>.btn{min-height:44px}
 .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"],[data-k="debt"],[data-k="sys"])>.efbar{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
@@ -2112,7 +2115,7 @@ function catOptions(kind,c,s){return S.cats[kind].map(m=>`<optgroup label="${esc
 function openEditor(fs,isEdit,focusAmount=true){
   if(!S.accts.length){toast('請先建立帳戶');return}
   openSheet(isEdit?'編輯記錄':'記一筆','',{});{const sh=$('#sheet');sh.classList.add('ed');const hd=sh.querySelector('.sh');const t=hd.querySelector('h2').textContent;hd.innerHTML=`<button class="ibtn" data-act="close-sheet" aria-label="關閉">${IC.x}</button><h2>${esc(t)}</h2>${isEdit?'<span class="editor-head-spacer" aria-hidden="true"></span>':`<button class="ibtn camb" data-act="cam-open" aria-label="相機">${IC.cam}</button>`}`}EF=fs;EF._edit=!!isEdit;if(isEdit&&isBalanceAdjustment(fs))fs.amt=String(balanceForAdjustment(fs).current);if(isEdit&&fs.kind==='exp')fs._tab='full';renderEditor();
-  if(!isEdit&&focusAmount)setTimeout(()=>{const el=$('#f-amt');el&&!isMobile()&&EF===fs&&EF.c&&el.focus()},80);
+  if(!isEdit&&focusAmount)setTimeout(()=>{const el=$('#f-amt');el&&!isMobile()&&EF===fs&&EF.c&&!$('#date-picker, #tw, #account-picker')&&el.focus()},80);
 }
 const WDN=['日','一','二','三','四','五','六'];
 function dateBtnText(dt){const td=TODAY();const d=new Date(dt+'T00:00:00');const w='（週'+WDN[d.getDay()]+'）';const df=Math.round((d-new Date(td+'T00:00:00'))/864e5);
@@ -2159,8 +2162,11 @@ function renderEditor(){
   const waiting=shares!==null&&Math.abs(saved.m)!==saved.hsa&&shareLog?.amt!==Math.abs(saved.m);
   const shareRow=shares===null?'':`<div class="hint">${waiting?'股數待交易日收盤價更新後補算':
     (Math.abs(saved.m)===saved.hsa?'成交股數':'依原成交單價換算股數')+' '+fmtSh(shares)+' 股'}</div>`;
-  const dateBtn=`<label class="mbtn ov" data-ic="📅"><span id="f-dt-x">${dateBtnText(f.dt)}</span><input type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="f-dt" data-f="dt" data-rr="1" value="${f.dt}"></label>`;
+  const dateText=dateBtnText(f.dt);
+  const dateBtn=`<label class="mbtn ov"><span class="mlb">日期</span><span id="f-dt-x">${dateText}</span><input type="text" readonly data-act="calendar-picker" aria-label="日期 ${dateText}" aria-haspopup="dialog" id="f-dt" data-f="dt" data-rr="1" value="${f.dt}"></label>`;
   const timeBtn=twButton(f.tm,'mbtn');
+  const cap=(h,l)=>h.replace(/^(<[^>]*>)/,'$1<span class="mlb">'+l+'</span>');
+  const transferDateRow=`<div class="mgrid transfer-date-row">${dateBtn}${cap(timeBtn,'時間')}</div>`;
   const dateRow=`<div class="grid2"><label class="field"><span>日期</span><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="f-dt" data-f="dt" value="${f.dt}"></label><div class="field"><span>時間</span>${twButton(f.tm,'in num')}</div></div>`;
   const acctRow=f.kind==='tr'?`<div class="transfer-accounts">${transferAccountField('a',acA,f.a)}<button type="button" class="transfer-swap" data-act="ef-swap-accts" aria-label="對調轉出與轉入帳戶" title="對調帳戶"><span aria-hidden="true">⇄</span></button>${transferAccountField('a2',acB,f.a2)}</div>`
     :`<div class="field"><span>帳戶</span>${compactAccountField({id:'f-a',classes:'in',label:'帳戶',selected:f.a,attrs:'data-f="a" data-rr="1"',options:acctOptions(f.a)})}</div>`;
@@ -2222,12 +2228,12 @@ function renderEditor(){
   sb.innerHTML=`<div id="ef-cat"${ei&&strip&&!showCat?' class="split-compact"':''}>${tabsH}${showCat?'':strip}${grid}</div>
   ${sysChoices}${debtChoices}
   ${balanceTarget?`<div class="field"><span>目標餘額（${cur}）</span><small class="hint">輸入希望調整後的餘額，系統會自動計算增減金額。</small></div>`:''}${f.kind==='tr'?acctRow+transferAmounts+feeRow:amtBox+shareRow}${ei&&nameRow?`<div class="mcard">${nameRow}</div>`:nameRow}
-  ${ei?(()=>{const cap=(h,l)=>h.replace(/^(<[^>]*>)/,'$1<span class="mlb">'+l+'</span>');
+  ${ei?(()=>{
     const feeB=`<div class="mbtn inp${evalAmt(f.fee)>0?'':' ph'}"><input id="f-fee" data-f="fee" data-calc inputmode="${CALC_IM}" value="${esc(f.fee)}" placeholder="無" aria-label="手續費"></div>`;
     const osB=f.kind==='exp'&&!f._edit&&f.mode!=='inst'?cap(`<button class="mbtn${(f._osManual?f.os:canAutoOsFee(f))?' on':''}" data-act="ef-os">${(f._osManual?f.os:canAutoOsFee(f))?'是（1.5%）':'否'}</button>`,'海外交易'):'';
     const postB=!f._edit&&!(f.mode||f.rep)?cap(`<label class="mbtn sel"><select id="f-post" data-f="post" aria-label="入帳方式"><option value="">立即</option><option value="m" ${f.post==='m'?'selected':''}>手動確認後</option></select></label>`,'入帳')+cap(`<button class="mbtn${f.dep?' on':''}" data-act="ef-deptog">${f.dep?'追蹤中':'無'}</button>`,'訂金尾款'):'';
-    const more=cap(dateBtn,'日期')+cap(timeBtn,'時間')+cap(feeB,'手續費')+(f._edit&&f.kind==='exp'?`<button class="mbtn" data-act="ef-refund">退款</button>`:'')+osB+postB;
-    return`<div class="mgrid${f._edit?' edit-fields':''}">${acctBtn}${cap(modeBtn,'重複')}${cap(shopBtn,'商家')}${cap(projBtn,'專案')}${more}${f._edit?`<button class="mbtn" data-act="ef-copy">複製</button><button class="mbtn" data-act="ef-del" id="ef-del">刪除</button>`:''}</div>`})():f.kind==='tr'?dateRow:acctRow+projRow+dateRow}
+    const more=dateBtn+cap(timeBtn,'時間')+cap(feeB,'手續費')+(f._edit&&f.kind==='exp'?`<button class="mbtn" data-act="ef-refund">退款</button>`:'')+osB+postB;
+    return`<div class="mgrid${f._edit?' edit-fields':''}">${acctBtn}${cap(modeBtn,'重複')}${cap(shopBtn,'商家')}${cap(projBtn,'專案')}${more}${f._edit?`<button class="mbtn" data-act="ef-copy">複製</button><button class="mbtn" data-act="ef-del" id="ef-del">刪除</button>`:''}</div>`})():f.kind==='tr'?transferDateRow:acctRow+projRow+dateRow}
   ${!ei?osRow:''}
   ${(!f._edit||(canConv&&f.mode))&&['exp','inc','tr'].includes(f.kind)?(()=>{const md=f.mode||(f.rep?'rep':'');const canI=f.kind==='exp'&&!f.splits;
     const modeControl=ei?'':`<div class="field"><span>記帳方式</span>${modeBtn}</div>`;
@@ -2385,6 +2391,7 @@ function closeDatePicker(restoreFocus=true){
 }
 function openDatePicker(input){
   if($('#date-picker'))return;
+  dismissCalculator();
   const today=TODAY();
   const selected=input.value;
   let month=(selected||today).slice(0,7);
@@ -2479,7 +2486,7 @@ function twClose(restoreFocus=true){
 function efFocusAmt(){
   const editor=EF;
   setTimeout(()=>{
-    if(EF!==editor||document.activeElement.matches('#sheet.ed input, #sheet.ed select, #sheet.ed textarea')||$('#ef-schedule')?.open)return;
+    if(EF!==editor||$('#date-picker, #tw, #account-picker')||document.activeElement.matches('#sheet.ed input, #sheet.ed select, #sheet.ed textarea')||$('#ef-schedule')?.open)return;
     $('#f-amt')?.focus();
   },60);
 }
@@ -2688,7 +2695,7 @@ document.addEventListener('mousedown',e=>{
   if(e.button!==0)return;
   const active=document.activeElement;
   if(button&&active.matches('#sheet.ed input')||
-     active===CK&&e.target.closest('#sheet button, .page-save-bar button'))e.preventDefault();
+     active===CK&&e.target.closest('#sheet button, #sheet input[data-act=calendar-picker], .page-save-bar button'))e.preventDefault();
 });
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const fn=ACT[el.dataset.act];if(fn){e.preventDefault();try{Promise.resolve(fn(el,e)).catch(onActionError)}catch(error){onActionError(error)}}});
 document.addEventListener('keydown',e=>{
@@ -5571,7 +5578,7 @@ function efBar(){const sh=$('#sheet.ed');if(!sh||!EF)return;let bar=sh.querySele
   bar.innerHTML=scoped?`<button class="btn" data-act="ef-save" data-scope="all">這一期和之後都改</button><button class="btn pri" data-act="ef-save">只改這一期</button>`:EF._edit?`<button class="btn pri" data-act="ef-save">儲存</button>`:`<button class="btn" data-act="ef-save" data-again="1">再記一筆</button><button class="btn pri" data-act="ef-save">儲存</button>`}
 {const _rE=renderEditor;renderEditor=function(){_rE.apply(this,arguments);efBar()}}
 {const _oE=openEditor;openEditor=function(fs,isEdit,focusAmount=true){_oE.apply(this,arguments);if(isEdit||!focusAmount)return;
-  setTimeout(()=>{const el=$('#f-amt');if(!el||EF!==fs||!fs.c||document.activeElement!==$('#sheet')&&document.activeElement.closest('#sheet'))return;try{el.focus({preventScroll:true})}catch(e){el.focus()}if(typeof CALC_TOUCH!=='undefined'&&CALC_TOUCH&&!document.body.classList.contains('calc-on'))calcShow(el)},120)}}
+  setTimeout(()=>{const el=$('#f-amt');if(!el||EF!==fs||!fs.c||$('#date-picker, #tw, #account-picker')||document.activeElement!==$('#sheet')&&document.activeElement.closest('#sheet'))return;try{el.focus({preventScroll:true})}catch(e){el.focus()}if(typeof CALC_TOUCH!=='undefined'&&CALC_TOUCH&&!document.body.classList.contains('calc-on'))calcShow(el)},120)}}
 {const _cS=calcShow;calcShow=function(el){_cS.apply(this,arguments);const k=$('#calc');if(k)document.body.style.setProperty('--calch',k.offsetHeight+'px')}}
 // iOS 系統鍵盤出現時，把記一筆畫面縮到鍵盤上方，底部儲存鈕才看得到
 if(window.visualViewport){const vv=window.visualViewport;const kb=()=>{const h=Math.max(0,window.innerHeight-vv.height-vv.offsetTop);document.body.classList.toggle('kb-on',h>100);document.body.style.setProperty('--kbh',h+'px')};vv.addEventListener('resize',kb);vv.addEventListener('scroll',kb)}
