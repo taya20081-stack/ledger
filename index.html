@@ -781,6 +781,14 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 .stctl .toolbar.sx{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .stctl .toolbar.sx::-webkit-scrollbar{display:none}
 .stctl .toolbar.sx .seg{flex:none}
+@media(max-width:480px){
+  .stctl .toolbar.sx{gap:4px}
+  .stctl .toolbar.sx .seg{flex-wrap:nowrap}
+  .stctl .toolbar.sx .seg+.seg{flex:1 0 auto}
+  .stctl .toolbar.sx .seg button{padding-inline:5px;white-space:nowrap}
+  .stctl .toolbar.sx .seg+.seg button{flex:1}
+  .stctl .toolbar.sx .seg button::after{width:100%}
+}
 .stctl .sel2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .stctl .stsel{display:flex;flex-direction:column;gap:2px;min-width:0}
 .stctl .stsel select{width:100%;min-height:44px}
@@ -821,7 +829,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.37';
+window.APP_VER='v3.0.38';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
