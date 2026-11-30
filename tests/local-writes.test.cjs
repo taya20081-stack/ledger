@@ -741,7 +741,6 @@ test('ChatGPT 轉帳成對入帳，重送及本機寫入失敗都不會扣兩次
   const ref='chatgpt_'+'e'.repeat(36);
   await process(f,command({...base,a2:'jpy'},'chatgpt_'+'c'.repeat(36)));
   await process(f,command({...base,a2:'bank'},'chatgpt_'+'d'.repeat(36)));
-  await process(f,command(base,'other-source'));
   assert.equal(f.D.live.length,0);
   f.DB.failRec=true;
   await process(f,command(base,'chatgpt_'+'f'.repeat(36)));
@@ -756,6 +755,30 @@ test('ChatGPT 轉帳成對入帳，重送及本機寫入失敗都不會扣兩次
     ['轉出','bank',-100,'ib_'+ref,'chatgpt'],['轉入','cash',100,'ib_'+ref,'chatgpt']
   ]);
   assert.equal(f.Cloud.writes.length,2);
+});
+
+test('Claude 轉帳（自動文件 ID）成對入帳、標記來源，重送不會重複入帳並刪除指令', async () => {
+  const f=fixture();
+  f.S.accts.push({id:'bank',name:'示例銀行',cur:'TWD'});
+  const base={kind:'transfer',a:'bank',a2:'cash',amt:1000,cu:'TWD',dt:'2026-01-01',tm:'10:30'};
+  const id='AutoId1234567890abcd';
+  const doc=command(base,id);
+  await process(f,doc);
+  assert.equal(doc.ref.deletes,1);
+  assert.deepEqual(f.D.live.map(r=>[r.t,r.a,r.m,r.k,r.tg]),[
+    ['轉出','bank',-1000,'ib_'+id,'claude'],['轉入','cash',1000,'ib_'+id,'claude']
+  ]);
+  await process(f,command(base,id));
+  assert.equal(f.D.live.length,2);
+  const wrongPair=command({...base,a2:'bank'},'AutoId0000000000other');
+  await process(f,wrongPair);
+  assert.equal(f.D.live.length,2);
+  assert.equal(wrongPair.data()._ledgerInbox.state,'invalid');
+  const correction=command({...base,ntm:'10:25'},'AutoId1111111111fix00');
+  await process(f,correction);
+  assert.deepEqual(f.D.live.map(r=>[r.t,r.a,r.m,r.tm,r.tg]),[
+    ['轉出','bank',-1000,'10:25','claude'],['轉入','cash',1000,'10:25','claude']
+  ]);
 });
 
 test('轉帳時間更正只更新唯一相符的兩側，不影響帳戶或金額', async () => {

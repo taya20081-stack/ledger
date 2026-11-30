@@ -829,7 +829,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.38';
+window.APP_VER='v3.0.39';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3250,7 +3250,7 @@ function inboxInvalidReason(x){
 }
 // ChatGPT attach_to_split：將唯一符合的既有支出加入 target 群組，保留原帳戶與時間。
 // ChatGPT split_recover：target 是待核對的原多品項指令，補登沿用原分項 ID。
-// ChatGPT transfer：a 為轉出帳戶 ID，a2 為轉入帳戶 ID，amt、cu、dt、tm 必填。
+// transfer（Claude 與 ChatGPT 共用）：a 為轉出帳戶 ID，a2 為轉入帳戶 ID，amt、cu、dt、tm 必填。
 // 兩側必須同幣別，保留完成指令避免重送。
 function processInbox(docs){
   const uid=Cloud.user?.uid;
@@ -3387,7 +3387,7 @@ async function executeInbox(docs){
     const reason=inboxInvalidReason(x);
     if(reason){reject(reason);continue}
     if(x.kind==='transfer'){
-      if(!isChatGPTInboxId(d.id)){reject('轉帳指令來源不符');continue}
+      const src=inboxCommandSource(d.id,x);
       if(x.ntm!==undefined){
         const atOriginalTime=r=>r.dt===x.dt&&r.tm===x.tm;
         const outgoing=D.live.filter(r=>r.k&&r.t==='轉出'&&r.a===x.a&&r.m===-x.amt&&atOriginalTime(r));
@@ -3398,7 +3398,7 @@ async function executeInbox(docs){
         const [[out,[incoming]]]=matches;
         if(x.ntm!==x.tm){
           await mutate([out,incoming].map(r=>({...r,tm:x.ntm})));
-          scheduleRender();toast('ChatGPT 已修改轉帳時間 '+x.ntm);
+          scheduleRender();toast(INBOX_SOURCES[src]+' 已修改轉帳時間 '+x.ntm);
         }
         dels.push(d.ref);continue;
       }
@@ -3407,8 +3407,8 @@ async function executeInbox(docs){
       if(known[0]!==known[1]){reject('轉帳只有一側，請先核對');continue}
       if(!known[0]){
         const rows=buildRecords0({kind:'tr',a:x.a,a2:x.a2,amt:String(x.amt),dt:x.dt,tm:x.tm});
-        await mutate(rows.map((row,i)=>({...row,id:ids[i],k:id,tg:'chatgpt'})));
-        scheduleRender();toast('ChatGPT 已記錄轉帳 '+fmt(x.amt));
+        await mutate(rows.map((row,i)=>({...row,id:ids[i],k:id,tg:src})));
+        scheduleRender();toast(INBOX_SOURCES[src]+' 已記錄轉帳 '+fmt(x.amt));
       }
       dels.push(d.ref);continue;
     }
