@@ -467,6 +467,18 @@ test('Claude 舊版 sp 保留，既有單分類照常入帳', async () => {
   assert.equal(f.D.live.reduce((sum,r)=>sum+r.m,0),-60);
 });
 
+test('同批收件匣同商家多筆自動歸為同一個 g；gid 可明確指定；單筆不受影響', async () => {
+  const f=fixture();
+  const base={kind:'exp',a:'cash',c:'生活',s:'舊分類',dt:'2026-01-01'};
+  for(const [amt,n,sh,gid] of [[10,'甲','全聯'],[20,'乙','全聯'],[5,'丙','7-11'],[7,'丁','','x'],[8,'戊','','x']])
+    await process(f,command({...base,amt,n,sh,...(gid?{gid}:{})},'grp-'+n));
+  const by=n=>f.D.live.find(r=>r.n===n);
+  assert.ok(by('甲').g&&by('甲').g===by('乙').g);
+  assert.ok(by('丁').g&&by('丁').g===by('戊').g&&by('丁').g!==by('甲').g);
+  assert.ok(!by('丙').g);
+  assert.equal(f.D.live.reduce((sum,r)=>sum+r.m,0),-50);
+});
+
 test('多分類編輯沿用群組與發票，增刪分項後重新合計', () => {
   const context=vm.createContext({
     uid:(()=>{let i=0;return()=> 'row'+i++;})(),evalAmt:Number,

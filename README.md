@@ -66,6 +66,9 @@ Claude 自己讀不到使用者的任何記錄或餘額，只能把「指令」�
 
 新增指令種類時要同步更新三個地方：`index.html` 裡 `processInbox()` 上方的協定註解、本節，以及「記帳」skill 的 inbox 欄位說明。
 
+### 給 AI 的共通規則
+同一次消費的多筆紀錄必須合併成單一多類別項目（`sp` 單一指令，或多份指令帶相同 `gid`，App 以共用 `g` 合併顯示）。完整規則見 [ai-rules.md](ai-rules.md)，網址 https://taya20081-stack.github.io/ledger/ai-rules.md 。`exp`／`inc` 的選填欄位另有 `gid`。
+
 ### 給 Claude 的注意事項
 - inbox 對機器人是只寫不讀，無法回讀；是否成功以 HTTP 200 與使用者 App 畫面為準。
 - 新增記錄由文件 ID 衍生，分期各期使用 `ib_<docId>_i<期數>`。每筆新指令使用新文件 ID。
