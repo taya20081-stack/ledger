@@ -147,6 +147,8 @@ button{cursor:pointer}
 .account-list-icon img,.account-list-icon svg{width:22px;height:22px}
 .account-list-icon img{object-fit:contain}
 .account-list-icon svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.acct-record-controls{display:flex;justify-content:flex-end;margin-top:10px}
+.acct-record-controls button.btn{min-height:44px}
 .chev{color:var(--muted);flex:none}
 
 /* segmented, chips */
@@ -773,7 +775,7 @@ body.calc-on .sheet.ed[data-k="tr"]>.efbar,body.kb-on .sheet.ed[data-k="tr"]>.ef
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.26';
+window.APP_VER='v3.0.27';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1765,18 +1767,25 @@ function pageAccts(){
 }
 function pageAcct(id){
   const a=D.acct.get(id);if(!a)return{head:'<h1>帳戶</h1>',body:'<div class="empty">帳戶不存在</div>'};
-  const td=TODAY();const all=D.live.filter(r=>r.a===id).slice().reverse();// asc
-  let run=a.init||0;const rb=new Map();for(const r of all){if(r.dt<=td){run=r2(run+val(r));rb.set(r.id,run)}}
-  const desc=all.slice().reverse();const lim=S.acctLimit;
+  const td=TODAY(),posted=[],future=[],rb=new Map();
+  let run=a.init||0;
+  for(let i=D.live.length-1;i>=0;i--){
+    const r=D.live[i];if(r.a!==id)continue;
+    if(r.dt>td){future.push(r);continue}
+    posted.push(r);run=r2(run+val(r));rb.set(r.id,run);
+  }
+  const showFuture=!!S.stack.at(-1)?.acctFuture;
+  const visible=showFuture?future:posted.reverse(),lim=S.acctLimit;
   const b=acctBal(a);const cc=a.grp==='信用卡'?cardCycle(a):null;
-  const rows=desc.slice(0,lim).map(r=>{const v=val(r);const fut=r.dt>td;
+  const rows=visible.slice(0,lim).map(r=>{const v=val(r);const fut=showFuture;
     return`<div class="pbr${fut?' future':''}" data-act="edit-rec" data-id="${r.id}" role="button" tabindex="0"><div class="d num">${r.dt.slice(2).replace(/-/g,'/')}</div><div class="m"><div>${esc(titleOf(r))}${fut?'<span class="pill warn">未入帳</span>':''}</div><small>${esc(subOf(r,'acct'))}</small></div><div class="a num ${v<0?'neg':'pos'}">${fmt(v,a.cur,true)}<small class="num">${fut?'—':fmt(rb.get(r.id)??0,a.cur)}</small></div><div class="b num">${fut?'—':fmt(rb.get(r.id)??0,a.cur)}</div></div>`}).join('');
   return{back:1,head:`<h1>${esc(a.name)}</h1><button class="ibtn" data-act="acct-edit" data-id="${a.id}" aria-label="編輯帳戶">${IC.edit}</button>`,
     body:`<div class="sum"><div class="lbl">${esc(a.grp)} · ${a.cur}${a.arch?' · 已封存':''}</div><div class="huge num ${b<0?'neg':''}">${money(b,a.cur)}</div>${a.cur!=='TWD'?`<div class="hint num">≈ ${money(Math.round(b*rateOf(a.cur)))}（1 ${a.cur} = ${S.rates.r[a.cur]} TWD）</div>`:''}
     ${cc?`<div class="kv"><div><div class="lbl">本期消費</div><div class="v num">${fmt(cc.cyc)}</div></div><div><div class="lbl">上期帳單</div><div class="v num">${fmt(cc.bill)}</div></div><div><div class="lbl">已繳</div><div class="v num">${fmt(cc.paid)}</div></div><div><div class="lbl">待繳</div><div class="v num ${cc.remain>0?'neg':''}">${fmt(cc.remain)}</div></div>${a.limit?`<div><div class="lbl">可用額度</div><div class="v num">${fmt(a.limit+b)}</div></div>`:''}<div><div class="lbl">結帳 / 繳款</div><div class="v num">${cc.last.slice(5).replace('-','/')} / ${cc.due?cc.due.slice(5).replace('-','/'):'—'}</div></div></div>`:a.grp==='信用卡'?`<div class="hint">在「編輯帳戶」設定結帳日與繳款日，即可顯示帳單與到期提醒。</div>`:''}
     <div class="btns"><button class="btn sm pri" data-act="add" data-a="${a.id}">記一筆</button><button class="btn sm" data-act="add" data-kind="tr" data-a="${a.id}">轉帳</button>${cc&&cc.remain>0?`<button class="btn sm" data-act="pay-card" data-id="${a.id}">繳款 ${money(cc.remain)}</button>`:''}<button class="btn sm" data-act="adjust" data-id="${a.id}">調整餘額</button></div></div>
-    <div class="pb"><div class="pbh"><span>日期</span><span>摘要</span><span>金額</span><span>餘額</span></div>${rows||'<div class="empty">尚無記錄</div>'}</div>
-    ${desc.length>lim?`<button class="more-btn" data-act="acct-more">顯示更多（共 ${desc.length} 筆）</button>`:''}<div class="hint mt">期初餘額 <span class="num">${money(a.init||0,a.cur)}</span> · 共 ${desc.length} 筆</div>`};
+    ${future.length||showFuture?`<div class="acct-record-controls"><button type="button" class="btn sm" data-act="acct-toggle-future" aria-controls="acct-passbook">${showFuture?'返回已入帳':`查看未入帳（${future.length.toLocaleString('zh-TW')} 筆）`}</button></div>`:''}
+    <div class="pb" id="acct-passbook"><div class="pbh"><span>日期</span><span>摘要</span><span>金額</span><span>餘額</span></div>${rows||`<div class="empty">尚無${showFuture?'未入帳':'已入帳'}明細</div>`}</div>
+    ${visible.length>lim?`<button class="more-btn" data-act="acct-more">顯示更多（共 ${visible.length} 筆）</button>`:''}<div class="hint mt">期初餘額 <span class="num">${money(a.init||0,a.cur)}</span> · ${showFuture?'未入帳':'已入帳'}共 ${visible.length} 筆</div>`};
 }
 function pageMore(){
   const it=(p,t,s)=>`<button class="li" data-act="push" data-p="${p}"><div class="grow"><div>${t}</div><small>${s}</small></div><span class="chev">${IC.chev}</span></button>`;
@@ -2278,6 +2287,11 @@ const ACT={
   'home-more':()=>{S.homeLimit[S.month]=(S.homeLimit[S.month]||400)+400;render(true)},
   'acct-chart':el=>{S.acctMode=el.dataset.k;render(true)},
   'acct-more':()=>{S.acctLimit+=500;render(true)},
+  'acct-toggle-future':()=>{
+    const view=S.stack.at(-1);if(view?.p!=='acct')return;
+    view.acctFuture=!view.acctFuture;S.acctLimit=300;render(true);
+    $('[data-act="acct-toggle-future"]')?.focus({preventScroll:true});
+  },
   'search-more':()=>{S.search.limit+=500;render(true)},
   'ef-kind':el=>{let k=el.dataset.k,tab='';if(k==='sug'){k='exp';tab='sug'}else if(k==='exp')tab='full';
     if(EF.kind===k){if(k==='exp'||k==='inc'){EF._tab=tab;EF._cs='';if(!(EF.splits&&EF._si===-1))EF._spCat=1;renderEditor()}return}
