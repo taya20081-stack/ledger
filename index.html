@@ -372,7 +372,8 @@ body:has(.shell.home){overflow:hidden;height:100dvh}
 .dask{flex-wrap:wrap;margin-bottom:10px}.dask .btns{width:100%;margin-top:6px}
 button.dtitle{border:0;background:none;padding:0;color:inherit}
 .dpick{cursor:pointer}
-.dpick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;cursor:pointer;-webkit-appearance:none;appearance:none}
+.dpick:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.dpick input{position:absolute;z-index:1;inset:0;opacity:0;width:100%;height:100%;border:0;cursor:pointer;-webkit-appearance:none;appearance:none}
 .shell.home .hlist,.shell.home .pcard{touch-action:pan-y}
 .shell.home .hlist{transition:transform .12s ease-out}
 .appver{text-align:center;color:var(--muted);font-size:12px;margin:18px 0 6px}
@@ -520,9 +521,9 @@ body.calc-on #sb{padding-bottom:330px}
 .calc-q button{flex:none;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:99px;padding:6px 14px;font-size:15px}
 .calc-pv{display:none}
 body.calc-on #sb{padding-bottom:370px}
-#tw{position:fixed;inset:0;z-index:400}
-#tw .twbg{position:absolute;inset:0;background:rgba(0,0,0,.25)}
-#tw .twp{position:absolute;left:0;right:0;bottom:0;background:var(--paper);border-radius:18px 18px 0 0;padding:6px 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 24px rgba(0,0,0,.15)}
+:is(#tw,#date-picker){position:fixed;inset:0;z-index:400}
+:is(#tw,#date-picker) .twbg{position:absolute;inset:0;background:rgba(0,0,0,.25)}
+:is(#tw,#date-picker) .twp{position:absolute;left:0;right:0;bottom:0;background:var(--paper);border-radius:18px 18px 0 0;padding:6px 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 24px rgba(0,0,0,.15)}
 #tw .twhd{display:flex;align-items:center;justify-content:space-between;height:48px}
 #tw .twhd button{background:none;border:0;font-size:16px;color:var(--muted);padding:8px 4px}
 #tw .twhd .ok{color:var(--accent);font-size:24px;font-weight:700}
@@ -532,10 +533,15 @@ body.calc-on #sb{padding-bottom:370px}
 #tw .twpad{height:80px}
 #tw .twi{height:40px;line-height:40px;text-align:center;font-size:20px;color:var(--muted);scroll-snap-align:center;font-variant-numeric:tabular-nums}
 #tw .twi.on{color:var(--ink);font-size:26px;font-weight:600}
-#tw .twsep{font-size:26px;font-weight:600;z-index:2}
-#tw .twband{position:absolute;left:0;right:0;top:80px;height:40px;background:var(--paper2);border-radius:10px;z-index:1}
+#tw .twsep{pointer-events:none;font-size:26px;font-weight:600;z-index:2}
+#tw .twband{border:0;position:absolute;left:0;right:0;top:80px;height:40px;background:var(--paper2);border-radius:10px;z-index:1}
 #tw #tw-in{position:absolute;left:50%;top:76px;transform:translateX(-50%);width:180px;height:48px;z-index:5;text-align:center;font-size:24px;border:2px solid var(--accent);border-radius:12px;background:var(--paper);color:var(--ink);outline:none}
 #tw .twhint{text-align:center;font-size:12px;color:var(--muted);margin-top:6px}
+#date-picker .twp{max-width:440px;margin:auto;max-height:calc(100dvh - 8px);overflow:auto}
+#date-picker .cal{margin:0}
+#date-picker .calnav{justify-content:center}
+#date-picker .cd{height:44px}
+.calendar-field{cursor:pointer}
 
 .sheet .mbtn input,.sheet .mbtn select,.sheet .cursel,.sheet .mrow.nm input{font-size:16px}
 .mbtn.tmb input{font-variant-numeric:tabular-nums;caret-color:var(--accent)}
@@ -1432,7 +1438,7 @@ async function saveFile(name,mime,content){
   catch(e){if(e&&e.name==='AbortError')return false}
   const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);return true;
 }
-function pickFile(accept){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept=accept;i.onchange=()=>res(i.files[0]||null);i.click()})}
+function pickFile(accept){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept=accept;i.onchange=()=>res(i.files[0]||null);i.oncancel=()=>res(null);i.click()})}
 const readText=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsText(f,'utf-8')});
 const stamp=()=>{const d=new Date();return d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'-'+p2(d.getHours())+p2(d.getMinutes())};
 
@@ -1493,16 +1499,30 @@ let toastT;
 function toast(msg){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,2600)}
 function showBusy(msg){openSheet('處理中',`<div class="prog">${esc(msg)}</div>`,{noClose:1})}
 function hideBusy(){closeSheet()}
-let sheetOnClose=null;
+let sheetOnClose=null,sheetOpener=null;
 function openSheet(title,body,opt={}){
+  const opener=$('#sheet')?sheetOpener:document.activeElement;
   closeSheet(true);
   const sc=document.createElement('div');sc.className='scrim';sc.id='scrim';if(!opt.noClose)sc.dataset.act='close-sheet';
   const sh=document.createElement('div');sh.className='sheet';sh.id='sheet';sh.setAttribute('role','dialog');sh.setAttribute('aria-modal','true');sh.setAttribute('aria-label',title);
   sh.innerHTML=`<div class="sh"><h2>${esc(title)}</h2>${opt.head||''}${opt.noClose?'':`<button class="ibtn" data-act="close-sheet" aria-label="關閉">${IC.x}</button>`}</div><div class="sb" id="sb">${body}</div>`;
-  document.body.append(sc,sh);sheetOnClose=opt.onClose||null;
-  if(opt.focus)setTimeout(()=>{const el=sh.querySelector(opt.focus);el&&el.focus()},60);
+  sh.tabIndex=-1;
+  document.body.append(sc,sh);sheetOnClose=opt.onClose||null;sheetOpener=opener;
+  $('#app').inert=true;
+  (opt.focus&&sh.querySelector(opt.focus)||sh).focus({preventScroll:true});
 }
-function closeSheet(silent){const a=$('#sheet'),b=$('#scrim');if(a)a.remove();if(b)b.remove();if(!silent&&sheetOnClose){const f=sheetOnClose;sheetOnClose=null;f()}EF=null}
+function closeSheet(silent){
+  const sheet=$('#sheet'),scrim=$('#scrim'),onClose=sheetOnClose,opener=sheetOpener;
+  if($('#tw'))twClose(false);
+  if($('#date-picker')?.opener?.closest('#sheet'))closeDatePicker(false);
+  sheet?.remove();scrim?.remove();
+  sheetOnClose=null;sheetOpener=null;EF=null;
+  const app=$('#app');if(app)app.inert=false;
+  if(!silent&&sheet){
+    if(opener?.isConnected)opener.focus({preventScroll:true});
+    onClose?.();
+  }
+}
 function askConfirm(msg,ok='確定',danger=true){return new Promise(res=>{openSheet('確認',`<p style="margin:0">${msg}</p><div class="btns fill"><button class="btn" id="cf-no">取消</button><button class="btn ${danger?'danger':'pri'}" id="cf-ok">${esc(ok)}</button></div>`,{onClose:()=>res(false)});
   $('#cf-ok').onclick=()=>{sheetOnClose=null;closeSheet();res(true)};$('#cf-no').onclick=()=>{sheetOnClose=null;closeSheet();res(false)}})}
 function askText(title,init='',label='',type='text'){return new Promise(res=>{openSheet(title,`<label class="field"><span>${esc(label)}</span><input class="in" id="at-in" type="${type}" value="${esc(init)}" ${type==='text'?'':'inputmode="decimal" data-calc'}></label><div class="btns fill"><button class="btn" id="at-no">取消</button><button class="btn pri" id="at-ok">確定</button></div>`,{focus:'#at-in',onClose:()=>res(null)});
@@ -1805,7 +1825,7 @@ function pageBudget(){
   const ym=TODAY().slice(0,7);const B=S.budgets;
   const used=new Map();for(const r of D.live){if(r.dt.slice(0,7)!==ym||r.dt>TODAY()||excluded(r))continue;const v=spendOf(r)*rateOf(curOf(r));if(v)used.set(r.c,(used.get(r.c)||0)+v)}
   const avg=new Map();{for(let i=1;i<=6;i++){const k=shiftYM(ym,-i);for(const r of D.live){if(r.dt.slice(0,7)!==k||excluded(r))continue;const v=spendOf(r)*rateOf(curOf(r));if(v)avg.set(r.c,(avg.get(r.c)||0)+v/6)}}}
-  const rows=S.cats.exp.map(c=>`<div class="grid3" style="align-items:end"><div style="min-width:0"><div>${esc(c.n)}</div><div class="hint">本月 ${shortNum(used.get(c.n)||0)} · 近 6 月均 ${shortNum(avg.get(c.n)||0)}</div></div><div></div><input class="in num" inputmode="decimal" id="bg-${esc(c.n)}" data-bc="${esc(c.n)}" placeholder="不限" value="${B.cats?.[c.n]||''}"></div>`).join('');
+  const rows=S.cats.exp.map(c=>`<div class="grid3" style="align-items:end"><div style="min-width:0"><div>${esc(c.n)}</div><div class="hint">本月 ${shortNum(used.get(c.n)||0)}</div><div class="hint">近 6 月均 ${shortNum(avg.get(c.n)||0)}</div></div><div></div><input class="in num" inputmode="decimal" id="bg-${esc(c.n)}" data-bc="${esc(c.n)}" placeholder="不限" value="${B.cats?.[c.n]||''}"></div>`).join('');
   const tAvg=[...avg.values()].reduce((a,b)=>a+b,0);
   return{back:1,head:`<h1>預算</h1>`,body:`<div class="sum">${budgetBlock(ym)||'<div class="hint">設定每月總預算或分類預算後，首頁會顯示使用進度與每日可用金額。</div>'}</div>
   <div class="card stack"><label class="field"><span>每月總預算（TWD）· 近 6 個月平均支出 ${money(tAvg)}</span><input class="in num" inputmode="decimal" id="bg-total" value="${B.total||''}" placeholder="例如 ${Math.round(tAvg/1000)*1000||30000}"></label><div class="lbl">分類預算</div>${rows}<button class="btn pri" data-act="save-budget">儲存預算</button></div>`};
@@ -1900,7 +1920,10 @@ function pageSettings(){
 /* ================= render ================= */
 const PAGES={home:pageHome,accts:pageAccts,stats:pageStats,more:pageMore,acct:pageAcct,inst:pageInst,budget:pageBudget,projects:pageProjects,project:pageProject,debts:pageDebts,debt:pageDebt,rules:pageRules,tpls:pageTpls,cats:pageCats,rates:pageRates,backup:pageBackup,settings:pageSettings,search:pageSearch};
 function render(keepScroll){
-  if(!S.ready)return;
+  if(!S.ready||$('#date-picker')?.opener?.closest('#main'))return;
+  // 回到前景時的背景重繪應保留仍在輸入的頁面表單。
+  if(keepScroll&&($('#gl-name')?.value||$('#gl-target')?.value||$('#gl-due')?.value||$('#gl-a')?.value||
+      ($('#rc-in')&&$('#rc-in').value!==$('#rc-in').defaultValue)))return;
   const top=S.stack[S.stack.length-1];
   const pg=top?PAGES[top.p](top.id):PAGES[S.view]();
   const back=top||pg.back;
@@ -1911,6 +1934,32 @@ function render(keepScroll){
 }
 function push(p,id){S.stack.push({p,id,y:window.scrollY});S.acctLimit=300;render();window.scrollTo(0,0);refreshInvestmentPrices()}
 function back(){if(S.view==='stats'&&!S.stack.length&&S.stat.drill){S.stat.drill=null;render();return}const t=S.stack.pop();render();if(t)window.scrollTo(0,t.y||0)}
+// 從螢幕左緣右滑只回到應用程式內的上一頁，表單和互動控制項留在原處。
+let backSwipe=null;
+document.addEventListener('touchstart',e=>{
+  backSwipe=null;
+  if(e.touches.length!==1||!$('#main .top [data-act="back"]')||$('#sheet, #date-picker')||CK)return;
+  const touch=e.touches[0];
+  if(touch.clientX>24||e.target.closest('input, textarea, select, [contenteditable], [draggable="true"], .proj-h, .cat-h, .sub-h, .srt-h, .hd-h'))return;
+  backSwipe={id:touch.identifier,x:touch.clientX,y:touch.clientY,entry:S.stack.at(-1),drill:S.stat.drill};
+},{passive:true});
+document.addEventListener('touchmove',e=>{
+  if(!backSwipe)return;
+  const touch=e.touches[0],dx=touch.clientX-backSwipe.x,dy=Math.abs(touch.clientY-backSwipe.y);
+  if(e.touches.length!==1||dy>14&&dy>dx||dx<-8){backSwipe=null;return}
+  if(dx>12&&dx>dy*1.5&&e.cancelable)e.preventDefault();
+},{passive:false});
+document.addEventListener('touchend',e=>{
+  const start=backSwipe;backSwipe=null;
+  if(!start||$('#sheet, #date-picker')||CK||start.entry!==S.stack.at(-1)||start.drill!==S.stat.drill)return;
+  const touch=Array.from(e.changedTouches).find(t=>t.identifier===start.id);
+  if(!touch)return;
+  const dx=touch.clientX-start.x,dy=Math.abs(touch.clientY-start.y);
+  if(dx<64||dx<dy*1.5)return;
+  if(e.cancelable)e.preventDefault();
+  back();
+},{capture:true,passive:false});
+document.addEventListener('touchcancel',()=>{backSwipe=null},{passive:true});
 
 /* ================= editor ================= */
 let EF=null;
@@ -1979,10 +2028,10 @@ function balanceForAdjustment(f){
 }
 function acctOptions(sel,allowEmpty){return(allowEmpty?'<option value="">選擇帳戶</option>':'')+accountGroups().map(g=>{const as=orderedAccounts(g).filter(a=>!a.arch||a.id===sel);if(!as.length)return'';return`<optgroup label="${g}">${as.map(a=>`<option value="${a.id}" ${a.id===sel?'selected':''}>${esc(a.name)}${a.cur!=='TWD'?' ('+a.cur+')':''}</option>`).join('')}</optgroup>`}).join('')}
 function catOptions(kind,c,s){return S.cats[kind].map(m=>`<optgroup label="${esc(m.n)}">${(m.subs.length?m.subs:['']).map(x=>`<option value="${esc(m.n+'\u0001'+x)}" ${m.n===c&&x===s?'selected':''}>${esc(m.n)}${x?' / '+esc(x):''}</option>`).join('')}</optgroup>`).join('')}
-function openEditor(fs,isEdit){
+function openEditor(fs,isEdit,focusAmount=true){
   if(!S.accts.length){toast('請先建立帳戶');return}
   openSheet(isEdit?'編輯記錄':'記一筆','',{});{const sh=$('#sheet');sh.classList.add('ed');const hd=sh.querySelector('.sh');const t=hd.querySelector('h2').textContent;hd.innerHTML=`<button class="ibtn" data-act="close-sheet" aria-label="關閉">${IC.x}</button><h2>${esc(t)}</h2>${isEdit?'<span class="editor-head-spacer" aria-hidden="true"></span>':`<button class="ibtn camb" data-act="cam-open" aria-label="相機">${IC.cam}</button>`}`}EF=fs;EF._edit=!!isEdit;if(isEdit&&isBalanceAdjustment(fs))fs.amt=String(balanceForAdjustment(fs).current);if(isEdit&&fs.kind==='exp')fs._tab='full';renderEditor();
-  if(!isEdit)setTimeout(()=>{const el=$('#f-amt');el&&!isMobile()&&EF&&EF.c&&el.focus()},80);
+  if(!isEdit&&focusAmount)setTimeout(()=>{const el=$('#f-amt');el&&!isMobile()&&EF===fs&&EF.c&&el.focus()},80);
 }
 const WDN=['日','一','二','三','四','五','六'];
 function dateBtnText(dt){const td=TODAY();const d=new Date(dt+'T00:00:00');const w='（週'+WDN[d.getDay()]+'）';const df=Math.round((d-new Date(td+'T00:00:00'))/864e5);
@@ -2029,9 +2078,9 @@ function renderEditor(){
   const waiting=shares!==null&&Math.abs(saved.m)!==saved.hsa&&shareLog?.amt!==Math.abs(saved.m);
   const shareRow=shares===null?'':`<div class="hint">${waiting?'股數待交易日收盤價更新後補算':
     (Math.abs(saved.m)===saved.hsa?'成交股數':'依原成交單價換算股數')+' '+fmtSh(shares)+' 股'}</div>`;
-  const dateBtn=`<label class="mbtn ov" data-ic="📅"><span id="f-dt-x">${dateBtnText(f.dt)}</span><input type="date" id="f-dt" data-f="dt" data-rr="1" value="${f.dt}"></label>`;
-  const timeBtn=`<button type="button" class="mbtn tmb" data-act="tw-open"><span id="f-tm-x">${esc(f.tm)}</span></button>`;
-  const dateRow=`<div class="grid2"><label class="field"><span>日期</span><input class="in" type="date" id="f-dt" data-f="dt" value="${f.dt}"></label><label class="field"><span>時間</span><input class="in" type="time" id="f-tm" data-f="tm" value="${f.tm}"></label></div>`;
+  const dateBtn=`<label class="mbtn ov" data-ic="📅"><span id="f-dt-x">${dateBtnText(f.dt)}</span><input type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="f-dt" data-f="dt" data-rr="1" value="${f.dt}"></label>`;
+  const timeBtn=twButton(f.tm,'mbtn');
+  const dateRow=`<div class="grid2"><label class="field"><span>日期</span><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="f-dt" data-f="dt" value="${f.dt}"></label><div class="field"><span>時間</span>${twButton(f.tm,'in num')}</div></div>`;
   const acctRow=f.kind==='tr'?`<div class="transfer-accounts">${transferAccountField('a',acA,f.a)}<button type="button" class="transfer-swap" data-act="ef-swap-accts" aria-label="對調轉出與轉入帳戶" title="對調帳戶"><span aria-hidden="true">⇄</span></button>${transferAccountField('a2',acB,f.a2)}</div>`
     :`<label class="field"><span>帳戶</span><select class="in" id="f-a" data-f="a" data-rr="1">${acctOptions(f.a)}</select></label>`;
   const transferAmounts=f.kind==='tr'?`<div class="grid2 transfer-amounts">
@@ -2104,8 +2153,8 @@ function renderEditor(){
     const postSel=`<label class="field"><span>入帳方式</span><select class="in" id="f-post" data-f="post"><option value="">立即入帳</option><option value="m" ${f.post==='m'?'selected':''}>手動確認後入帳</option></select></label>`;
     if(md==='rep')return modeControl;
     if(md==='inst'&&canI)return modeControl;
-    if(ei)return f.dep?`<div class="grid2"><label class="field"><span>總金額（上面金額＝訂金）</span><input class="in num" id="f-depT" data-f="depT" data-calc inputmode="${CALC_IM}" value="${esc(f.depT||'')}"></label><label class="field"><span>尾款預計日期</span><input class="in" type="date" id="f-depD" data-f="depD" value="${esc(f.depD||'')}"></label></div>`:'';
-    return `<div class="grid3 transfer-posting">${modeControl}${postSel}<label class="field"><span>訂金尾款追蹤</span><select class="in" id="f-dep" data-act-change="ef-dep"><option value="">關閉</option><option value="1" ${f.dep?'selected':''}>開啟</option></select></label></div>${f.dep?`<div class="grid2"><label class="field"><span>總金額（上面金額＝訂金）</span><input class="in num" id="f-depT" data-f="depT" data-calc inputmode="${CALC_IM}" value="${esc(f.depT||'')}"></label><label class="field"><span>尾款預計日期</span><input class="in" type="date" id="f-depD" data-f="depD" value="${esc(f.depD||'')}"></label></div><div class="hint">存檔後先記訂金；尾款（總金額－訂金）會放進鈴鐺的待入帳清單，付款時點「入帳」即可。</div>`:''}`})():''}
+    if(ei)return f.dep?`<div class="grid2"><label class="field"><span>總金額（上面金額＝訂金）</span><input class="in num" id="f-depT" data-f="depT" data-calc inputmode="${CALC_IM}" value="${esc(f.depT||'')}"></label><label class="field"><span>尾款預計日期</span><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="f-depD" data-date-optional="1" data-f="depD" value="${esc(f.depD||'')}"></label></div>`:'';
+    return `<div class="grid3 transfer-posting">${modeControl}${postSel}<label class="field"><span>訂金尾款追蹤</span><select class="in" id="f-dep" data-act-change="ef-dep"><option value="">關閉</option><option value="1" ${f.dep?'selected':''}>開啟</option></select></label></div>${f.dep?`<div class="grid2"><label class="field"><span>總金額（上面金額＝訂金）</span><input class="in num" id="f-depT" data-f="depT" data-calc inputmode="${CALC_IM}" value="${esc(f.depT||'')}"></label><label class="field"><span>尾款預計日期</span><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="f-depD" data-date-optional="1" data-f="depD" value="${esc(f.depD||'')}"></label></div><div class="hint">存檔後先記訂金；尾款（總金額－訂金）會放進鈴鐺的待入帳清單，付款時點「入帳」即可。</div>`:''}`})():''}
   ${f._dupMsg?`<div class="note alert" id="ef-dup"><div class="grow"><b>可能重複</b>：同帳戶已有 ${f._dupMsg}。確定不是同一筆，再按一次「儲存」。</div></div>`:''}
   ${f._edit&&efRule(f)?`<div class="note" style="flex-wrap:wrap"><div class="grow">這是週期記錄「${esc(ruleName(efRule(f).rule.fs,efRule(f).rule.name))}」的第 ${efRule(f).k+1+(efRule(f).rule.off||0)} 期，要改哪些？</div></div>`:''}
   ${f._edit&&!ei?`<div class="btns editor-actions"><button class="btn sm" data-act="ef-copy">複製</button><button class="btn sm danger" data-act="ef-del" id="ef-del">刪除</button>${f.kind==='exp'?`<button class="btn sm" data-act="ef-refund">退款</button>`:''}</div>`:''}
@@ -2230,7 +2279,7 @@ function openInstEditor(){
   const cards=S.accts.filter(a=>!a.arch);const c0=S.cats.exp[0];
   openSheet('新增分期付款',`<label class="field"><span>名稱</span><input class="in" id="in-n" placeholder="例如：Dyson 空氣清淨機"></label>
   <div class="grid2"><label class="field"><span>總金額</span><input class="in num" id="in-t" inputmode="decimal"></label><label class="field"><span>期數</span><input class="in num" id="in-k" inputmode="numeric" value="12"></label></div>
-  <div class="grid2"><label class="field"><span>年利率 %</span><input class="in num" id="in-r" inputmode="decimal" value="0"></label><label class="field"><span>第一期日期</span><input class="in" type="date" id="in-d" value="${TODAY()}"></label></div>
+  <div class="grid2"><label class="field"><span>年利率 %</span><input class="in num" id="in-r" inputmode="decimal" value="0"></label><label class="field"><span>第一期日期</span><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="in-d" value="${TODAY()}"></label></div>
   <label class="field"><span>帳戶</span><select class="in" id="in-a">${acctOptions(cards.find(a=>a.grp==='信用卡')?.id||cards[0]?.id)}</select></label>
   <label class="field"><span>分類</span><select class="in" id="in-c">${catOptions('exp',c0?.n,c0?.subs[0])}</select></label>
   <div class="hint" id="in-prev">輸入總金額與期數後顯示每期金額。</div><button class="btn pri" id="in-save">建立分期</button>`,{focus:'#in-n'});
@@ -2247,16 +2296,70 @@ function openInstEditor(){
 
 /* ================= actions ================= */
 function savedFx(){const d=document.createElement('div');d.className='savedfx';d.innerHTML='<span>✓</span>';document.body.appendChild(d);setTimeout(()=>d.remove(),900)}
+function closeDatePicker(restoreFocus=true){
+  const picker=$('#date-picker');if(!picker)return;
+  picker.remove();picker.blocked.inert=picker.wasInert;
+  if(restoreFocus)picker.opener.focus({preventScroll:true});
+}
+function openDatePicker(input){
+  if($('#date-picker'))return;
+  const today=TODAY();
+  const selected=input.value;
+  let month=(selected||today).slice(0,7);
+  const picker=document.createElement('div');picker.id='date-picker';picker.opener=input;
+  picker.innerHTML=`<div class="twbg" data-pick-date="cancel"></div><section class="twp" role="dialog" aria-modal="true" aria-label="選擇日期">
+    <div class="twhd"><button type="button" data-pick-date="cancel">取消</button><b>選擇日期</b><button type="button" data-pick-date="${today}">今天</button></div>
+    <div class="cal"><div class="calnav"><button type="button" class="ibtn" data-month="-1" aria-label="上一個月">${IC.l}</button><b data-month-title aria-live="polite"></b><button type="button" class="ibtn" data-month="1" aria-label="下一個月">${IC.r}</button></div>
+    <div class="cal-wd">${Array.from('一二三四五六日',d=>`<span>週${d}</span>`).join('')}</div><div class="cal-grid"></div></div>
+    ${input.dataset.dateOptional?`<button type="button" class="btn sm" data-pick-date="">清除日期</button>`:''}</section>`;
+  const draw=()=>{
+    const first=month+'-01';
+    const start=addDays(first,-((dOf(first).getDay()+6)%7));
+    const [year,m]=month.split('-').map(Number);
+    picker.querySelector('[data-month-title]').textContent=year+' 年 '+m+' 月';
+    picker.querySelector('.cal-grid').innerHTML=Array.from({length:42},(_,i)=>{
+      const date=addDays(start,i),current=date.startsWith(month);
+      const classes=['cd',current?'h':'o',i%7===5?'sa':'',i%7===6?'su':'',date===selected?'on':'',date===today?'td':''];
+      return `<button type="button" class="${classes.join(' ')}" data-pick-date="${date}" aria-label="${date}" aria-pressed="${date===selected}"${date===today?' aria-current="date"':''}><span class="num">${date.slice(8)}</span></button>`;
+    }).join('');
+  };
+  picker.addEventListener('click',e=>{
+    const button=e.target.closest('[data-pick-date], [data-month]');
+    if(!button)return;
+    if(button.dataset.month){month=shiftYM(month,+button.dataset.month);draw();return}
+    const value=button.dataset.pickDate;
+    closeDatePicker();
+    if(value==='cancel'||value===input.value||!input.isConnected)return;
+    input.value=value;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  picker.blocked=input.closest('#sheet')||$('#app');
+  picker.wasInert=picker.blocked.inert;picker.blocked.inert=true;
+  draw();document.body.append(picker);
+  (picker.querySelector('.cd.on')||picker.querySelector('.twhd button')).focus({preventScroll:true});
+}
 function tmNorm(v,old){const d=String(v||'').replace(/\D/g,'');let h,m;if(!d)return old;if(d.length<=2){h=+d;m=0}else if(d.length===3){h=+d[0];m=+d.slice(1)}else{h=+d.slice(0,2);m=+d.slice(2,4)}
   if(!(h>=0&&h<24&&m>=0&&m<60))return old;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')}
 /* ---------- 時間滾輪（自製，按 ✓ 才帶入；點中間數字可直接打字） ---------- */
 function twCol(n,cur){let h='<div class="twpad"></div>';for(let i=0;i<n;i++)h+=`<div class="twi${i===cur?' on':''}" data-v="${i}">${String(i).padStart(2,'0')}</div>`;return h+'<div class="twpad"></div>'}
 const TW_H=40;
-function twOpen(){if(!EF)return;const[h,m]=(EF.tm||'00:00').split(':').map(Number);let w=$('#tw');if(w)w.remove();w=document.createElement('div');w.id='tw';
-  w.innerHTML=`<div class="twbg" data-tw="x"></div><div class="twp"><div class="twhd"><button type="button" data-tw="x">取消</button><b>時間</b><button type="button" class="ok" data-tw="ok">✓</button></div>
-  <div class="twbody"><div class="twband" data-tw="type"></div><div class="twc" id="tw-h">${twCol(24,h)}</div><div class="twsep">:</div><div class="twc" id="tw-m">${twCol(60,m)}</div>
+function twButton(time,classes,source='editor'){
+  const value=tmNorm(time,'00:00');
+  return `<button type="button" class="${classes} tmb" data-act="tw-open" data-source="${source}" aria-label="時間 ${value}" aria-haspopup="dialog"><span class="tw-value">${value}</span></button>`;
+}
+function twOpen(button){
+  const form=button.dataset.source==='invoice'?INV:EF;
+  if(!form)return;
+  const[h,m]=tmNorm(form.tm,'00:00').split(':').map(Number);
+  $('#tw')?.remove();
+  const w=document.createElement('div');w.id='tw';
+  w.returnFocus=button;
+  w.innerHTML=`<div class="twbg" data-tw="x"></div><div class="twp" role="dialog" aria-modal="true" aria-label="時間"><div class="twhd"><button type="button" data-tw="x">取消</button><b>時間</b><button type="button" class="ok" data-tw="ok" aria-label="確定時間">✓</button></div>
+  <div class="twbody"><button type="button" class="twband" data-tw="type" aria-label="手動輸入時間"></button><div class="twc" id="tw-h">${twCol(24,h)}</div><div class="twsep">:</div><div class="twc" id="tw-m">${twCol(60,m)}</div>
   <input id="tw-in" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="例 0930" hidden></div></div>`;
-  document.body.appendChild(w);const H=$('#tw-h'),M=$('#tw-m');H.scrollTop=h*TW_H;M.scrollTop=m*TW_H;
+  document.body.appendChild(w);w.querySelector('button[data-tw="x"]').focus({preventScroll:true});
+  const H=$('#tw-h'),M=$('#tw-m');H.scrollTop=h*TW_H;M.scrollTop=m*TW_H;
   const mark=c=>{const k=Math.round(c.scrollTop/TW_H);c.querySelectorAll('.twi').forEach((x,i)=>x.classList.toggle('on',i===k))};[H,M].forEach(c=>c.addEventListener('scroll',()=>mark(c),{passive:true}));
   w.addEventListener('click',e=>{const a=e.target.closest('[data-tw]');const it=e.target.closest('.twi');
     if(it&&it.classList.contains('on')){const inp=$('#tw-in');inp.hidden=false;inp.value='';inp.focus();return}
@@ -2264,12 +2367,33 @@ function twOpen(){if(!EF)return;const[h,m]=(EF.tm||'00:00').split(':').map(Numbe
     if(!a)return;const k=a.dataset.tw;
     if(k==='x')return twClose();
     if(k==='type'){const inp=$('#tw-in');inp.hidden=false;inp.value='';inp.focus();return}
-    if(k==='ok'){twApplyTyped();const hh=Math.round(H.scrollTop/TW_H),mm=Math.round(M.scrollTop/TW_H);EF.tm=String(Math.min(23,hh)).padStart(2,'0')+':'+String(Math.min(59,mm)).padStart(2,'0');const x=$('#f-tm-x');if(x)x.textContent=EF.tm;twClose()}});
+    if(k==='ok'){
+      twApplyTyped();
+      const hh=Math.min(23,Math.round(H.scrollTop/TW_H)),mm=Math.min(59,Math.round(M.scrollTop/TW_H));
+      form.tm=p2(hh)+':'+p2(mm);
+      button.querySelector('.tw-value').textContent=form.tm;
+      button.setAttribute('aria-label','時間 '+form.tm);
+      twClose();
+    }
+  });
   const inp=$('#tw-in');inp.addEventListener('input',()=>{inp.value=inp.value.replace(/\D/g,'').slice(0,4);if(inp.value.length===4)twApplyTyped()});
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();twApplyTyped()}});inp.addEventListener('blur',()=>{twApplyTyped()})}
-function twApplyTyped(){const inp=$('#tw-in');if(!inp||inp.hidden)return;const d=inp.value.replace(/\D/g,'');inp.hidden=true;inp.blur();if(!d)return;let h,m;if(d.length<=2){h=+d;m=0}else if(d.length===3){h=+d[0];m=+d.slice(1)}else{h=+d.slice(0,2);m=+d.slice(2)}
-  if(!(h<24&&m<60))return toast('時間不正確');$('#tw-h').scrollTop=h*TW_H;$('#tw-m').scrollTop=m*TW_H}
-function twClose(){const w=$('#tw');if(w)w.remove();if(window.scrollY)window.scrollTo(0,0)}
+function twApplyTyped(){
+  const input=$('#tw-in');if(!input||input.hidden)return;
+  const value=input.value;input.hidden=true;input.blur();
+  if(!value)return;
+  const normalized=tmNorm(value,'');
+  if(!normalized)return toast('時間不正確');
+  const[h,m]=normalized.split(':').map(Number);
+  $('#tw-h').scrollTop=h*TW_H;
+  $('#tw-m').scrollTop=m*TW_H;
+}
+function twClose(restoreFocus=true){
+  const wheel=$('#tw');if(!wheel)return;
+  wheel.remove();
+  if(restoreFocus)wheel.returnFocus?.focus({preventScroll:true});
+  if(window.scrollY)window.scrollTo(0,0);
+}
 function efFocusAmt(){
   const editor=EF;
   setTimeout(()=>{
@@ -2279,7 +2403,7 @@ function efFocusAmt(){
 }
 const ACT={
   'close-sheet':el=>{
-    if(el?.matches('#sheet.ed .sh button')&&dismissEditorCalculator())return;
+    if(el?.matches('#sheet .sh button')&&dismissCalculator())return;
     closeSheet();
   },
   'os-shop-settings':async()=>{
@@ -2322,11 +2446,12 @@ const ACT={
   'ef-qcat':el=>{EF._pickNew=0;EF._reop=0;EF._catT=1;EF._autoC=0;EF.c=el.dataset.c;EF.s=el.dataset.s;EF._spCat=0;EF._cs='';renderEditor();efFocusAmt()},
   'ef-os':()=>{EF.os=!(EF._osManual?EF.os:canAutoOsFee(EF));EF._osManual=true;renderEditor();if(EF.os){const cur=D.acct.get(EF.a)?.cur||'TWD';const fe=osFeeOf(evalAmt(EF.amt)||0);toast(fe>0?'另記海外交易手續費 '+money(fe,cur):'儲存時另記 1.5% 海外交易手續費')}},
   'ef-deptog':()=>{EF.dep=EF.dep?'':1;renderEditor()},
-  'tw-open':()=>{const a=document.activeElement;if(a&&a.blur)a.blur();twOpen()},
+  'tw-open':button=>{document.activeElement.blur();twOpen(button)},
+  'calendar-picker':input=>openDatePicker(input),
   'ef-cback':()=>{EF._cs='';renderEditor()},
   'ef-pcancel':()=>{if(EF._pickNew){EF._pickNew=0;EF._spCat=0;EF._cs='';return ACT['sp-del']()}if(EF._reop){EF.c=EF._reop.c;EF.s=EF._reop.s;EF._reop=0}EF._spCat=0;EF._cs='';renderEditor()},
   'ef-reopen':()=>{EF._reop={c:EF.c,s:EF.s};EF._spCat=1;EF._cs='';renderEditor()},
-  'ef-sub-new':async()=>{const f=EF;const v=await askText('新增子類別','','子類別名稱');if(v&&v.trim()){const m=S.cats[f.kind==='inc'?'inc':'exp'].find(c=>c.n===f.c);if(m&&!m.subs.includes(v.trim())){m.subs.push(v.trim());S.cats.u=Date.now();await saveKV('cats')}f.s=v.trim()}openSheet(f._edit?'編輯記錄':'記一筆','');EF=f;renderEditor()},
+  'ef-sub-new':async()=>{const f=EF;const v=await askText('新增子類別','','子類別名稱');if(v&&v.trim()){const m=S.cats[f.kind==='inc'?'inc':'exp'].find(c=>c.n===f.c);if(m&&!m.subs.includes(v.trim())){m.subs.push(v.trim());S.cats.u=Date.now();await saveKV('cats')}f.s=v.trim()}openEditor(f,f._edit,false)},
   'ef-debt':el=>{EF.act=el.dataset.k;renderEditor()},
   'ef-sys':el=>{if(EF.kind!=='sys')return;EF.st=el.dataset.k;renderEditor();$('.editor-sys-choices [aria-pressed="true"]')?.focus({preventScroll:true})},
   'pend-post':el=>{const x=(S.settings.pend||[]).find(p=>p.id===el.dataset.id);if(!x)return;closeSheet();const f={...blankForm(x.fs.kind||'exp'),...x.fs,_edit:false,_pend:x.id,mode:'',rep:'',post:'',dep:''};if(el.dataset.today)f.dt=TODAY();setTimeout(()=>openEditor(f),250)},
@@ -2362,7 +2487,7 @@ const ACT={
   'ef-refund':()=>{const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};const amt=f.splits?f.splits.reduce((s,x)=>s+(evalAmt(x.amt)||0),0):evalAmt(f.amt);
     const r={id:uid(),a:f.a,t:'支出',c:f.splits?f.splits[0].c:f.c,s:f.splits?f.splits[0].s:f.s,m:Math.abs(amt),f:0,d:0,n:'退款：'+(f.n||f.s||f.c),sh:f.sh||'',dt:TODAY(),tm:NOWTM(),p:f.p||'',ds:'',tg:'',w:'',k:'',g:'',o:Date.now()};
     return mutate([r]).then(()=>{closeSheet();render(true);toast('已建立退款 '+money(Math.abs(amt)))})},
-  'ef-tpl':async()=>{const f=EF;const name=await askText('存為範本',f.n||f.s||f.c||'','範本名稱');if(name&&name.trim()){S.tpls.push({id:uid(),name:name.trim(),fs:{...f,ids:[],_edit:false,dt:'',tm:''},u:Date.now()});await saveKV('tpls');toast('已存為範本')}openSheet(f._edit?'編輯記錄':'記一筆','');EF=f;renderEditor()},
+  'ef-tpl':async()=>{const f=EF;const name=await askText('存為範本',f.n||f.s||f.c||'','範本名稱');if(name&&name.trim()){S.tpls.push({id:uid(),name:name.trim(),fs:{...f,ids:[],_edit:false,dt:'',tm:''},u:Date.now()});await saveKV('tpls');toast('已存為範本')}openEditor(f,f._edit,false)},
   'ef-del':async el=>{const ro=efRule(EF);
     if(ro&&!el.dataset.scope){const box=el.parentElement;box.innerHTML=`<div class="note alert" style="flex-wrap:wrap;width:100%"><div class="grow">這是週期記錄的第 ${ro.k+1+(ro.rule.off||0)} 期，要刪除哪些？</div><div class="btns fill" style="width:100%;margin-top:6px"><button class="btn danger" data-act="ef-del" data-scope="one">只刪這一期</button><button class="btn danger" data-act="ef-del" data-scope="all">終止：這一期和之後都不要</button></div></div>`;return}
     if(!ro&&el.dataset.armed!=='1'){el.dataset.armed='1';el.textContent='再按一次確認刪除';return}
@@ -2474,14 +2599,37 @@ async function loadSample(){
 function applyTheme(){const t=S.settings.theme==='dark'?'dark':'light';document.documentElement.dataset.app=t;document.documentElement.toggleAttribute('data-swap',S.settings.swapCol!==false);const m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='dark'?'#0F141B':'#FFF9E0'}
 
 /* ================= events ================= */
-document.addEventListener('pointerdown',e=>{
+document.addEventListener('mousedown',e=>{
   const button=e.target.closest('#sheet.ed button:is([data-act="ef-save"],[data-act="close-sheet"],[data-act="ef-schedule"],[data-act="ef-swap-accts"])');
-  if(e.button===0&&button&&document.activeElement.matches('#sheet.ed input'))e.preventDefault();
+  if(e.button!==0)return;
+  const active=document.activeElement;
+  if(button&&active.matches('#sheet.ed input')||
+     active===CK&&e.target.closest('#sheet button'))e.preventDefault();
 });
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const fn=ACT[el.dataset.act];if(fn){e.preventDefault();try{Promise.resolve(fn(el,e)).catch(onActionError)}catch(error){onActionError(error)}}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ef-schedule')?.open){e.preventDefault();ACT['ef-schedule-cancel']();return}
-  if(e.key==='Escape'&&$('#scrim')?.dataset.act==='close-sheet')closeSheet();
-  if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-act]')){e.preventDefault();e.target.click()}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&$('#ef-schedule')?.open){e.preventDefault();ACT['ef-schedule-cancel']();return}
+  if(e.key==='Escape'){
+    if($('#date-picker')){e.preventDefault();closeDatePicker();return}
+    if($('#tw')){e.preventDefault();twClose();return}
+    if(dismissCalculator()){e.preventDefault();return}
+    if($('#scrim')?.dataset.act==='close-sheet'){e.preventDefault();closeSheet();return}
+  }
+  if(e.key==='Tab'&&!$('#ef-schedule')?.open){
+    const picker=$('#date-picker .twp')||$('#tw .twp'),sheet=$('#sheet');
+    const panel=picker||sheet;
+    if(panel){
+      const roots=[panel];
+      if(!picker&&CK?.closest('#sheet')&&!$('#calc')?.hidden)roots.push($('#calc'));
+      const controls=roots.flatMap(root=>Array.from(root.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')))
+        .filter(el=>el.tabIndex>=0&&!el.matches(':disabled')&&el.getClientRects().length&&getComputedStyle(el).visibility==='visible');
+      const active=document.activeElement,first=controls[0],last=controls.at(-1);
+      if(!controls.includes(active)||active===(e.shiftKey?first:last)){
+        e.preventDefault();(e.shiftKey?last:first)?.focus();
+      }
+    }
+  }
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-act], input[data-act="calendar-picker"]')){e.preventDefault();e.target.click()}
   if(e.key==='Enter'&&!e.isComposing&&e.target.matches('#sheet.ed input[data-calc]:not([readonly])')){
     e.preventDefault();finishAmountInput(e.target);
   }});
@@ -2516,7 +2664,7 @@ document.addEventListener('input',e=>{const t=e.target;
     }
     if(t.dataset.rr){renderEditor();if(transferAccount)document.getElementById(t.id)?.focus({preventScroll:true})}return}
   if(t.dataset.sp!=null&&EF){const i=+t.dataset.sp;const sp=EF.splits[i];if(t.dataset.spf==='cat'){const[c,s]=t.value.split('\u0001');sp.c=c;sp.s=s}else sp[t.dataset.spf]=t.value;if(t.dataset.spf==='amt'){const tv=$('#sp-tot');if(tv)tv.textContent=splitDisplayAmount(EF);const iv=$('#sp-v-'+i);if(iv)iv.textContent=fmt(evalAmt(sp.amt)||0)}return}
-  if(t.dataset.sf){S.search[t.dataset.sf]=t.value;S.search.limit=300;if(e.isComposing)return;clearTimeout(sTimer);const txt=t.tagName==='INPUT'&&t.type!=='date';sTimer=setTimeout(()=>searchUpd(txt),txt?250:0)}
+  if(t.dataset.sf){S.search[t.dataset.sf]=t.value;S.search.limit=300;if(e.isComposing)return;clearTimeout(sTimer);const txt=t.tagName==='INPUT'&&t.dataset.act!=='calendar-picker';sTimer=setTimeout(()=>searchUpd(txt),txt?250:0)}
 });
 
 /* ================= boot ================= */
@@ -2632,7 +2780,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     let mode='merge';
     if(needsChoice()){
       // 避免首次同步的選擇視窗蓋掉正在使用的表單。
-      while($('#sheet')){
+      while($('#sheet, #date-picker')){
         await new Promise(resolve=>setTimeout(resolve,500));
         if(this.user!==user||this.q!==queue)return;
       }
@@ -3632,19 +3780,31 @@ function acctForShop(shop){if(!shop)return null;const n=normName(shop);const cnt
 /* ---------- 掃描 UI ---------- */
 let scanStream=null,scanTimer=null;
 function stopScan(){if(scanTimer){clearTimeout(scanTimer);scanTimer=null}if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null}}
-async function openInvoiceScanner(cam){
+async function openInvoiceScanner(cam,onCancel){
   const live=!window.__ARTIFACT__&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia;
   if(cam&&!live)return pickReceiptPhoto(true);
   if(cam){openSheet('相機',`<div class="camv"><video id="scan-v" playsinline muted autoplay></video><div class="scanframe"></div><div class="camst" id="scan-st">啟動相機…</div></div>
     <div class="cambar"><button class="camside" data-act="rc-lib">相簿</button><button class="shutter" data-act="cam-shot" aria-label="拍照辨識明細"><i></i></button><button class="camside" data-act="cam-close">取消</button></div>
-    <div class="camhint">對準電子發票 QR Code 會自動讀取；紙本或傳統發票請按快門拍照</div>`,{onClose:stopScan});$('#sheet').classList.add('camsheet')}
+    <div class="camhint">對準電子發票 QR Code 會自動讀取；紙本或傳統發票請按快門拍照</div>`,{onClose:()=>{stopScan();onCancel?.()}});$('#sheet').classList.add('camsheet')}
   else openSheet('掃描電子發票',`<div class="hint">對準紙本發票下方<b>左右兩個 QR Code</b>，盡量讓兩個都在畫面內。品項較多的發票，右邊的 QR 也要讀到。</div>
     ${live?`<div class="scanbox"><video id="scan-v" playsinline muted autoplay></video><div class="scanframe"></div></div><div class="prog" id="scan-st">啟動相機…</div>`:''}
     <div class="btns fill"><button class="btn${live?'':' pri'}" data-act="inv-photo">拍照或選擇照片</button></div><button class="btn" data-act="rc-open">沒有 QR Code？掃描明細表文字</button>`,{onClose:stopScan});
   if(!live)return;
-  try{await loadJsQR();scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
-  catch(e){const st=$('#scan-st');if(st)st.textContent='無法使用相機（'+(e.name==='NotAllowedError'?'未允許相機權限':'裝置不支援')+'），請改用拍照';return}
-  const v=$('#scan-v');if(!v){stopScan();return}v.srcObject=scanStream;await v.play().catch(()=>{});
+  const sheet=$('#sheet');
+  try{
+    await loadJsQR();
+    if(!sheet.isConnected)return;
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+    if(!sheet.isConnected){stream.getTracks().forEach(track=>track.stop());return}
+    scanStream=stream;
+  }catch(e){
+    const st=sheet.querySelector('#scan-st');
+    if(sheet.isConnected&&st)st.textContent='無法使用相機（'+(e.name==='NotAllowedError'?'未允許相機權限':'裝置不支援')+'），請改用拍照';
+    return;
+  }
+  const v=sheet.querySelector('#scan-v');if(!v){stopScan();return}
+  v.srcObject=scanStream;await v.play().catch(()=>{});
+  if(!sheet.isConnected)return;
   const c=document.createElement('canvas');const ctx=c.getContext('2d',{willReadFrequently:true});let left=null,right=null,t0=Date.now();
   const tick=()=>{if(!scanStream||!$('#scan-v'))return stopScan();
     if(v.videoWidth){const sc=Math.min(1,1280/v.videoWidth);c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);ctx.drawImage(v,0,0,c.width,c.height);
@@ -3686,7 +3846,7 @@ function renderInvoiceReview(){
   sb.innerHTML=`${v.ocr?`<div class="note" style="flex-wrap:wrap"><div class="grow">已從照片辨識出 <b>${v.lines.length}</b> 項，請逐項確認品名、金額與分類；不對的可以直接改，不要的取消勾選。</div><div class="btns" style="width:100%;margin-top:6px"><button class="btn sm" data-act="rc-cam">重拍</button><button class="btn sm" data-act="rc-lib">改選相簿照片</button><button class="btn sm" data-act="rc-text-open">看辨識文字</button></div></div>`:''}${v.no?'':`<div class="seg"><button class="${K==='exp'?'on':''}" data-act="inv-kind" data-k="exp">支出</button><button class="${K==='inc'?'on':''}" data-act="inv-kind" data-k="inc">收入</button></div>`}${v.dup?'<div class="note alert"><div class="grow">這張發票<b>已經記錄過</b>，再存一次會重複。</div></div>':''}
   <div class="kv">${v.no?`<div><div class="lbl">發票日期</div><div class="v num">${v.dt.replace(/-/g,'/')}</div></div>`:''}<div><div class="lbl">總計</div><div class="v num">${money(v.total)}</div></div>${v.seller?`<div><div class="lbl">賣方統編</div><div class="v num">${esc(v.seller)}</div></div>`:''}<div><div class="lbl">品項</div><div class="v num">${v.lines.length}${v.cnt>v.lines.length?' / '+v.cnt:''}</div></div></div>
   ${v.cnt>v.lines.length?`<div class="hint">QR 只記載 ${v.lines.length} 項（共 ${v.cnt} 項），未讀到的品項以差額處理。</div>`:''}
-  <div class="grid2"><label class="field"><span>日期</span><input class="in" type="date" id="iv-dt" data-iv="dt" value="${v.dt}"></label><label class="field"><span>時間</span><input class="in" type="time" id="iv-tm" data-iv="tm" value="${v.tm}"></label></div>
+  <div class="grid2"><label class="field"><span>日期</span><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="iv-dt" data-iv="dt" value="${v.dt}"></label><div class="field"><span>時間</span>${twButton(v.tm,'in num','invoice')}</div></div>
   <label class="field"><span>${K==='inc'?'來源／商家':'商家'}${v.shop||!v.no?'':'（第一次掃這家，填一次之後會記住）'}</span><input class="in" id="iv-sh" data-iv="shop" list="dl-shops" value="${esc(v.shop)}" placeholder="${K==='inc'?'例如：公司名稱（選填）':'例如：全聯、7-ELEVEN'}"></label>
   <label class="field"><span>帳戶</span><select class="in" id="iv-a" data-iv="a">${acctOptions(v.a)}</select></label>
   <label class="field"><span>專案</span><input class="in" id="iv-p" data-iv="p" list="dl-proj" value="${esc(v.p)}" placeholder="選填"></label>
@@ -3703,8 +3863,12 @@ document.addEventListener('input',e=>{const t=e.target;if(!INV)return;
     if(f==='on'){l.on=t.checked;renderInvoiceReview()}else if(f==='cs'){[l.c,l.s]=t.value.split('\u0001');l.exact=false;l.conf=1}else if(f==='amt'){l.amt=evalAmt(t.value)||0;const h=document.querySelector('#sb .hint.num');if(h){const sum=r2(INV.lines.filter(x=>x.on).reduce((s,x)=>s+x.amt,0));h.textContent='品項合計 '+fmt(sum)+(INV.total-sum?' · 與總計差 '+fmt(r2(INV.total-sum),'TWD',true):' · 與總計相符')}}else l[f]=t.value}});
 Object.assign(ACT,{
   'inv-scan':()=>{if(!S.accts.length)return toast('請先建立帳戶');openInvoiceScanner()},
-  'cam-open':()=>{if(!S.accts.length)return toast('請先建立帳戶');openInvoiceScanner(true)},
-  'cam-close':()=>{stopScan();closeSheet()},
+  'cam-open':()=>{
+    if(!S.accts.length)return toast('請先建立帳戶');
+    const draft=EF;
+    openInvoiceScanner(true,()=>{if(draft)openEditor(draft,draft._edit,false)});
+  },
+  'cam-close':()=>closeSheet(),
   'cam-shot':()=>{const v=$('#scan-v');if(!v||!v.videoWidth)return toast('相機還沒準備好');const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
     const fl=document.createElement('div');fl.className='camflash';document.body.appendChild(fl);setTimeout(()=>fl.remove(),300);
     c.toBlob(b=>{stopScan();if(b)runReceiptOCR(b);else toast('拍照失敗')},'image/jpeg',0.92)},
@@ -3841,7 +4005,7 @@ function pageEntity(dr){
     return`<h3 style="margin:16px 0 0;font:600 14px var(--serif)">${title}</h3><div class="donutwrap mt">${donut(segs,Math.round(tot),kind==='exp'?'支出':'收入')}<div class="legend">${arr.map(([n,g],i)=>`<button class="lg lg2" data-act="stat-sub" data-v="${esc(kind+':'+n)}"><i style="background:${i<9?col(n,i):'var(--c11)'}"></i><span>${esc(n)}<small>${g.n} 筆</small></span><span class="p num">${tot?(g.v/tot*100).toFixed(1):0}%</span><span class="num">${fmt(Math.round(g.v))}</span></button>`).join('')}</div></div>`};
   const SP=allTime&&f?{from:f,to:l}:null;const tb=SP?bucketsIn(SP,autoGran(SP)):trendBuckets(mode,st.anchor);const ts=sumBuckets(tb,pred);
   const tTitle=SP?'期間走勢（每'+{D:'日',W:'週',M:'月',Y:'年'}[tb[0]?.g||'M']+'）':{D:'近 14 天',W:'近 12 週',M:'近 12 個月',Q:'近 8 季',Y:'近 6 年',C:'期間走勢'}[mode];
-  const nav=allTime?'':(mode==='C'?`<div class="grid2" style="flex:1;min-width:0"><input class="in" type="date" id="st-from" data-stset="from" value="${R.from}" aria-label="起日"><input class="in" type="date" id="st-to" data-stset="to" value="${R.to}" aria-label="迄日"></div>`
+  const nav=allTime?'':(mode==='C'?`<div class="grid2" style="flex:1;min-width:0"><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="st-from" data-stset="from" value="${R.from}" aria-label="起日"><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="st-to" data-stset="to" value="${R.to}" aria-label="迄日"></div>`
     :`<div style="display:flex;align-items:center;gap:2px;min-width:0"><button class="ibtn" data-act="stat-nav" data-d="-1" aria-label="上一期">${IC.l}</button><span class="num" style="font-weight:600;white-space:nowrap">${esc(R.label)}</span><button class="ibtn" data-act="stat-nav" data-d="1" aria-label="下一期">${IC.r}</button></div>`);
   const lbl=DIML[dr.dim]||'分類';
   return{back:1,head:`<h1>${esc(entityName)}</h1>`,body:`<div class="stack">
@@ -3887,7 +4051,7 @@ function pageStats(){
   let PR;if(mode==='C'){const len=dayDiff(R.from,R.to)+1;PR={from:addDays(R.from,-len),to:addDays(R.from,-1)}}else PR=periodRange(mode,shiftAnchor(mode,st.anchor,-1));
   const prevS=sumBuckets([PR],pred)[0];const pv=st.kind==='exp'?prevS.exp:prevS.inc;const chg=allTime?null:(pv?(total-pv)/pv:null);
   const elapsed=Math.max(1,dayDiff(R.from,R.to<td?R.to:td)+1);
-  const nav=mode==='C'?`<div class="grid2" style="flex:1;min-width:0"><input class="in" type="date" id="st-from" data-stset="from" value="${R.from}" aria-label="起日"><input class="in" type="date" id="st-to" data-stset="to" value="${R.to}" aria-label="迄日"></div>`
+  const nav=mode==='C'?`<div class="grid2" style="flex:1;min-width:0"><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="st-from" data-stset="from" value="${R.from}" aria-label="起日"><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="st-to" data-stset="to" value="${R.to}" aria-label="迄日"></div>`
     :`<div style="display:flex;align-items:center;gap:2px;min-width:0"><button class="ibtn" data-act="stat-nav" data-d="-1" aria-label="上一期">${IC.l}</button><span class="num" style="font-weight:600;white-space:nowrap">${esc(R.label)}</span><button class="ibtn" data-act="stat-nav" data-d="1" aria-label="下一期">${IC.r}</button></div>`;
   const quick=mode==='C'?`<div class="chips">${[['近 7 天',-6],['近 30 天',-29],['近 90 天',-89],['近一年',-364]].map(([l,n])=>`<button class="chip" data-act="stat-quick" data-n="${n}">${l}</button>`).join('')}</div>`:'';
   const LIM=st.showAll?400:15;const canDrill=!dr;
@@ -3974,7 +4138,7 @@ function pageSearch(){
   return{back:1,head:`<h1>搜尋</h1><button class="ibtn" data-act="sel-mode" aria-label="批次選取">${IC.check}</button>`,body:`<div class="stack">
   <input class="in" id="sq" type="search" placeholder="名稱、商家、分類、專案、帳戶、金額" value="${esc(q.q)}" data-sf="q">
   <div class="chips">${ranges.map(([l,f,t])=>`<button class="chip${q.from===f&&q.to===t?' on':''}" data-act="search-range" data-f="${f}" data-t="${t}">${l}</button>`).join('')}${q.from||q.to?'<button class="chip" data-act="search-range" data-f="" data-t="">不限日期</button>':''}</div>
-  <div class="grid2"><input class="in" id="s-from" type="date" value="${q.from}" data-sf="from" aria-label="起日"><input class="in" id="s-to" type="date" value="${q.to}" data-sf="to" aria-label="迄日">
+  <div class="grid2"><input class="in calendar-field" id="s-from" data-date-optional="1" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" value="${q.from}" data-sf="from" aria-label="起日"><input class="in calendar-field" id="s-to" data-date-optional="1" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" value="${q.to}" data-sf="to" aria-label="迄日">
   <select class="in" id="s-type" data-sf="type"><option value="">全部類型</option>${types.map(t=>`<option ${q.type===t?'selected':''}>${t}</option>`).join('')}</select>
   <select class="in" id="s-a" data-sf="a"><option value="">全部帳戶</option>${S.accts.map(a=>`<option value="${a.id}" ${q.a===a.id?'selected':''}>${esc(a.name)}</option>`).join('')}</select>
   <select class="in" id="s-c" data-sf="c"><option value="">全部大項目</option>${[...new Set(mains)].map(c=>`<option ${q.c===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
@@ -4283,7 +4447,7 @@ function pageHome(){
   const cloud=!window.__ARTIFACT__&&Cloud.state!=='off'?`<span class="cdot" id="cloud-dot" data-st="${Cloud.state}" title="${esc(Cloud.label())}"></span>`:'';
   const head=`<button class="cbtn" data-act="notif" aria-label="${nc?'通知 '+nc+' 則':'通知'}">${IC.bell}${nc?`<b class="nb">${nc}</b>`:''}${cloud}</button>
     <button class="dtitle" data-act="cal-today" aria-label="回到今天"><h1 class="num">${day.replace(/-/g,'/')}</h1></button>
-    <label class="cbtn dpick" aria-label="選擇日期">${IC.cal}<input type="date" id="day-pick" value="${day}" aria-label="選擇日期"></label><button class="cbtn" data-act="push" data-p="search" aria-label="搜尋">${IC.search}</button>`;
+    <label class="cbtn dpick" aria-label="選擇日期">${IC.cal}<input type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="day-pick" value="${day}" aria-label="選擇日期"></label><button class="cbtn" data-act="push" data-p="search" aria-label="搜尋">${IC.search}</button>`;
   const list=D.live.filter(r=>r.dt===day&&!hiddenInList(r)&&homeProjOk(r)).sort((a,b)=>(a.tm||'')>(b.tm||'')?-1:(a.tm||'')<(b.tm||'')?1:(b.o||0)-(a.o||0));
   let dexp=0,dinc=0;for(const r of list){if(excluded(r))continue;const k=rateOf(curOf(r));dexp+=spendOf(r)*k;dinc+=incomeOf(r)*k}
   const td=TODAY();let tot=0;if(proj){for(const r of D.live){if(r.p!==proj||r.dt>td||excluded(r))continue;const k=rateOf(curOf(r));tot+=(incomeOf(r)-spendOf(r))*k}}
@@ -4565,12 +4729,6 @@ const daySwipeEnd=e=>{if(!DS)return;const d0=DS;DS=null;const el=$('.hlist');if(
 document.addEventListener('touchend',daySwipeEnd,{passive:true});
 document.addEventListener('touchcancel',daySwipeEnd,{passive:true});
 
-/* ---------- 空白日期欄位：一點下去先帶今天，再自行調整 ---------- */
-const dateFill=e=>{const t=e.target;if(!t||t.tagName!=='INPUT'||t.type!=='date'||t.value||t.id==='day-pick')return;
-  t.value=TODAY();if(t.dataset.sf)S.search[t.dataset.sf]=t.value;t.dispatchEvent(new Event('input',{bubbles:true}))};
-document.addEventListener('touchstart',dateFill,{passive:true,capture:true});
-document.addEventListener('mousedown',dateFill,true);
-document.addEventListener('focusin',dateFill);
 
 /* ================= 自動加值（悠遊卡、一卡通等） =================
    帳戶設定 a.al = {on, thr, amt, from, since}
@@ -4627,7 +4785,7 @@ const _mutateDK=mutate;
 mutate=async function(add=[],del=[]){await _mutateDK(add,del);
   const pays=add.filter(r=>r&&!r.x&&(r.t==='應收款項'&&r.m>0||r.t==='應付款項'&&r.m<0));if(!pays.length)return;
   setTimeout(()=>{const keys=new Set(pays.map(r=>r.t+'|'+(r.w==='不限定對象'?'':(r.w||''))));
-    const hit=debtSummary().filter(o=>keys.has(o.t+'|'+o.w)&&debtSuspect(o));if(!hit.length||$('#sheet'))return;
+    const hit=debtSummary().filter(o=>keys.has(o.t+'|'+o.w)&&debtSuspect(o));if(!hit.length||$('#sheet, #date-picker'))return;
     openSheet('還要繼續追蹤嗎？',hit.map(debtAskHTML).join(''))},450)};
 
 /* ================= 週期與分期總覽：剩餘期數、未來預計支出／收入／轉帳 ================= */
@@ -4718,19 +4876,22 @@ async function ocrReceipt(file,prog){
   prog('整理結果…',0.99);const text=ocrMerge(A.data,B.data);return{text,conf:Math.round(A.data.confidence||0),thumb:cv.toDataURL('image/jpeg',0.5)}}
 let _wA_log=null,_wB_log=null;
 function pickReceiptPhoto(camera){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';if(camera)inp.setAttribute('capture','environment');inp.style.display='none';document.body.appendChild(inp);
-  inp.addEventListener('change',()=>{const f=inp.files&&inp.files[0];inp.remove();if(f)runReceiptOCR(f)});inp.click();setTimeout(()=>{if(!inp.files||!inp.files.length)inp.isConnected&&0},0)}
+  inp.addEventListener('change',()=>{const f=inp.files&&inp.files[0];inp.remove();if(f)runReceiptOCR(f)});
+  inp.addEventListener('cancel',()=>inp.remove(),{once:true});
+  inp.click();
+}
 async function runReceiptOCR(file){
   try{stopScan()}catch(e){}
   openSheet('辨識明細中',`<div class="prog" id="ocr-msg">準備中…</div><div class="pbar" style="margin:14px 0"><i id="ocr-bar" style="width:2%"></i></div><div class="hint">辨識在你的手機上進行，照片不會上傳。一般約 5～20 秒。</div>`,{noClose:1});
   const prog=(m,p)=>{const a=$('#ocr-msg'),b=$('#ocr-bar');if(a)a.textContent=m;if(b)b.style.width=Math.round(Math.max(2,Math.min(100,p*100)))+'%'};
   try{const r=await ocrReceipt(file,prog);OCR_LAST=r;const v=parseReceiptText(r.text);const d=ocrDate(r.text);if(d&&d<=TODAY()&&d>=addDays(TODAY(),-400))v.dt=d;const tmm=/(?:^|[^\d:])([01]?\d|2[0-3])[:：]([0-5]\d)(?![\d])/.exec(r.text);if(v.dt===d&&d&&tmm)v.tm=p2(+tmm[1])+':'+tmm[2];v.ocr=1;v.ocrText=r.text;v.ocrConf=r.conf;
-    closeSheet();setTimeout(()=>{if(v.items.length)showInvoiceReview(v);else openReceiptText(r.text,'照片裡沒有找到「品名＋金額」的行，可以直接在下面修改辨識結果，或重拍一張。')},260)}
-  catch(e){closeSheet();setTimeout(()=>openReceiptText('',(e&&e.message)||'辨識失敗，請再試一次'),260)}}
+    if(v.items.length)showInvoiceReview(v);else openReceiptText(r.text,'照片裡沒有找到「品名＋金額」的行，可以直接在下面修改辨識結果，或重拍一張。')}
+  catch(e){openReceiptText('',(e&&e.message)||'辨識失敗，請再試一次')}}
 Object.assign(ACT,{
   'rc-open':()=>pickReceiptPhoto(true),
-  'rc-cam':()=>{closeSheet();pickReceiptPhoto(true)},
-  'rc-lib':()=>{closeSheet();pickReceiptPhoto(false)},
-  'rc-text-open':()=>{const t=(INV&&INV.ocrText)||(OCR_LAST&&OCR_LAST.text)||'';closeSheet();setTimeout(()=>openReceiptText(t),260)}
+  'rc-cam':()=>pickReceiptPhoto(true),
+  'rc-lib':()=>pickReceiptPhoto(false),
+  'rc-text-open':()=>{const t=(INV&&INV.ocrText)||(OCR_LAST&&OCR_LAST.text)||'';openReceiptText(t)}
 });
 
 /* ================= 多筆選取（首頁長按、搜尋頁） ================= */
@@ -4856,7 +5017,7 @@ function pageRecon(id){const a=D.acct.get(id);if(!a)return{back:1,head:'<h1>對�
   ${R.missing.length?`<div class="grp"><div class="grph"><span>帳單有、App 沒記</span><button class="btn sm pri" data-act="rc-pend" data-id="${id}">全部放進待入帳</button></div><div class="list">${R.missing.map(it).join('')}</div><div class="hint">放進待入帳後，到首頁鈴鐺逐筆確認分類再入帳。</div></div>`:''}
   ${R.extra.length?`<div class="grp"><div class="grph"><span>App 有、帳單沒有</span><span>${R.extra.length}</span></div><div class="list">${R.extra.map(c=>`<button class="li" data-act="edit-rec" data-id="${c.id}"><div class="grow"><div>${esc(c.title)}</div><small class="num">${c.dt.replace(/-/g,'/')} ${c.tm||''}</small></div><div class="r num">${money(c.v,a.cur)}</div></button>`).join('')}</div><div class="hint">可能是還沒請款、記錯帳戶、記錯金額，或重複記錄。</div></div>`:''}
   ${R.matched.length?`<details class="grp"><summary class="grph"><span>已對上 ${R.matched.length} 筆</span><span>展開</span></summary><div class="list">${R.matched.map(({it:x,r})=>`<div class="li"><div class="grow"><div>${esc(x.desc||'')} ↔ ${esc(r.title)}</div><small class="num">帳單 ${x.dt.slice(5).replace('-','/')} · 記錄 ${r.dt.slice(5).replace('-','/')}</small></div><div class="r num">${money(x.v,a.cur)}</div></div>`).join('')}</div></details>`:''}`:''}`}}
-async function rcRun(id,txt){const items=stmtParse(txt);if(!items.length)return toast('沒有讀到含日期與金額的明細');RC=reconcile(id,items);RC.src=txt;render(true);toast('讀到 '+items.length+' 筆，已對上 '+RC.matched.length+' 筆')}
+async function rcRun(id,txt){const items=stmtParse(txt);if(!items.length)return toast('沒有讀到含日期與金額的明細');RC=reconcile(id,items);RC.src=txt;const input=$('#rc-in');if(input)input.value=input.defaultValue=txt;render(true);toast('讀到 '+items.length+' 筆，已對上 '+RC.matched.length+' 筆')}
 async function readTextFile(file){const buf=await file.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if((t.match(/\uFFFD/g)||[]).length>3){try{t=new TextDecoder('big5').decode(buf)}catch(e){}}return t.replace(/^﻿/,'')}
 
 /* ---------- 訂閱／固定支出偵測 ---------- */
@@ -5081,7 +5242,7 @@ function pageGoals(){const G=S.settings.goals||[];const opts=`<option value="">�
   return{back:1,head:`<h1>存錢目標</h1>`,body:`
   ${G.length?`<div class="list">${G.map((g,i)=>{const c=goalCalc(g);return`<div class="li sch"><div class="grow"><div>${esc(g.name)}${c.pct>=1?'<span class="pill">已達成</span>':''}</div><div class="bar" style="margin:6px 0"><i style="width:${(c.pct*100).toFixed(1)}%;background:#7BBF7F"></i></div><small class="num">${money(Math.round(c.saved))} / ${money(g.target)}（${Math.round(c.pct*100)}%）${g.due?' · 期限 '+g.due.replace(/-/g,'/'):''}</small><small class="num">${c.pct>=1?'已達成':`還差 ${money(Math.round(c.left))}`}${g.due&&c.pct<1?` · 每月需存 ${money(Math.ceil(c.per))}（剩 ${c.months} 個月）`:''}${g.a?' · 依「'+esc(D.acct.get(g.a)?.name||'')+'」餘額':''}</small></div>${g.a?'':`<button class="btn sm" data-act="gl-save" data-i="${i}">更新已存</button>`}<button class="btn sm danger" data-act="gl-del" data-i="${i}">刪除</button></div>`}).join('')}</div>`:'<div class="empty">還沒有存錢目標</div>'}
   <form class="card stack" id="gl-form" novalidate><div class="lbl">新增目標</div><label class="field"><span>名稱（必填）</span><input class="in" id="gl-name" name="name" autocomplete="off" required placeholder="例如 2027 普吉島旅遊" aria-describedby="gl-error"></label>
-  <div class="grid2"><label class="field"><span>目標金額（必填）</span><input class="in num" id="gl-target" name="target" inputmode="decimal" autocomplete="off" required placeholder="例如 100000" aria-describedby="gl-error"></label><label class="field"><span>期限（選填）</span><input class="in" type="date" id="gl-due"></label></div>
+  <div class="grid2"><label class="field"><span>目標金額（必填）</span><input class="in num" id="gl-target" name="target" inputmode="decimal" autocomplete="off" required placeholder="例如 100000" aria-describedby="gl-error"></label><label class="field"><span>期限（選填）</span><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="gl-due" data-date-optional="1"></label></div>
   <label class="field"><span>進度依據</span><select class="in" id="gl-a">${opts}</select></label><div id="gl-error" class="neg" role="alert"></div><button class="btn pri" type="submit" style="min-height:44px">新增目標</button>
   <div class="hint">建議為目標開一個專用帳戶（例如「旅遊基金」），每次轉帳存入，進度就會自動依帳戶餘額更新。</div></form>`}}
 
@@ -5108,7 +5269,7 @@ document.addEventListener('submit',asyncAction(async e=>{
   const goal={id:uid(),name,target,due:form.querySelector('#gl-due').value,a:form.querySelector('#gl-a').value,saved:0};
   try{
     await saveKV('settings',{...S.settings,goals:[...(S.settings.goals||[]),goal]});
-    render(true);
+    form.reset();render(true);
     toast('已新增目標');
   }catch(error){
     form.querySelector('#gl-error').textContent='目標未能儲存，請再試一次。';
@@ -5141,7 +5302,7 @@ PAGES.applepay=pageApplePay;PAGES.gold=pageGold;PAGES.market=pageMarket;PAGES.fx
 Object.assign(ACT,{
   'ap-copy':el=>{const v=el.dataset.v;(navigator.clipboard?.writeText(v)||Promise.reject()).then(()=>toast('已複製'),()=>toast('請長按文字手動複製'))},
   'rc-run':el=>rcRun(el.dataset.id,$('#rc-in').value),
-  'rc-clear':()=>{RC=null;render(true)},
+  'rc-clear':()=>{const input=$('#rc-in');if(input)input.value=input.defaultValue;RC=null;render(true)},
   'rc-pend':async el=>{if(!RC||!RC.missing.length)return;const a=D.acct.get(RC.acctId);const add=RC.missing.map(it=>{const exp=it.v>0;const kind=exp?'exp':'inc';const f=blankForm(kind);const g=exp?suggestCat(it.desc,it.desc):{c:f.c,s:f.s};
       Object.assign(f,{a:a.id,amt:String(Math.abs(it.v)),n:it.desc,sh:'',c:g.c,s:g.s||'',dt:it.dt,tm:'12:00'});return{id:uid(),fs:f,due:it.dt,label:'對帳補記'}});
     S.settings.pend=[...(S.settings.pend||[]),...add];await saveKV('settings');RC.missing=[];render(true);toast('已放進待入帳 '+add.length+' 筆，請到鈴鐺確認')},
@@ -5233,7 +5394,6 @@ function calcEl(){let k=$('#calc');if(k)return k;k=document.createElement('div')
   k.innerHTML=`<div class="calc-q" id="calc-q"></div><div class="calc-pv" id="calc-pv"></div><div class="calc-g">${CALC_KEYS.flat().map(x=>`<button type="button" data-ck="${x}" class="${/^[÷×−+=]$/.test(x)?'op':x==='完成'?'ok':x==='AC'||x==='⌫'?'fn':''}">${x}</button>`).join('')}</div>`;
   document.body.appendChild(k);
   // 保持金額欄位焦點，等點擊完成後才收起鍵盤，避免手指放開時點到後方的儲存列。
-  k.addEventListener('pointerdown',e=>e.preventDefault());
   k.addEventListener('click',e=>{
     const q=e.target.closest('[data-cq]');if(q)return calcSet(q.dataset.cq);
     const b=e.target.closest('[data-ck]');if(b)calcKey(b.dataset.ck);
@@ -5274,9 +5434,9 @@ function calcShow(el){CK=el;{const sb=el.closest('#sb');if(sb)sb.scrollLeft=0;wi
 
   setTimeout(()=>{const r=el.getBoundingClientRect(),kt=k.getBoundingClientRect().top;const sb=el.closest('#sb');if(sb&&(r.bottom>kt-12||r.top<80))sb.scrollBy({top:r.bottom-(kt-24),behavior:'smooth'})},60)}
 function calcHide(){const k=$('#calc');if(k)k.hidden=true;document.body.classList.remove('calc-on');CK=null}
-function dismissEditorCalculator(){
+function dismissCalculator(){
   const input=CK;
-  if(!input?.closest('#sheet.ed'))return false;
+  if(!input?.isConnected)return false;
   calcHide();
   input.blur();
   return true;
@@ -5294,7 +5454,7 @@ boot();
 if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
     navigator.serviceWorker.register('./sw.js').then(reg=>{
-      const go=w=>{const run=()=>{if(document.getElementById('sheet')){setTimeout(run,1500);return}w.postMessage('skip')};run()};
+      const go=w=>{const run=()=>{if(document.querySelector('#sheet, #date-picker')){setTimeout(run,1500);return}w.postMessage('skip')};run()};
       if(reg.waiting&&navigator.serviceWorker.controller)go(reg.waiting);
       reg.addEventListener('updatefound',()=>{const w=reg.installing;w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)go(w)})});
       reg.update().catch(()=>{});
@@ -5306,7 +5466,7 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
       reloadPending=true;
       // 其他分頁也可能啟用新版，這一頁仍須等自己的視窗關閉才重載。
       const reloadWhenIdle=()=>{
-        if(document.getElementById('sheet')){setTimeout(reloadWhenIdle,500);return}
+        if(document.querySelector('#sheet, #date-picker')){setTimeout(reloadWhenIdle,500);return}
         location.reload();
       };
       reloadWhenIdle();
@@ -5321,8 +5481,8 @@ function efBar(){const sh=$('#sheet.ed');if(!sh||!EF)return;let bar=sh.querySele
   bar.classList.toggle('scoped',!!scoped);
   bar.innerHTML=scoped?`<button class="btn" data-act="ef-save" data-scope="all">這一期和之後都改</button><button class="btn pri" data-act="ef-save">只改這一期</button>`:EF._edit?`<button class="btn pri" data-act="ef-save">儲存</button>`:`<button class="btn" data-act="ef-save" data-again="1">再記一筆</button><button class="btn pri" data-act="ef-save">儲存</button>`}
 {const _rE=renderEditor;renderEditor=function(){_rE.apply(this,arguments);efBar()}}
-{const _oE=openEditor;openEditor=function(fs,isEdit){_oE.apply(this,arguments);if(isEdit)return;
-  setTimeout(()=>{const el=$('#f-amt');if(!el||EF!==fs||!fs.c||document.activeElement.closest('#sheet'))return;try{el.focus({preventScroll:true})}catch(e){el.focus()}if(typeof CALC_TOUCH!=='undefined'&&CALC_TOUCH&&!document.body.classList.contains('calc-on'))calcShow(el)},120)}}
+{const _oE=openEditor;openEditor=function(fs,isEdit,focusAmount=true){_oE.apply(this,arguments);if(isEdit||!focusAmount)return;
+  setTimeout(()=>{const el=$('#f-amt');if(!el||EF!==fs||!fs.c||document.activeElement!==$('#sheet')&&document.activeElement.closest('#sheet'))return;try{el.focus({preventScroll:true})}catch(e){el.focus()}if(typeof CALC_TOUCH!=='undefined'&&CALC_TOUCH&&!document.body.classList.contains('calc-on'))calcShow(el)},120)}}
 {const _cS=calcShow;calcShow=function(el){_cS.apply(this,arguments);const k=$('#calc');if(k)document.body.style.setProperty('--calch',k.offsetHeight+'px')}}
 // iOS 系統鍵盤出現時，把記一筆畫面縮到鍵盤上方，底部儲存鈕才看得到
 if(window.visualViewport){const vv=window.visualViewport;const kb=()=>{const h=Math.max(0,window.innerHeight-vv.height-vv.offsetTop);document.body.classList.toggle('kb-on',h>100);document.body.style.setProperty('--kbh',h+'px')};vv.addEventListener('resize',kb);vv.addEventListener('scroll',kb)}
