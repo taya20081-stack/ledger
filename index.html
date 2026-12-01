@@ -476,9 +476,9 @@ body.calc-on #sb{padding-bottom:330px}
 .sheet.ed .sh h2{text-align:center;font-size:18px}
 .sheet.ed .sh .editor-head-spacer{width:44px;flex:none}
 .transfer-accounts{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:center;gap:8px}
-.transfer-account{position:relative;display:grid;justify-items:center;gap:6px;min-width:0;padding:12px 5px;border:1px solid var(--rule);border-radius:14px;background:var(--paper)}
-.transfer-account:focus-within{outline:2px solid var(--accent);outline-offset:1px}
-.transfer-account select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.transfer-account-field{min-width:0}
+.transfer-account{width:100%;color:var(--ink);display:grid;justify-items:center;gap:6px;min-width:0;padding:12px 5px;border:1px solid var(--rule);border-radius:14px;background:var(--paper)}
+.transfer-account:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .transfer-account-icon{display:grid;place-items:center;width:68px;height:68px;border-radius:16px;background:var(--paper2);font-size:27px;font-weight:650;color:var(--ink)}
 .transfer-account-icon img{width:52px;height:52px;object-fit:contain}
 .transfer-account-icon svg{width:38px;height:38px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
@@ -829,7 +829,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.41';
+window.APP_VER='v3.0.42';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2060,13 +2060,14 @@ function accountLogo(name){return `<img src="./bank-icons/${name}.png" alt="">`}
 function transferAccountField(side,a,selected){
   const from=side==='a',label=from?'轉出帳戶':'轉入帳戶',id='f-'+side;
   const balance=a?money(acctBal(a),a.cur):'—';
-  return `<label class="transfer-account">
+  const name=a?.name||'選擇帳戶';
+  return `<div class="transfer-account-field"><button type="button" class="transfer-account" data-act="account-picker"
+    aria-haspopup="dialog" aria-label="${esc(label+'：'+name)}" aria-describedby="${id}-balance">
     <span class="transfer-account-note">${label}</span>
     <span class="transfer-account-icon" aria-hidden="true">${accountIcon(a)}</span>
-    <span class="transfer-account-name">${esc(a?.name||'選擇帳戶')} <span aria-hidden="true">⌄</span></span>
+    <span class="transfer-account-name">${esc(name)} <span aria-hidden="true">⌄</span></span>
     <span class="transfer-balance num" id="${id}-balance"><small class="transfer-account-note">餘額</small> ${esc(balance)}</span>
-    <select id="${id}" data-f="${side}" data-rr="1" aria-label="${label}" aria-describedby="${id}-balance">${acctOptions(selected,1)}</select>
-  </label>`;
+  </button><select hidden id="${id}" data-f="${side}" data-rr="1" aria-label="${label}">${acctOptions(selected,1)}</select></div>`;
 }
 function isBalanceAdjustment(f){return f?.kind==='sys'&&f.st==='餘額調整'}
 function balanceForAdjustment(f){
@@ -2100,10 +2101,13 @@ function openAccountPicker(button){
     const index=Number(option.dataset.option);
     picker.close();
     if(index===select.selectedIndex||!select.isConnected)return;
-    const value=options[index].text;
-    button.querySelector('.account-choice-name').textContent=value;
-    button.querySelector('.account-list-icon').innerHTML=accountIcon(D.acct.get(options[index].value),true);
-    button.setAttribute('aria-label',select.getAttribute('aria-label')+'：'+value);
+    const label=button.querySelector('.account-choice-name');
+    if(label){
+      const value=options[index].text;
+      label.textContent=value;
+      button.querySelector('.account-list-icon').innerHTML=accountIcon(D.acct.get(options[index].value),true);
+      button.setAttribute('aria-label',select.getAttribute('aria-label')+'：'+value);
+    }
     select.selectedIndex=index;
     select.dispatchEvent(new Event('input',{bubbles:true}));
     select.dispatchEvent(new Event('change',{bubbles:true}));
@@ -2756,7 +2760,7 @@ document.addEventListener('input',e=>{const t=e.target;
         label.textContent=transferEstimateLabel(EF,crossCurrency);
       }
     }
-    if(t.dataset.rr){renderEditor();if(transferAccount)document.getElementById(t.id)?.focus({preventScroll:true})}return}
+    if(t.dataset.rr)renderEditor();return}
   if(t.dataset.sp!=null&&EF){const i=+t.dataset.sp;const sp=EF.splits[i];if(t.dataset.spf==='cat'){const[c,s]=t.value.split('\u0001');sp.c=c;sp.s=s}else sp[t.dataset.spf]=t.value;if(t.dataset.spf==='amt'){const tv=$('#sp-tot');if(tv)tv.textContent=splitDisplayAmount(EF);const iv=$('#sp-v-'+i);if(iv)iv.textContent=fmt(evalAmt(sp.amt)||0)}return}
   if(t.dataset.sf){S.search[t.dataset.sf]=t.value;S.search.limit=300;if(e.isComposing)return;clearTimeout(sTimer);const txt=t.tagName==='INPUT'&&t.dataset.act!=='calendar-picker';sTimer=setTimeout(()=>searchUpd(txt),txt?250:0)}
 });

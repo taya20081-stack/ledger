@@ -416,6 +416,40 @@ def dates(a):
     assert not a.q('input[type="date"],input[type="time"]').count()
     a.mark('首頁、搜尋、統計、存錢目標、記帳共用日期選擇器')
 
+def transfer_accounts(a):
+    a.editor('tr')
+    outgoing = '.transfer-account-field:nth-child(1) button'
+    incoming = '.transfer-account-field:nth-child(3) button'
+    options = a.q('#account-picker .account-option')
+
+    a.tap(outgoing)
+    a.visible('#account-picker[open]')
+    options.filter(has_text='測試現金').tap()
+    expect(a.q('#account-picker')).to_have_count(0)
+    expect(a.q('#f-a')).to_have_value('a')
+    expect(a.q(outgoing)).to_be_focused()
+
+    a.tap(incoming)
+    options.filter(has_text='測試外幣').tap()
+    expect(a.q('#account-picker')).to_have_count(0)
+    expect(a.q('#f-a2')).to_have_value('c')
+    expect(a.q(incoming)).to_contain_text('測試外幣')
+    expect(a.q(incoming)).to_be_focused()
+    assert not a.q('#f-amt2').evaluate('(el) => el.readOnly')
+
+    a.tap(incoming)
+    a.tap('#account-picker [data-act="account-picker-close"]')
+    expect(a.q('#f-a2')).to_have_value('c')
+    a.tap(incoming)
+    options.filter(has_text='測試銀行').tap()
+    expect(a.q('#account-picker')).to_have_count(0)
+    expect(a.q('#f-a2')).to_have_value('b')
+    assert a.q('#f-amt2').evaluate('(el) => el.readOnly')
+    a.visible('#sheet [data-act="ef-save"]')
+    a.mark('轉出／轉入帳戶點選一次即套用')
+    a.close()
+
+
 def all_pages(a):
     routes = {
         'home':'', 'accts':'', 'stats':'', 'more':'', 'acct':'a', 'inst':'plan',
@@ -441,7 +475,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         for width,height in [(390,797),(402,812)]:
-            for journey in [records,search,management,imports,navigation_and_budget,dates,all_pages]:
+            for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,all_pages]:
                 context = browser.new_context(
                     viewport={'width':width,'height':height}, has_touch=True,
                     is_mobile=True, device_scale_factor=3, service_workers='block')
