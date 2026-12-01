@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function direct(uid) {
+      return request.auth != null && uid == 'synthetic_owner' && request.auth.uid == 'synthetic_chatgpt';
+    }
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    match /users/{uid}/kv/botinfo {
+      allow read: if owner(uid) || direct(uid);
+      allow write: if owner(uid);
+    }
+    match /users/{uid}/mon/{month} {
+      allow read: if owner(uid) || direct(uid);
+      allow create: if direct(uid) && request.resource.data.keys().hasOnly(['r']) && request.resource.data.r is map;
+      allow update: if direct(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r']) && request.resource.data.r is map;
+    }
+    match /users/{uid}/direct_receipts/{id} {
+      allow get, create: if direct(uid);
+    }
+    match /users/{uid}/inbox/{id} {
+      allow get: if owner(uid) || (direct(uid) && id.matches('chatgpt_[a-zA-Z0-9_-]+'));
+      allow create: if owner(uid) || (request.auth != null && uid == 'synthetic_owner' && request.auth.uid in ['synthetic_chatgpt','synthetic_claude']);
+    }
+  }
+}

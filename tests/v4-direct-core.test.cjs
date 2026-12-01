@@ -78,3 +78,18 @@ test('search limits results to five, excludes tombstones',()=>{
  const r=search({name:'午餐'},records,accounts);
  assert.equal(r.total,7);assert.equal(r.rows.length,5);
 });
+
+test('deleting an exact ordinary record leaves a verified versioned tombstone',async()=>{
+ const store=fakeStore();
+ await execute(store,'test_owner',entry(),{now:1000});
+ const request={operation:'delete',reference:'delete_001',target:{id:'ib_safe_001',dt:'2026-12-01',tm:'12:30',a:'cash',amount:110}};
+ const result=await execute(store,'test_owner',request,{now:900});
+ assert.deepEqual(result,{status:'applied',verified:true,reference:'delete_001',recordIds:['ib_safe_001']});
+ assert.deepEqual(JSON.parse(store.months.get('2026-12').ib_safe_001),{id:'ib_safe_001',x:1,dt:'2026-12-01',u:1001});
+ assert.deepEqual(await execute(store,'test_owner',request),result);
+});
+
+test('search ignores an older copy after a record has moved or been deleted',()=>{
+ const old={id:'old',dt:'2026-12-01',tm:'12:30',a:'cash',n:'測試餐點',m:-100,t:'支出',u:1};
+ assert.equal(search({name:'測試餐點'},[JSON.stringify(old),{id:'old',x:1,u:2}],accounts).total,0);
+});

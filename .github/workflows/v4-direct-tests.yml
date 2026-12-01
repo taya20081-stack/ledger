@@ -5,7 +5,7 @@ on:
   pull_request:
     paths:
       - 'connector/**'
-      - 'tests/v4-direct-core.test.cjs'
+      - 'tests/v4-*.test.cjs'
       - '.github/workflows/v4-direct-tests.yml'
 jobs:
   test:
@@ -17,4 +17,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/v4-direct-core.test.cjs
+      - run: node --test tests/v4-*.test.cjs

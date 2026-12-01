@@ -1,7 +1,7 @@
 'use strict';
 // Server-only orchestration. Store adapter must enforce authenticated owner isolation.
 // Do not expose this module directly as an endpoint.
-const {planEdit}=require('./v4-edit-core.cjs');
+const {planEdit,planDelete}=require('./v4-edit-core.cjs');
 const {createHash}=require('node:crypto');
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
 const digest=v=>createHash('sha256').update(JSON.stringify(canonical(v))).digest('hex');
@@ -22,7 +22,7 @@ function createPlan(req,accounts,cats,now){
  for(const [i,q] of items.entries()){
   if(!q||typeof q!=='object')return fail('invalid_entry','Invalid item');
   const account=accounts.get(q.account||req.account),u=units(q.amount);
-  if(!account||account.arch||account.cur!==currency||u===null||!str(q.name,80)||!q.name.trim()||!str(q.merchant??req.merchant??'',60)||!str(q.project??req.project??'',60)||!cats[kind]?.some(c=>c.n===q.category&&c.subs.includes(q.subcategory)))return fail('invalid_entry','Invalid item or unsupported currency');
+  if(!account||account.arch||account.cur!==currency||u===null||!str(q.name,80)||!q.name.trim()||!str(q.merchant??req.merchant??'',60)||!str(q.project??req.project??'',60)||!cats?.[kind]?.some(c=>c.n===q.category&&Array.isArray(c.subs)&&(c.subs.length?c.subs.includes(q.subcategory):q.subcategory==='')))return fail('invalid_entry','Invalid item or unsupported currency');
   if(kind==='exp'&&q.category==='投資')return fail('unsupported','Investment records require existing stock logic');
   sum+=u;
   rows.push({id:split?id+'_'+i:id,a:account.id,t:kind==='exp'?'支出':'收入',c:q.category,s:q.subcategory,m:(kind==='exp'?-1:1)*u/scale,f:0,d:0,n:q.name,sh:q.merchant??req.merchant??'',dt:date,tm,p:q.project??req.project??'',ds:'',tg:'chatgpt',w:'',k:'',g:split?id+'_split':'',o:now+i,u:now,...(split?{rv:1,inv:req.invoice||''}:{})});
@@ -31,7 +31,7 @@ function createPlan(req,accounts,cats,now){
  return {status:'planned',rows,month:date.slice(0,7)};
 }
 async function execute(store,owner,req,{attempts=3,now=Date.now()}={}){
- if(!validId(owner)||!validId(req?.reference)||!['create','edit'].includes(req.operation))return fail('invalid_request','Invalid request');
+ if(!validId(owner)||!validId(req?.reference)||!['create','edit','delete'].includes(req.operation))return fail('invalid_request','Invalid request');
  const hash=digest(req);
  let receipt;
  for(let i=0;i<Math.max(1,Math.min(3,attempts));i++){
@@ -48,6 +48,12 @@ async function execute(store,owner,req,{attempts=3,now=Date.now()}={}){
      const month=await tx.month(plan.month);
      if(plan.rows.some(r=>Object.hasOwn(month,r.id)))return fail('conflict','Record ID already exists');
      writes=plan.rows.map(row=>({month:plan.month,row}));
+    }else if(req.operation==='delete'){
+     if(!day(req.target?.dt))return fail('invalid_edit','Invalid date');
+     const source=await tx.month(req.target.dt.slice(0,7));
+     plan=planDelete(req,source,new Set(accounts.keys()),now);
+     if(plan.status!=='planned')return plan;
+     writes=[{month:plan.month,row:plan.row}];
     }else{
      if(!day(req.target?.dt))return fail('invalid_edit','Invalid date');
      const source=await tx.month(req.target.dt.slice(0,7));
@@ -64,20 +70,27 @@ async function execute(store,owner,req,{attempts=3,now=Date.now()}={}){
     return result;
    });
    break;
-  }catch(e){if(!store.isTransient(e))break;}
+  }catch(e){if(e?.code==='PERMISSION_DENIED')return {...fail('permission_denied','Firestore denied the operation'),reference:req.reference};if(!store.isTransient(e))break;}
  }
- if(!receipt)return fail('unconfirmed','Transaction outcome unknown; retry same reference only');
+ if(!receipt)return {...fail('unconfirmed','Transaction outcome unknown; retry same reference only'),reference:req.reference};
  if(receipt.status!=='committed')return receipt;
  try{
   for(const w of receipt.writes){const month=await store.readMonth(owner,w.month);let actual=month[w.row.id];if(typeof actual==='string')actual=JSON.parse(actual);if(!actual||digest(actual)!==digest(w.row))return fail('committed_unverified','Record readback differs');}
-  return {status:'applied',verified:true,reference:req.reference,recordIds:receipt.writes.filter(w=>!w.row.x).map(w=>w.row.id)};
+  return {status:'applied',verified:true,reference:req.reference,recordIds:receipt.writes.filter(w=>req.operation==='delete'||!w.row.x).map(w=>w.row.id)};
  }catch{return fail('committed_unverified','Server readback failed');}
 }
 function search(q,records,accounts){
  const norm=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu,'');
  const fields={name:r=>r.n,item:r=>r.n,merchant:r=>r.sh,account:r=>accounts.get(r.a)?.name,project:r=>r.p,category:r=>[r.c,r.s].join(' '),query:r=>[r.n,r.gn,r.sh,r.p,r.c,r.s,accounts.get(r.a)?.name].join(' ')};
  const filters=Object.entries(fields).filter(([k])=>q[k]);
- const matches=records.filter(r=>r&&!r.x&&(!q.date||r.dt===q.date)&&(!q.from||r.dt>=q.from)&&(!q.to||r.dt<=q.to)&&(!q.time||(q.end_time?r.tm>=q.time&&r.tm<=q.end_time:r.tm.startsWith(q.time)))&&(q.amount===undefined||Math.abs(r.m)===q.amount)&&filters.every(([k,get])=>norm(get(r)).includes(norm(q[k]))));
+ const latest=new Map();
+ for(const value of records){
+  const row=typeof value==='string'?JSON.parse(value):value;
+  if(!row||typeof row.id!=='string')continue;
+  const previous=latest.get(row.id);
+  if(!previous||(row.u||0)>(previous.u||0)||((row.u||0)===(previous.u||0)&&row.x))latest.set(row.id,row);
+ }
+ const matches=[...latest.values()].filter(r=>!r.x&&day(r.dt)&&time(r.tm)&&(!q.date||r.dt===q.date)&&(!q.from||r.dt>=q.from)&&(!q.to||r.dt<=q.to)&&(!q.time||(q.end_time?r.tm>=q.time&&r.tm<=q.end_time:r.tm.startsWith(q.time)))&&(q.amount===undefined||Math.abs(r.m)===q.amount)&&filters.every(([k,get])=>norm(get(r)).includes(norm(q[k]))));
  matches.sort((a,b)=>(b.dt+' '+b.tm).localeCompare(a.dt+' '+a.tm)||a.id.localeCompare(b.id));
  return {total:matches.length,rows:matches.slice(0,5).map(r=>({record_id:r.id,date:r.dt,time:r.tm,name:r.n||'',merchant:r.sh||'',project:r.p||'',account:accounts.get(r.a)?.name||'',category:r.c,subcategory:r.s,amount:Math.abs(r.m),currency:r.cu||accounts.get(r.a)?.cur,type:r.t}))};
 }
