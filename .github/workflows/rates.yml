@@ -15,12 +15,11 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: 台灣國定假日判斷（假日略過）
+      - name: 略過判斷（台灣國定假日、週末非補抓時段）
         id: hol
-        run: |
-          d=$(TZ=Asia/Taipei date +%F)
-          grep -q "^${d:0:4}-" scripts/tw-holidays.txt || echo "::warning::scripts/tw-holidays.txt 尚未涵蓋 ${d:0:4} 年，請補上國定假日"
-          if grep -q "^$d " scripts/tw-holidays.txt; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "今天 $d 是台灣國定假日，略過"; fi
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: bash scripts/skip_today.sh rates
       - name: 抓取臺灣銀行現金買入匯率
         if: steps.hol.outputs.skip != 'true'
         run: |

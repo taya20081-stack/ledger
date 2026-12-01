@@ -22,12 +22,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: 台灣國定假日判斷（假日整個流程略過：台股、美股、黃金、匯率）
+      - name: 略過判斷（台灣國定假日、週末非補抓時段）
         id: hol
-        run: |
-          d=$(TZ=Asia/Taipei date +%F)
-          grep -q "^${d:0:4}-" scripts/tw-holidays.txt || echo "::warning::scripts/tw-holidays.txt 尚未涵蓋 ${d:0:4} 年，請補上國定假日"
-          if grep -q "^$d " scripts/tw-holidays.txt; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "今天 $d 是台灣國定假日，整個流程略過"; fi
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: bash scripts/skip_today.sh prices
       - name: 抓取上市、上櫃收盤價
         if: steps.hol.outputs.skip != 'true' && (inputs.refresh_taiwan == true || github.event.schedule == '10 6 * * 1-5' || github.event.schedule == '40 9 * * 1-5')
         run: |
