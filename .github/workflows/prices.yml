@@ -22,8 +22,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: 台灣國定假日判斷（假日略過台股，黃金、匯率、美股照常）
+        id: hol
+        run: |
+          d=$(TZ=Asia/Taipei date +%F)
+          grep -q "^${d:0:4}-" scripts/tw-holidays.txt || echo "::warning::scripts/tw-holidays.txt 尚未涵蓋 ${d:0:4} 年，請補上國定假日"
+          if grep -q "^$d " scripts/tw-holidays.txt; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "今天 $d 是台灣國定假日，略過台股"; fi
       - name: 抓取上市、上櫃收盤價
-        if: inputs.refresh_taiwan == true || github.event.schedule == '10 6 * * 1-5' || github.event.schedule == '40 9 * * 1-5'
+        if: steps.hol.outputs.skip != 'true' && (inputs.refresh_taiwan == true || github.event.schedule == '10 6 * * 1-5' || github.event.schedule == '40 9 * * 1-5')
         run: |
           python3 - <<'PY'
           import json, os, re, urllib.request, datetime, math
@@ -132,7 +138,7 @@ jobs:
           else: print('沒有變動')
           PY
       - name: 先發布台股收盤價
-        if: inputs.refresh_taiwan == true || github.event.schedule == '10 6 * * 1-5' || github.event.schedule == '40 9 * * 1-5'
+        if: steps.hol.outputs.skip != 'true' && (inputs.refresh_taiwan == true || github.event.schedule == '10 6 * * 1-5' || github.event.schedule == '40 9 * * 1-5')
         run: bash scripts/push_generated.sh prices.json "更新台股收盤價"
       - name: 美股收盤價（只寫進你的私人收件匣，不公開）
         if: github.ref == 'refs/heads/main'
