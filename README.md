@@ -10,11 +10,12 @@
 - 分類／子類別管理，支援拖曳排序
 - 預算、週期帳（日／週／月／年）、分期付款
 - 專案（可把記錄分組到一個專案，如「出國旅遊」「裝潢」），支援拖曳排序
-- 股票／黃金／外匯市值（GitHub Actions 每日自動更新收盤價、金價、匯率）
+- 股票／黃金／外匯市值（GitHub Actions 自動更新收盤價、金價、匯率；台灣國定假日與週末略過，只保留週六的補抓排程，見下方「自動更新排程」）
 - 應收應付款項、存錢目標
 - 掃發票 QR Code 自動記帳、Apple Pay 捷徑自動記帳（既有捷徑可繼續入帳，更多選單隱藏入口）
 - 推播提醒（繳款日、扣款前一天）
 - 雲端同步（Firebase），離線也能用，恢復連線後自動同步
+- **通知面板「最近修改的五筆紀錄」**：首頁右上鈴鐺會列出最近新增、修改、刪除的五筆，顯示時間、來源（Claude／ChatGPT／捷徑／手動）、動作、日期、品名、金額、帳戶與處理狀態（processing／completed／invalid／review）；多品項合併項目只算一筆。紀錄只存在這台裝置（本機 KV `actlog`，最多 30 筆，不同步），週期規則自動產生的記錄不列入。
 - **ChatGPT 直接記帳**：指定日期查帳，普通單筆或多分類新增，以及符合條件的單筆修改與刪除可以直接經既有後端執行。詳見 [v4.0.0 直接記帳](connector/V4-INTEGRATION.md)。
 - **Claude 對話記帳**：跟 Claude 說「午餐 120 元 現金」就能自動記帳（見下方「Claude 收件匣」）
 
@@ -22,22 +23,28 @@
 
 介面開發與操作流程驗證以 iPhone 16 Pro 為基準。模擬尺寸與驗證項目見 [手機 UI／UX 開發規範](AGENTS.md)。
 
-沒有建置流程，`index.html` 就是整個 App（inline `<script>`，約 3,400 行）。
+沒有建置流程，`index.html` 就是整個 App（inline `<script>`，約 5,800 行）。
 
 ```bash
 # 語法檢查（抽出 inline <script>，用 node 檢查）
 python3 -c "import re;s=open('index.html',encoding='utf-8').read();open('/tmp/app.js','w').write('\n;\n'.join(re.findall(r'<script(?![^>]*src)[^>]*>(.*?)</script>',s,re.S)))" && node --check /tmp/app.js
 ```
 
-本機寫入與收件匣測試使用記憶體模擬資料，可執行 `node --test tests/local-writes.test.cjs`。牌價、匯率與 Git 推送測試可執行 `python3 -m unittest discover -s tests -p "test_*.py"`。
+本機寫入與收件匣測試使用記憶體模擬資料，可執行 `node --test tests/local-writes.test.cjs`。直接記帳與查帳測試為 `node --test tests/v4-*.test.cjs tests/claude-ledger-search.test.cjs`（GitHub Actions 的 `v4-direct-tests.yml` 也會跑）。牌價、匯率與 Git 推送測試可執行 `python3 -m unittest discover -s tests -p "test_*.py"`。Firestore 規則測試需要 Firebase Emulator，見 [firebase/PUBLISH.md](firebase/PUBLISH.md)。
 
 若已安裝 Playwright 與 Chromium，可執行 `python3 tests/browser_upgrade.py`，在僅使用測試資料的本機網站驗證快取升級與 IndexedDB 交易中止。
 
-每次改版請見 `CLAUDE.md` 的「Release convention」。架構細節（state、cloud sync、GitHub Actions）也都寫在 `CLAUDE.md`。
+每次改版請見 `CLAUDE.md` 的「Release convention」（版本號目前為 v4.0.N，需同時更新 `index.html` 的 `APP_VER` 與 `sw.js` 的快取名稱）。架構細節（state、cloud sync、GitHub Actions）也都寫在 `CLAUDE.md`。
+
+## 自動更新排程（GitHub Actions）
+
+- `prices.yml`：台灣收盤價（平日 14:10、17:40，台北時間）、20:30 補抓金價與匯率、週二至週六 06:30 美股收盤價、週六 09:10 補抓臺銀黃金。
+- `rates.yml`：臺銀匯率，平日 16:35，另每天 00:05 補抓一次（週日 00:05 無新資料，略過）。
+- `scripts/skip_today.sh` 判斷是否略過：台灣國定假日（`scripts/tw-holidays.txt`，需每年補上）一律略過；週六、週日只執行上述補抓排程，其餘略過。手動觸發（`workflow_dispatch`）的台灣收盤價需勾選 `refresh_taiwan`。
 
 ## Claude 收件匣（`users/{uid}/inbox/{id}`）
 
-Claude 自己讀不到使用者的任何記錄或餘額，只能把「指令」寫成一份 Firestore 文件到收件匣；App 會在本機寫入完成且雲端同步確認後，嘗試刪除已處理的文件。欄位用 `stringValue`／`doubleValue`。
+Claude 修改帳務時，只能把「指令」寫成一份 Firestore 文件到收件匣（收件匣本身只寫不讀）；Claude Code 環境另可用唯讀查帳腳本讀**當月與上月**的記錄（見下方「機器人讀取範圍」），餘額仍讀不到；App 會在本機寫入完成且雲端同步確認後，嘗試刪除已處理的文件。欄位用 `stringValue`／`doubleValue`。
 
 ### 共同欄位
 `kind` 決定指令種類；其餘欄位視 `kind` 而定，詳見下表。
@@ -72,7 +79,7 @@ Claude 自己讀不到使用者的任何記錄或餘額，只能把「指令」�
 同一次消費的多筆紀錄必須合併成單一多類別項目（`sp` 單一指令，或多份指令帶相同 `gid`，App 以共用 `g` 合併顯示）。完整規則見 [ai-rules.md](ai-rules.md)，網址 https://taya20081-stack.github.io/ledger/ai-rules.md 。`exp`／`inc` 的選填欄位另有 `gid`。
 
 ### 給 Claude 的注意事項
-- inbox 對機器人是只寫不讀，無法回讀；是否成功以 HTTP 200 與使用者 App 畫面為準。
+- 收件匣對機器人是只寫不讀，無法回讀指令狀態；是否成功以 HTTP 200 與使用者 App 畫面為準。要核對記錄，可用查帳工具讀當月或上月（更早的月份讀不到，需請使用者自行確認）。
 - 新增記錄由文件 ID 衍生，分期各期使用 `ib_<docId>_i<期數>`。每筆新指令使用新文件 ID。
 - 執行前先用 Firestore 交易將指令標為 `processing`。確認雲端同步後標為 `completed`，再嘗試刪除。已知無效的指令標為 `invalid`，寫入結果不明的指令標為 `review` 或保留 `processing`。
 - 若 App 在結果確認前中斷，其他裝置會保留原指令供核對。核對時先確認雲端與原裝置有哪些資料已寫入，再處理缺漏部分。原指令的保護標記應保留到核對完成。
@@ -109,3 +116,17 @@ ChatGPT 的文件 ID 採用 `chatgpt_` 加 36 位小寫十六進位字元。新�
 上線前暫停送入收件匣指令，在測試專案驗證合併後的規則，再安排正式規則與 App 的升級。正式恢復收件匣前，確認會收件的裝置都已升級，並關閉舊版分頁。舊版 App 會直接執行指令，因此混用版本時無法靠新標記阻止重跑。
 
 可在已啟動的 Firestore Emulator 執行 `node tests/firebase/inbox-rules.cjs`。測試需要 `@firebase/rules-unit-testing` 與 Firebase JS SDK，並透過 `FIRESTORE_EMULATOR_HOST` 指向本機。測試專案 ID 為 `demo-ledger-inbox`。
+
+### 機器人讀取範圍
+
+Claude 與 ChatGPT 使用各自的 Firebase 機器人帳號，範圍如下（正式規則草案見 [firebase/firestore.rules](firebase/firestore.rules)，發布步驟見 [firebase/PUBLISH.md](firebase/PUBLISH.md)）：
+
+| 路徑 | 機器人可做的事 |
+|---|---|
+| `kv/botinfo` | 讀（帳戶、分類清單） |
+| `mon/{YYYY-MM}` | **只能 get 台灣時間的當月與上月**；不可列舉、不可刪除。ChatGPT 另可建立或更新月份文件的 `r` 欄位 |
+| `inbox/{id}` | 新增指令（不可自帶 `_ledgerInbox` 標記）；ChatGPT 可讀回自己 `chatgpt_` 開頭的指令 |
+| `direct_receipts/{id}` | 只有 ChatGPT 可 get／create |
+| 其餘（`kv/settings`、`budgets`、`rules` 等） | 不可讀寫 |
+
+查帳腳本 `scripts/claude-ledger-search.cjs` 一次最多 2 個月，且只接受上月與當月；超出範圍回傳 `date_out_of_window`。更早的記錄機器人讀不到，因此 ChatGPT 的直接修改與刪除也只適用於上月與當月的記錄。

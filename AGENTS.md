@@ -24,7 +24,7 @@
 - 只改文件、測試或 workflow 的 PR 不用升版號。
 
 ### 3. 提交與 PR
-- commit 訊息：`v3.0.N: <繁體中文描述>`；PR 標題也用繁體中文。
+- commit 訊息：`v4.0.N: <繁體中文描述>`；PR 標題也用繁體中文。
 - commit 作者一律用 noreply：`taya20081-stack <326361552+taya20081-stack@users.noreply.github.com>`，**不能用使用者的 Gmail**。
 - 一個 PR 只做一件事。**不要自己合併**，等使用者確認。
 - PR 描述要寫：改了什麼、為什麼這樣改、怎麼驗證的（附 iPhone 16 Pro 的截圖或量測數字）、可能有什麼風險。

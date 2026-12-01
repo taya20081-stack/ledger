@@ -3,8 +3,8 @@
 ## 已驗證
 
 - 既有 Sites 後端可用目前帳戶取得管理權限、Git 原始碼及版本部署。第 27 版增加唯讀權限檢查，既有網址、私人外掛及 Firebase 連線維持可用。
-- 正式 Firestore 允許兩個既有機器人讀取指定月份。既有 ChatGPT 機器人可更新帳目欄位，並依單一指令識別碼核對收件匣與寫入回執。月份列舉及刪除月份文件仍禁止。
-- ChatGPT 的 Sites 查帳和 Claude Code 的 `scripts/claude-ledger-search.cjs` 均要求指定單日、月份或起迄日，直接查帳只對指定月份逐份執行 get。每次至多 12 個月、顯示最多 5 筆。Claude Code 的查帳程式只存取既有 Firebase，使用既有機器人身分。Claude 對話端仍需接上同一查帳程式並完成線上實測。
+- 正式 Firestore 原本允許兩個既有機器人讀取任意指定月份；方案 A 收緊為只可 get 台灣時間的當月與上月（規則草案見 `firebase/firestore.rules`，尚待使用者發布）。既有 ChatGPT 機器人可更新帳目欄位，並依單一指令識別碼核對收件匣與寫入回執。月份列舉及刪除月份文件仍禁止。
+- ChatGPT 的 Sites 查帳和 Claude Code 的 `scripts/claude-ledger-search.cjs` 均要求指定單日、月份或起迄日，直接查帳只對指定月份逐份執行 get。Claude Code 查帳每次至多 2 個月且限上月與當月，顯示最多 5 筆。Claude Code 的查帳程式只存取既有 Firebase，使用既有機器人身分。Claude 對話端仍需接上同一查帳程式並完成線上實測。
 - 此分支提供 Sites Worker 可使用的 Firestore REST 交易介面、普通單筆及多分類記帳、精確 metadata／跨月修改、普通單筆刪除標記及查找核心。Sites 第 31 版啟用 `prepare_direct_ledger_change` 和 `apply_direct_ledger_change`，含預檢、效期、防重與寫後確認。正式連線確認查帳及回執讀取權限，完整寫入以隔離模擬器驗證。
 
 ## 授權及整合

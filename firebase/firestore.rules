@@ -1,0 +1,98 @@
+// ============================================================================
+// 存摺記帳 Firestore 規則【草案，尚未發布】
+//
+// 這是「方案 A：機器人只能讀當月與上月」的規則草稿，內容由 repo 文件與 App 實際用到的
+// 路徑整理而成。正式環境目前已發布的規則不在 repo 內，所以：
+//   1. 發布前，先在 Firebase 主控台把現行規則和本檔逐段比對（步驟見 firebase/PUBLISH.md）。
+//   2. 本檔「唯一要改變的行為」是下方 `match /mon/{month}` 的機器人 get：加上月份視窗。
+//      其他路徑只是照現有行為重現；若現行規則和本檔有差異，以現行規則為準，只貼入 mon 那一段。
+//   3. 三個 UID 預留位置必須換成真實 UID。沒換時機器人會被擋住（安全失敗），
+//      擁有者（App）不受影響，因為擁有者以路徑 uid 判斷。
+// 不要把真實 UID 提交進這個公開 repo；只在主控台的規則編輯器內填入。
+// ============================================================================
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+
+    // ---- 預留位置（發布時才在主控台替換，勿提交真實值）----
+    function ledgerOwner(uid) { return uid == 'OWNER_UID'; }
+    function chatgptBot()     { return request.auth != null && request.auth.uid == 'CHATGPT_BOT_UID'; }
+    function claudeBot()      { return request.auth != null && request.auth.uid == 'CLAUDE_BOT_UID'; }
+    // GitHub Actions 的記帳助理帳號（若與上面兩者相同，三個值可以填同一個 UID）
+    function actionsBot()     { return request.auth != null && request.auth.uid == 'ACTIONS_BOT_UID'; }
+    function anyBot(uid)      { return ledgerOwner(uid) && (chatgptBot() || claudeBot() || actionsBot()); }
+
+    // ---- 月份視窗：台灣時間（UTC+8）的當月與上月 ----
+    function twNow() { return request.time + duration.value(8, 'h'); }
+    function ym(y, m) { return string(y) + '-' + (m < 10 ? '0' : '') + string(m); }
+    function inWindow(month) {
+      let t = twNow();
+      return month == ym(t.year(), t.month())
+          || month == (t.month() == 1 ? ym(t.year() - 1, 12) : ym(t.year(), t.month() - 1));
+    }
+
+    match /users/{uid}/kv/botinfo {
+      allow read: if owner(uid) || anyBot(uid);
+      allow write: if owner(uid);
+    }
+    match /users/{uid}/kv/notify {
+      allow read: if owner(uid) || (ledgerOwner(uid) && actionsBot());
+      allow write: if owner(uid);
+    }
+    match /users/{uid}/kv/{key} {
+      allow read, write: if owner(uid);
+    }
+
+    match /users/{uid}/mon/{month} {
+      allow read, delete: if owner(uid);   // 擁有者 App：同步、清空；list 只開放擁有者
+      allow write: if owner(uid);
+      // 變更點：兩個機器人只能 get「當月與上月」，且月份格式必須正確；仍禁止 list 與 delete。
+      allow get: if ledgerOwner(uid) && (chatgptBot() || claudeBot())
+        && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') && inWindow(month);
+      // ChatGPT 直接記帳：只可建立或更新月份文件的 r 欄位（與現行行為相同，不限月份格式以外的條件）
+      allow create: if ledgerOwner(uid) && chatgptBot()
+        && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && request.resource.data.keys().hasOnly(['r']) && request.resource.data.r is map;
+      allow update: if ledgerOwner(uid) && chatgptBot()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r'])
+        && request.resource.data.r is map;
+    }
+
+    // 舊版月份集合（App 讀取後搬到 mon）；只有擁有者。
+    match /users/{uid}/months/{month} {
+      allow read, write: if owner(uid);
+    }
+
+    match /users/{uid}/direct_receipts/{id} {
+      allow get, create: if ledgerOwner(uid) && chatgptBot();
+    }
+
+    match /users/{uid}/inbox/{id} {
+      function validInboxTransition() {
+        let step = request.resource.data._ledgerInbox;
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['_ledgerInbox'])
+          && step is map
+          && step.keys().hasAll(['state', 'token', 'at'])
+          && step.keys().hasOnly(['state', 'token', 'at'])
+          && step.token is string
+          && step.token.size() == 36
+          && step.at == request.time
+          && (
+            (!('_ledgerInbox' in resource.data) && step.state == 'processing')
+            || (('_ledgerInbox' in resource.data)
+              && resource.data._ledgerInbox.state == 'processing'
+              && step.token == resource.data._ledgerInbox.token
+              && step.state in ['completed', 'invalid', 'review'])
+          );
+      }
+      allow get, list, delete: if owner(uid);
+      allow update: if owner(uid) && validInboxTransition();
+      // 機器人只能新增，不可自帶 _ledgerInbox 標記
+      allow create: if (owner(uid) || anyBot(uid)) && !('_ledgerInbox' in request.resource.data);
+      // ChatGPT 只可讀回自己 chatgpt_ 開頭的指令
+      allow get: if ledgerOwner(uid) && chatgptBot() && id.matches('chatgpt_[a-zA-Z0-9_-]+');
+    }
+  }
+}
