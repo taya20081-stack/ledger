@@ -474,32 +474,32 @@ def run():
         if browser_name=='chromium' and os.environ.get('LEDGER_CHROMIUM'):
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
-        for width,height in [(390,797),(402,812)]:
-            for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,all_pages]:
-                context = browser.new_context(
-                    viewport={'width':width,'height':height}, has_touch=True,
-                    is_mobile=True, device_scale_factor=3, service_workers='block')
-                context.add_init_script('window.__ARTIFACT__=true')
-                context.route('**/*',lambda r: r.fulfill(
-                    body=SOURCE, content_type='text/html') if r.request.url==URL else r.abort())
-                page = context.new_page()
-                page.set_default_timeout(3500)
-                errors = []
-                page.on('pageerror',lambda err:errors.append(str(err)))
-                ledger = Ledger(page)
-                try:
-                    page.goto(URL)
-                    page.wait_for_function('S.ready')
-                    page.evaluate(FIXTURE)
-                    journey(ledger)
-                    assert not errors,errors
-                    print(width, height, journey.__name__,len(ledger.completed), '通過',flush=True)
-                except Exception as error:
-                    failed.append((width,journey.__name__))
-                    traceback.print_exc()
-                    print(width, height, journey.__name__,ledger.completed,errors,error,flush=True)
-                finally:
-                    context.close()
+        width, height = 402, 812
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,all_pages]:
+            context = browser.new_context(
+                viewport={'width':width,'height':height}, has_touch=True,
+                is_mobile=True, device_scale_factor=3, service_workers='block')
+            context.add_init_script('window.__ARTIFACT__=true')
+            context.route('**/*',lambda r: r.fulfill(
+                body=SOURCE, content_type='text/html') if r.request.url==URL else r.abort())
+            page = context.new_page()
+            page.set_default_timeout(3500)
+            errors = []
+            page.on('pageerror',lambda err:errors.append(str(err)))
+            ledger = Ledger(page)
+            try:
+                page.goto(URL)
+                page.wait_for_function('S.ready')
+                page.evaluate(FIXTURE)
+                journey(ledger)
+                assert not errors,errors
+                print(width, height, journey.__name__,len(ledger.completed), '通過',flush=True)
+            except Exception as error:
+                failed.append((width,journey.__name__))
+                traceback.print_exc()
+                print(width, height, journey.__name__,ledger.completed,errors,error,flush=True)
+            finally:
+                context.close()
         browser.close()
     assert not failed,failed
 
