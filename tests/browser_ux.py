@@ -416,6 +416,77 @@ def dates(a):
     assert not a.q('input[type="date"],input[type="time"]').count()
     a.mark('首頁、搜尋、統計、存錢目標、記帳共用日期選擇器')
 
+def device_check(a):
+    a.page.evaluate("""() => {
+      Cloud.user={uid:'fixture-owner',email:'fixture@example.test'};
+      Cloud.state='ok';Cloud.decided=true;
+      Cloud.pollInbox=()=>{};
+    }""")
+    a.view('cloud')
+    a.tap('[data-act="device-ledger-check"]')
+    expect(a.q('#device-ledger-check-status')).to_contain_text('等待 ChatGPT 查驗')
+    result=a.page.evaluate("""async () => {
+      const day=TODAY(),code=deviceLedgerCheck.code,expiry=Date.now()+60000;
+      const uid=Cloud.user.uid,encoder=new TextEncoder();
+      const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+      Object.assign(LEDGER_SEARCH_VERIFY_KEY,await crypto.subtle.exportKey('jwk',pair.publicKey));
+      const key=await crypto.subtle.importKey('raw',new Uint8Array(32),{name:'AES-GCM'},false,['decrypt']);
+      const record={...S.byId.get('單筆'),id:'server-only',n:'伺服器交易',u:2};
+      let reads=0,writes=0,removed=false,reply,cache=false,marker;
+      Cloud.base=()=>({collection:()=>({doc:()=>({get:async options=>{
+        if(options.source!=='server')throw Error('查驗必須向伺服器讀取');
+        reads++;
+        return {metadata:{fromCache:cache},data:()=>({r:{[record.id]:JSON.stringify(record)}})};
+      }})})});
+      const inboxRef={path:'users/'+uid+'/inbox/'};
+      const resultRef={};
+      Cloud.db={
+        collection:()=>({doc:()=>({collection:()=>({doc:()=>resultRef})})}),
+        runTransaction:async apply=>apply({
+          get:async ref=>ref===resultRef?{exists:true,data:()=>({})}:{exists:!removed,data:()=>({_ledgerInbox:marker})},
+          delete:()=>{removed=true},
+          update:(_ref,{chatgptSearchReplies})=>{
+            writes++;
+            reply=Object.values(chatgptSearchReplies)[0];
+            if(!document.querySelector('[data-device-ledger-reference]'))throw Error('尚未顯示查驗結果');
+          }
+        })
+      };
+      const run=async (target,name='伺服器交易',valid=true)=>{
+        const id='chatgpt_'+'0'.repeat(36);
+        const body=JSON.stringify({id,owner:uid,expires:expiry,key:'00'.repeat(32),
+          query:{query:'裝置查驗：'+target,from:day,to:day,name}});
+        const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,encoder.encode(body));
+        if(!valid)new Uint8Array(sig)[0]^=1;
+        const doc={id,ref:{...inboxRef,path:inboxRef.path+id},data:()=>({kind:'ledger_search',
+          _ledgerInbox:marker,body,sig:ledgerSearchEncode(sig)})};
+        processInbox([doc]);await inboxBusy;
+        if(!reply)return null;
+        const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:ledgerSearchDecode(reply.iv),
+          additionalData:encoder.encode(id)},key,ledgerSearchDecode(reply.data));
+        return JSON.parse(new TextDecoder().decode(plain));
+      };
+      const otherCode=(code[0]==='0'?'1':'0')+code.slice(1);
+      if(await run(otherCode)||await run(code,'伺服器交易',false)||reads||writes)throw Error('錯誤裝置或簽章');
+      marker={state:'processing'};
+      if(await run(code)||reads||writes)throw Error('舊版仍在處理');
+      marker={state:'completed'};
+      cache=true;
+      if(await run(code)||writes)throw Error('離線快取無法證明已同步');
+      cache=false;
+      const found=await run(code);
+      if(!removed||found.inbox_status!=='device_displayed'||found.device_check!==code||
+          found.total!==1||found.rows[0].name!==record.n)throw Error('裝置回覆不正確');
+      const visibleResult=document.querySelector('[data-device-ledger-reference]').innerText;
+      removed=false;reply=null;
+      const absent=await run(code,'未出現交易');
+      if(absent?.inbox_status!=='device_no_match'||absent.total!==0||writes!==2)throw Error('零筆回報錯誤');
+      return visibleResult;
+    }""")
+    assert '伺服器交易' in result
+    expect(a.q('#device-ledger-check-status')).to_contain_text('此裝置未找到相符的雲端交易')
+    a.mark('指定裝置查驗')
+
 def all_pages(a):
     routes = {
         'home':'', 'accts':'', 'stats':'', 'more':'', 'acct':'a', 'inst':'plan',
@@ -441,7 +512,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         for width,height in [(390,797),(402,812)]:
-            for journey in [records,search,management,imports,navigation_and_budget,dates,all_pages]:
+            for journey in [records,search,management,imports,navigation_and_budget,dates,all_pages,device_check]:
                 context = browser.new_context(
                     viewport={'width':width,'height':height}, has_touch=True,
                     is_mobile=True, device_scale_factor=3, service_workers='block')

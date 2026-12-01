@@ -829,7 +829,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.40';
+window.APP_VER='v3.0.41';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2853,8 +2853,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     this.unsub.push(()=>clearInterval(inboxTimer));
     this.unsub.push(this.base().collection(MCOL).onSnapshot(async snap=>{
       const incoming=[];
-      snap.docChanges().forEach(ch=>{if(ch.type==='removed'||ch.doc.metadata.hasPendingWrites)return;const r=(ch.doc.data()||{}).r||{};
-        for(const id in r){let x=r[id];if(typeof x==='string'){try{x=JSON.parse(x)}catch(e){continue}}if(!x||!x.id)continue;this.srv.add(id);const cu=this.cloudU.get(id)||0;if((x.u||0)>=cu)this.cloudU.set(id,x.u||0);incoming.push(x)}});
+      snap.docChanges().forEach(ch=>{if(ch.type==='removed'||ch.doc.metadata.hasPendingWrites)return;for(const x of cloudMonthRecords(ch.doc)){this.srv.add(x.id);const cu=this.cloudU.get(x.id)||0;if((x.u||0)>=cu)this.cloudU.set(x.id,x.u||0);incoming.push(x)}});
       if(!this.firstM){
         // 舊格式（months，每筆展開成欄位，大月份會超過 Firestore 索引上限）只讀一次，搬到新格式
         try{const old=await this.base().collection('months').get();old.forEach(d=>{const r=(d.data()||{}).r||{};for(const id in r){const x=r[id];if(!x||!x.id||this.cloudU.has(id))continue;this.cloudU.set(id,-1);incoming.push(x)}})}catch(e){}
@@ -2957,6 +2956,14 @@ function applyKV(k,d){let v;try{v=JSON.parse(d.j)}catch(e){return}
   if(k==='settings'){const keep={};LOCAL_SETTINGS.forEach(x=>keep[x]=S.settings[x]);S.settings={...S.settings,...v,...keep}}else S[k]=v;
   if(k==='rates')S.rates.r={...DEFAULT_RATES,...S.rates.r};
   S.kvu[k]=d.u||0;DB.putKV(k,S[k]);DB.putKV('kvu',S.kvu);if(k==='settings')applyTheme()}
+function cloudMonthRecords(doc){
+  const records=[];
+  for(let record of Object.values(doc.data()?.r||{})){
+    if(typeof record==='string'){try{record=JSON.parse(record)}catch{continue}}
+    if(record?.id)records.push(record);
+  }
+  return records;
+}
 function applyRemoteRecs(list,bulk){
   const put=[];
   for(const x of list){const l=S.byId.get(x.id);if(l&&(l.u||0)>=(x.u||0))continue;
@@ -2983,11 +2990,22 @@ function pageCloud(){
   else body=`<div class="sum"><div class="lbl">帳號</div><div style="font-size:17px;font-weight:600;word-break:break-all">${esc(Cloud.user?.email||'')}</div><div class="toolbar"><span class="hint" id="cloud-label">${esc(Cloud.label())}</span></div>
     <div class="kv"><div><div class="lbl">本機記錄</div><div class="v num">${D.live.length.toLocaleString()}</div></div><div><div class="lbl">雲端記錄</div><div class="v num">${[...Cloud.srv].filter(id=>S.byId.get(id)&&!S.byId.get(id).x).length.toLocaleString()}</div></div></div>
     <div class="btns"><button class="btn sm" data-act="cloud-resync">重新同步</button><button class="btn sm danger" data-act="cloud-out">登出</button><button class="btn sm danger" data-act="acct-delete">刪除帳號</button></div></div>
-    <div class="hint mt">記帳後會在背景上傳；離線時先存在這台裝置，恢復連線後自動補傳。其他裝置開啟 App 時即時更新。</div>`;
+    <div class="hint mt">記帳後會在背景上傳；離線時先存在這台裝置，恢復連線後自動補傳。其他裝置開啟 App 時即時更新。</div>
+    <div class="card stack"><h3>查驗這台裝置</h3>
+      <button class="btn" data-act="device-ledger-check" style="min-height:44px">產生查驗碼</button>
+      <div id="device-ledger-check-status" aria-live="polite">${deviceLedgerCheckHTML()}</div>
+    </div>`;
   return{back:1,head:`<h1>雲端同步</h1>`,body:body+(st!=='na'&&st!=='off'?`${Cloud.user?`<div class="hint mt">帳號 UID（設定 Claude 對話記帳時需要）：<code class="num" style="user-select:all;word-break:break-all">${esc(Cloud.user.uid)}</code> <button class="btn sm" data-act="copy-uid">複製</button></div>`:''}<div class="hint mt">Firebase 專案：${esc(Cloud.cfg?.projectId||'')}${window.FIREBASE_CONFIG?'':' · <button class="btn sm" data-act="cloud-cfg-clear">更換設定</button>'}</div>`:'')};
 }
 PAGES.cloud=pageCloud;
 Object.assign(ACT,{
+  'device-ledger-check':()=>{
+    if(!Cloud.user)return;
+    const code=Array.from(crypto.getRandomValues(new Uint8Array(5)),value=>value.toString(16).padStart(2,'0')).join('');
+    deviceLedgerCheck={uid:Cloud.user.uid,code,expires:Date.now()+15*60000,result:null};
+    refreshDeviceLedgerCheck();
+    Cloud.pollInbox();
+  },
   'cloud-cfg':async()=>{const c=parseFbConfig($('#fb-cfg').value);if(!c)return toast('看不懂這段設定，請整段貼上 firebaseConfig');S.cloudCfg=c;await DB.putKV('cloudCfg',c);await Cloud.init();render(true)},
   'cloud-cfg-clear':async()=>{if(!await askConfirm('移除此裝置的 Firebase 設定並登出？本機資料保留。','移除'))return;try{await Cloud.auth?.signOut()}catch(e){}S.cloudCfg=null;await DB.putKV('cloudCfg',null);location.reload()},
   'cloud-in':async()=>{const em=$('#cl-em').value.trim(),pw=$('#cl-pw').value;try{await Cloud.auth.signInWithEmailAndPassword(em,pw);toast('已登入，開始同步')}catch(e){toast(AUTH_ERR[e.code]||e.message)}},
@@ -3093,6 +3111,68 @@ function receiptInboxDetails(x){
     units.reduce((t,n)=>t+Math.round(n),0)!==Math.round(x.amt*scale))return {reason:'分項金額與總額不符'};
   return {lines};
 }
+let deviceLedgerCheck=null;
+const DEVICE_LEDGER_QUERY=/^裝置查驗[：:]\s*([a-f0-9]{10})$/i;
+function currentDeviceLedgerCheck(){
+  return deviceLedgerCheck?.uid===Cloud.user?.uid&&deviceLedgerCheck?.expires>Date.now()?deviceLedgerCheck:null;
+}
+function deviceLedgerCheckHTML(){
+  const check=currentDeviceLedgerCheck();
+  if(!check)return '<div class="hint">在要查驗的手機產生查驗碼。</div>';
+  const result=check.result;
+  return `<div class="hint">查驗碼 15 分鐘內有效。把查驗碼及交易日期、品名交給 ChatGPT，送出後回到這個畫面。</div>
+    <p class="num" style="user-select:all">${esc(check.code)}</p>
+    ${result?`<div data-device-ledger-reference="${esc(result.reference)}">
+      <div>${result.total?'此裝置已顯示 '+result.rows.length+' 筆相符交易':'此裝置未找到相符的雲端交易'}${result.total>result.rows.length?'（共 '+result.total+' 筆）':''}</div>
+      ${result.rows.map(row=>`<div class="hint" style="overflow-wrap:anywhere">${esc([row.date,row.time,row.name||row.category,row.account,money(row.amount,row.currency)].join(' · '))}</div>`).join('')}
+    </div>`:'<div class="hint">等待 ChatGPT 查驗</div>'}`;
+}
+function refreshDeviceLedgerCheck(){
+  const status=$('#device-ledger-check-status');
+  if(status)status.innerHTML=deviceLedgerCheckHTML();
+}
+function deviceLedgerSearchCode(doc){
+  if(doc.data()?.kind!=='ledger_search')return '';
+  // 只用未驗證的內容來辨識指令種類。回傳任何資料前仍須通過簽章驗證。
+  try{return DEVICE_LEDGER_QUERY.exec(JSON.parse(doc.data().body)?.query?.query)?.[1].toLowerCase()||''}
+  catch{return ''}
+}
+async function checkDeviceLedgerSearch(doc,uid,db,code){
+  const check=currentDeviceLedgerCheck(),queue=Cloud.q;
+  const active=()=>currentDeviceLedgerCheck()===check&&Cloud.q===queue&&Cloud.db===db&&
+    document.visibilityState==='visible'&&!!$('#device-ledger-check-status');
+  if(!check||check.code!==code||!active()||doc.data()._ledgerInbox?.state==='processing')return;
+  const request=await signedLedgerSearch(doc,uid).catch(()=>null);
+  if(!request||!active()||request.revision_ref)return;
+  const {query:prefix,date,from,to,...filters}=request.query;
+  const day=date||from;
+  if(DEVICE_LEDGER_QUERY.exec(prefix)?.[1].toLowerCase()!==code||
+      !/^\d{4}-\d{2}-\d{2}$/.test(day)||[from,to,date].some(value=>value&&value!==day)||
+      (!date&&to!==day)||!(filters.name||filters.item))return;
+  const month=await inboxDeadline(Cloud.base().collection(MCOL).doc(day.slice(0,7)).get({source:'server'}));
+  if(!active()||request.expires<=Date.now()||month.metadata.fromCache||month.metadata.hasPendingWrites)return;
+  const records=cloudMonthRecords(month);
+  for(const record of records){
+    Cloud.srv.add(record.id);
+    Cloud.cloudU.set(record.id,Math.max(Cloud.cloudU.get(record.id)||0,record.u||0));
+  }
+  if(applyRemoteRecs(records))scheduleRender();
+  const versions=new Map(records.map(record=>[record.id,record.u||0]));
+  const confirmed=D.live.filter(record=>versions.get(record.id)===(record.u||0));
+  const result=ledgerSearchRows({...filters,from:day,to:day},confirmed,D.acct);
+  check.result={...result,reference:request.id};
+  refreshDeviceLedgerCheck();
+  // 等畫面有機會繪製後，從同一台仍在前景的裝置回覆。
+  const painted=await new Promise(resolve=>{
+    const timer=setTimeout(()=>resolve(false),1000);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(timer);resolve(true)}));
+  });
+  if(!painted||!active()||$('[data-device-ledger-reference]')?.dataset.deviceLedgerReference!==request.id)return;
+  await publishLedgerSearch(db,uid,request,{
+    ...result,app_version:window.APP_VER,inbox_status:result.total?'device_displayed':'device_no_match',
+    device_check:code,verified_at:new Date().toISOString()
+  },doc.ref);
+}
 const LEDGER_SEARCH_VERIFY_KEY={"key_ops":["verify"],"ext":true,"kty":"EC","x":"F-wQpjFJgfvVh3n66HKOVzJsQZTjGwAelHHcRnJ5vrk","y":"d0vNknfoGd9g2ALCbnfVYEwXgFIMulCBhbJIscVE1Rk","crv":"P-256"};
 const ledgerSearchDecode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const ledgerSearchEncode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes)));
@@ -3160,7 +3240,7 @@ async function signedLedgerSearch(doc,owner){
     typeof req.key!=='string'||req.key.length!==64||!req.query||typeof req.query!=='object')return null;
   return req;
 }
-async function publishLedgerSearch(db,owner,req,result){
+async function publishLedgerSearch(db,owner,req,result,deviceRequest){
   const keyBytes=Uint8Array.from(req.key.match(/../g),x=>parseInt(x,16));
   const key=await crypto.subtle.importKey('raw',keyBytes,'AES-GCM',false,['encrypt']);
   const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -3170,6 +3250,12 @@ async function publishLedgerSearch(db,owner,req,result){
   const ref=db.collection('users').doc(owner).collection('kv').doc('botinfo');
   await inboxDeadline(db.runTransaction(async tx=>{
     const snap=await tx.get(ref);
+    if(deviceRequest){
+      const command=await tx.get(deviceRequest);
+      // 舊版可能領取一般查詢。讓它先完成，避免它覆蓋裝置回覆。
+      if(!command.exists||command.data()._ledgerInbox?.state==='processing'||req.expires<=Date.now())return;
+      tx.delete(deviceRequest);
+    }
     const prior=Object.entries(snap.data()?.chatgptSearchReplies||{}).filter(([id,v])=>id!==req.id&&v.expires>Date.now());
     const replies=Object.fromEntries([...prior.slice(-11),[req.id,entry]]);
     if(snap.exists)tx.update(ref,{chatgptSearchReplies:replies});
@@ -3253,6 +3339,7 @@ function inboxInvalidReason(x){
 // ChatGPT split_recover：target 是待核對的原多品項指令，補登沿用原分項 ID。
 // transfer（Claude 與 ChatGPT 共用）：a 為轉出帳戶 ID，a2 為轉入帳戶 ID，amt、cu、dt、tm 必填。
 // 兩側必須同幣別，保留完成指令避免重送。
+// ledger_search 的 query 可用「裝置查驗：<查驗碼>」，搭配單日與品名，只由對應手機回覆。
 function processInbox(docs){
   const uid=Cloud.user?.uid;
   const db=Cloud.db;
@@ -3262,6 +3349,15 @@ function processInbox(docs){
     for(const doc of ordered){
       if(Cloud.user?.uid!==uid||Cloud.db!==db||!Cloud.decided)return;
       if(doc.ref.path!=='users/'+uid+'/inbox/'+doc.id)continue;
+      const deviceCode=deviceLedgerSearchCode(doc);
+      if(deviceCode){
+        // 查驗僅讀取帳目，由目標裝置回覆，無須先領取記帳指令。
+        await checkDeviceLedgerSearch(doc,uid,db,deviceCode).catch(error=>{
+          Cloud.inboxErr='裝置查驗暫未完成：'+(error?.code||error?.message||'未知錯誤');
+          refreshCloudUI();
+        });
+        continue;
+      }
       if(doc.data()?._ledgerInbox?.state==='completed'&&isRetainedInbox(doc))continue;
       if(DB.mem){Cloud.inboxErr='IndexedDB 無法使用，已保留收件匣指令';return}
       const key=doc.ref.path;
