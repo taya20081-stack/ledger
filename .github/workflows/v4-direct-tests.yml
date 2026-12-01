@@ -6,6 +6,8 @@ on:
     paths:
       - 'connector/**'
       - 'tests/v4-*.test.cjs'
+      - 'tests/claude-ledger-search.test.cjs'
+      - 'scripts/claude-ledger-search.cjs'
       - '.github/workflows/v4-direct-tests.yml'
 jobs:
   test:
@@ -17,4 +19,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/v4-*.test.cjs
+      - run: node --test tests/v4-*.test.cjs tests/claude-ledger-search.test.cjs

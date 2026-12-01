@@ -39,13 +39,22 @@ async function run(){
   assert.equal(deleted.status,'applied',JSON.stringify(deleted));
   const after=await store.readMonth(owner,'2026-12');
   assert.equal(search({merchant:'測試商家'},Object.values(after),accounts).total,0);
-  const denied=await fetch(root+'/users/'+owner+'/mon/2026-12',{headers:{authorization:'Bearer '+mockToken('synthetic_claude')}});
-  assert.equal(denied.status,403);
+  for (const bot of ['synthetic_chatgpt','synthetic_claude']) {
+    const headers={authorization:'Bearer '+mockToken(bot)};
+    assert.equal((await fetch(root+'/users/'+owner+'/mon/2026-12',{headers})).status,200);
+    for (const path of ['/users/'+owner+'/mon','/users/another_owner/mon/2026-12','/users/'+owner+'/mon/2026-13']) {
+      assert.equal((await fetch(root+path,{headers})).status,403);
+    }
+  }
+  const claudeDenied=await fetch(root+'/users/'+owner+'/mon/2026-12',{
+    method:'DELETE',headers:{authorization:'Bearer '+mockToken('synthetic_claude')},
+  });
+  assert.equal(claudeDenied.status,403);
   const claude=await fetch(root+'/users/'+owner+'/inbox?documentId=claude_test_1',{
     method:'POST',headers:{authorization:'Bearer '+mockToken('synthetic_claude'),'content-type':'application/json'},
     body:JSON.stringify({fields:{kind:{stringValue:'exp'}}}),
   });
   assert.equal(claude.status,200,await claude.text());
-  console.log('Firestore emulator passed: closed-App create, replay, cross-month edit, search, delete, Claude inbox access and month denial.');
+  console.log('Firestore emulator passed: closed-App create, replay, cross-month edit, search, delete, both bots can get an explicit month, listing and cross-owner access are denied, and Claude can still enqueue.');
 }
 run().catch(error=>{console.error(error);process.exitCode=1});

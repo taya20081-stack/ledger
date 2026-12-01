@@ -12,7 +12,10 @@ service cloud.firestore {
       allow write: if owner(uid);
     }
     match /users/{uid}/mon/{month} {
-      allow read: if owner(uid) || direct(uid);
+      allow read: if owner(uid);
+      allow get: if request.auth != null && uid == 'synthetic_owner'
+        && request.auth.uid in ['synthetic_chatgpt','synthetic_claude']
+        && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
       allow create: if direct(uid) && request.resource.data.keys().hasOnly(['r']) && request.resource.data.r is map;
       allow update: if direct(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r']) && request.resource.data.r is map;
     }
