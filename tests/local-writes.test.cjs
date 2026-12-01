@@ -479,6 +479,46 @@ test('同批收件匣同商家多筆自動歸為同一個 g；gid 可明確指�
   assert.equal(f.D.live.reduce((sum,r)=>sum+r.m,0),-50);
 });
 
+test('自動合併時間邊界：相隔 599999ms 合併，剛好 600000ms 與更久都不合併', async () => {
+  const f=fixture();
+  const T=1_800_000_000_000;
+  let clock=T;
+  f.context.Date=class extends Date{static now(){return clock}};
+  const base={kind:'exp',a:'cash',c:'生活',s:'舊分類',dt:'2026-01-01'};
+  for(const [shop,gap] of [['甲店',599999],['乙店',600000],['丙店',600001],['丁店',0]]){
+    clock=T;
+    await process(f,command({...base,amt:10,n:shop+'一',sh:shop},'edge-'+shop+'1'));
+    clock=T+gap;
+    await process(f,command({...base,amt:20,n:shop+'二',sh:shop},'edge-'+shop+'2'));
+  }
+  const by=n=>f.D.live.find(r=>r.n===n);
+  const merged=shop=>!!by(shop+'一').g&&by(shop+'一').g===by(shop+'二').g;
+  assert.equal(f.D.live.length,8);
+  assert.equal(merged('甲店'),true,'599999ms 應合併');
+  assert.equal(merged('乙店'),false,'剛好 600000ms 不合併（邏輯為 <600000）');
+  assert.equal(merged('丙店'),false,'600001ms 不合併');
+  assert.equal(merged('丁店'),true,'同時送達應合併');
+  assert.ok(!by('乙店二').g&&!by('丙店二').g);
+});
+
+test('自動合併：帳戶、日期、商家任一不同都不可合併（同條件為對照組）', async () => {
+  const f=fixture();
+  f.S.accts.push({id:'bank',name:'銀行',cur:'TWD'});
+  f.D.acct.set('bank',f.S.accts[1]);
+  const T=1_800_000_000_000;
+  f.context.Date=class extends Date{static now(){return T}};
+  const base={kind:'exp',a:'cash',c:'生活',s:'舊分類',dt:'2026-01-01',sh:'全聯'};
+  await process(f,command({...base,amt:10,n:'基準'},'diff-base'));
+  const cases=[['同條件',{}],['不同帳戶',{a:'bank'}],['不同日期',{dt:'2026-01-02'}],['不同商家',{sh:'7-11'}],['帳戶日期商家全不同',{a:'bank',dt:'2026-01-02',sh:'7-11'}]];
+  for(const [name,diff] of cases)
+    await process(f,command({...base,...diff,amt:20,n:name},'diff-'+name));
+  const by=n=>f.D.live.find(r=>r.n===n);
+  assert.ok(by('基準').g&&by('基準').g===by('同條件').g,'對照組：同帳戶＋同日＋同商家應合併');
+  for(const name of ['不同帳戶','不同日期','不同商家','帳戶日期商家全不同'])
+    assert.ok(!by(name).g||by(name).g!==by('基準').g,name+'不可併入基準群組');
+  assert.equal(new Set(f.D.live.map(r=>r.g||r.id)).size,5,'共 6 筆，僅 2 筆合併為 1 組');
+});
+
 test('多分類編輯沿用群組與發票，增刪分項後重新合計', () => {
   const context=vm.createContext({
     uid:(()=>{let i=0;return()=> 'row'+i++;})(),evalAmt:Number,
