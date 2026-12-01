@@ -968,3 +968,77 @@ test('既有 Apple Pay 捷徑指令可入帳，重送相同指令不會新增第
   assert.equal(record.sh, '測試商家');
   assert.equal(record.tm, '09:08');
 });
+
+test('精確修改只更新合成測試帳本的唯一原記錄，兩台裝置取得同一筆同步結果',async()=>{
+  const f=fixture();
+  const base={a:'cash',dt:'2026-01-03',tm:'00:00',f:0,d:0,w:'測試對象',p:'測試專案',u:4};
+  const rows=[
+    {...base,id:'expense',t:'支出',c:'生活',s:'日用',n:'測試品項',m:-27},
+    {...base,id:'receive',t:'應收款項',c:'應收款項',s:'收款',n:'',m:83},
+    {...base,id:'pay',t:'應付款項',c:'應付款項',s:'還款',m:-45},
+  ];
+  const month=Object.fromEntries(rows.map(r=>[r.id,JSON.stringify(r)]));
+  f.context.month=month;
+  f.context.rows=rows;
+  const target=r=>({dt:r.dt,tm:r.tm,a:r.a,amount:Math.abs(r.m),c:r.c,s:r.s,t:r.t,...(r.n?{n:r.n}:{})});
+  const changes={dt:'2026-01-08',tm:'10:30'};
+  for(const r of rows){
+    f.context.req={target:target(r),changes};
+    assert.equal(f.run('validExactRevision(req)'),true);
+    const outcome=f.run('exactInboxRevision(req,month)');
+    assert.equal(outcome.status,'applied');
+    assert.deepEqual({...outcome.updated,u:r.u},{...r,...changes});
+    month[r.id]=JSON.stringify(outcome.updated);
+  }
+  assert.equal(Object.values(month).map(JSON.parse).reduce((sum,r)=>sum+r.m,0),rows.reduce((sum,r)=>sum+r.m,0));
+  f.context.req={target:target(rows[1]),changes};
+  assert.equal(f.run('exactInboxRevision(req,month).status'),'no_match');
+  f.context.duplicates={receive:rows[1],second:{...rows[1],id:'second'}};
+  assert.equal(f.run('exactInboxRevision(req,duplicates).status'),'multiple_matches');
+  f.context.req.target.id='receive';
+  assert.equal(f.run('exactInboxRevision(req,duplicates).updated.id'),'receive');
+  f.context.req.changes={m:1};
+  assert.equal(f.run('validExactRevision(req)'),false);
+
+  const row=rows[1],reference='chatgpt_'+'b'.repeat(36),owner='example-user';
+  const commandPath='users/'+owner+'/inbox/'+reference,monthPath='users/'+owner+'/mon/2026-01',infoPath='users/'+owner+'/kv/botinfo';
+  const fixtureDocs=new Map([[commandPath,{_ledgerInbox:{state:'processing',token:'test-token'}}],
+    [monthPath,{r:{[row.id]:JSON.stringify(row)}}],[infoPath,{}]]);
+  let commits=0;
+  const db={doc:path=>path,async runTransaction(callback){
+    const pending=new Map(),snapshot=path=>({exists:fixtureDocs.has(path),data:()=>fixtureDocs.get(path)});
+    await callback({get:async path=>snapshot(path),set(path,value){
+      pending.set(path,{...fixtureDocs.get(path),r:{...fixtureDocs.get(path)?.r,...value.r}});
+    },update(path,value){pending.set(path,{...fixtureDocs.get(path),...value})}});
+    for(const [path,value] of pending)fixtureDocs.set(path,value);
+    if(pending.size)commits++;
+  }};
+  const crypto=f.context.crypto, key='34'.repeat(32);
+  f.context.Cloud.db=db;
+  f.context.MCOL='mon';
+  f.context.firebase.firestore.FieldPath=class {};
+  f.context.window.APP_VER='test-version';
+  Object.assign(f.context,{TextEncoder,atob,btoa,reference,
+    request:{id:reference,owner,expires:Date.now()+60000,key,target:{...target(row),id:row.id},changes:{dt:'2026-01-08'}},
+    exactDoc:{id:reference,ref:commandPath}});
+  f.run('signedLedgerEnvelope=async()=>request');
+  await f.run("applyExactInboxRevision(Cloud.db,Cloud.user.uid,exactDoc,'test-token')");
+  await f.run("applyExactInboxRevision(Cloud.db,Cloud.user.uid,exactDoc,'test-token')");
+  assert.equal(commits,1);
+  assert.equal(fixtureDocs.get(commandPath)._ledgerInbox.state,'completed');
+  const confirmed=JSON.parse(fixtureDocs.get(monthPath).r[row.id]);
+  assert.deepEqual({...confirmed,u:row.u},{...row,dt:'2026-01-08'});
+  for(const device of [fixture(),fixture()]){
+    device.context.incoming=[structuredClone(confirmed)];
+    vm.runInContext(section('function applyRemoteRecs(', 'let rT;'),device.context);
+    device.run('applyRemoteRecs(incoming)');
+    assert.equal(device.S.byId.get(row.id).dt,confirmed.dt);
+    assert.equal(device.S.byId.get(row.id).m,row.m);
+  }
+  const encrypted=fixtureDocs.get(infoPath).chatgptSearchReplies[reference];
+  const aes=await crypto.subtle.importKey('raw',Buffer.from(key,'hex'),'AES-GCM',false,['decrypt']);
+  const receipt=JSON.parse(Buffer.from(await crypto.subtle.decrypt({name:'AES-GCM',iv:Buffer.from(encrypted.iv,'base64'),
+    additionalData:Buffer.from(reference)},aes,Buffer.from(encrypted.data,'base64'))));
+  assert.deepEqual([receipt.status,receipt.app_verified,receipt.record_id,receipt.date,receipt.time],
+    ['applied',true,row.id,'2026-01-08',row.tm]);
+});
