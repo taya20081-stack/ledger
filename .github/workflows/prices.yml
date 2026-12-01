@@ -22,8 +22,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: 台灣國定假日判斷（假日整個流程略過：台股、美股、黃金、匯率）
+        id: hol
+        run: |
+          d=$(TZ=Asia/Taipei date +%F)
+          grep -q "^${d:0:4}-" scripts/tw-holidays.txt || echo "::warning::scripts/tw-holidays.txt 尚未涵蓋 ${d:0:4} 年，請補上國定假日"
+          if grep -q "^$d " scripts/tw-holidays.txt; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "今天 $d 是台灣國定假日，整個流程略過"; fi
       - name: 抓取上市、上櫃收盤價
-        if: inputs.refresh_taiwan == true || github.event.schedule == '10 6 * * 1-5' || github.event.schedule == '40 9 * * 1-5'
+        if: steps.hol.outputs.skip != 'true' && (inputs.refresh_taiwan == true || github.event.schedule == '10 6 * * 1-5' || github.event.schedule == '40 9 * * 1-5')
         run: |
           python3 - <<'PY'
           import json, os, re, urllib.request, datetime, math
@@ -132,10 +138,10 @@ jobs:
           else: print('沒有變動')
           PY
       - name: 先發布台股收盤價
-        if: inputs.refresh_taiwan == true || github.event.schedule == '10 6 * * 1-5' || github.event.schedule == '40 9 * * 1-5'
+        if: steps.hol.outputs.skip != 'true' && (inputs.refresh_taiwan == true || github.event.schedule == '10 6 * * 1-5' || github.event.schedule == '40 9 * * 1-5')
         run: bash scripts/push_generated.sh prices.json "更新台股收盤價"
       - name: 美股收盤價（只寫進你的私人收件匣，不公開）
-        if: github.ref == 'refs/heads/main'
+        if: steps.hol.outputs.skip != 'true' && github.ref == 'refs/heads/main'
         continue-on-error: true
         env:
           OWNER_UID: ${{ secrets.OWNER_UID }}
@@ -198,11 +204,14 @@ jobs:
               print('已寫入收件匣')
           PY
       - name: 安裝 Playwright（使用 runner 內建的 Chrome）
+        if: steps.hol.outputs.skip != 'true'
         continue-on-error: true
         run: python3 -m pip install -q playwright==1.51.0 pyee==12.1.1 greenlet==3.2.4 typing-extensions==4.12.2
       - name: 黃金牌價（臺灣銀行黃金存摺・本行買進・每公克）
+        if: steps.hol.outputs.skip != 'true'
         run: python3 scripts/bank_gold.py
       - name: 提交
+        if: steps.hol.outputs.skip != 'true'
         run: bash scripts/push_generated.sh prices.json "更新股票與黃金牌價"
   rates:   # 股價、金價存好之後接著更新匯率，同一個排程就能更新三項（股價失敗也照樣更新匯率，被取消則不跑）
     needs: fetch

@@ -15,7 +15,14 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: 台灣國定假日判斷（假日略過）
+        id: hol
+        run: |
+          d=$(TZ=Asia/Taipei date +%F)
+          grep -q "^${d:0:4}-" scripts/tw-holidays.txt || echo "::warning::scripts/tw-holidays.txt 尚未涵蓋 ${d:0:4} 年，請補上國定假日"
+          if grep -q "^$d " scripts/tw-holidays.txt; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "今天 $d 是台灣國定假日，略過"; fi
       - name: 抓取臺灣銀行現金買入匯率
+        if: steps.hol.outputs.skip != 'true'
         run: |
           python3 - <<'PY'
           import json, os, urllib.request, datetime
@@ -94,4 +101,5 @@ jobs:
           print('目前共有', len(data['d']), '天：', keep[-6:])
           PY
       - name: 存回 rates.json
+        if: steps.hol.outputs.skip != 'true'
         run: bash scripts/push_generated.sh rates.json "更新臺灣銀行匯率"
