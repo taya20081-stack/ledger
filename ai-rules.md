@@ -19,3 +19,10 @@ AI 寫入時：
 - inbox 對機器人只寫不讀；每份新指令使用新的文件 ID。
 - 不要把使用者的持股、金額寫進這個公開 repo。
 - 新增指令種類時，同步更新 `index.html` 協定註解、`README.md` 與本檔。
+
+
+## 無名稱及應收應付款項的精確修改
+
+先搜尋原交易，優先以搜尋結果的 `record_id` 定位。有舊版工具欄位限制時可將原樣的 `record_selector` 放入 `name`。沒有識別碼時提供原日期、時間、帳戶、主分類、子分類、金額、交易類型。可修改日期、時間、名稱、商家及專案。恰好一筆符合時修改原記錄。
+
+以同一份預檢參數、`reference` 及 `approval` 送出，再用 `get_ledger_search_result` 讀取同一 `reference`。收到 `applied` 且 `app_verified: true` 才回報完成。查無或找到多筆時直接回報原因。

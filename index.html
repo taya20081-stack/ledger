@@ -829,7 +829,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.40';
+window.APP_VER='v3.0.41';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3094,6 +3094,7 @@ function receiptInboxDetails(x){
   return {lines};
 }
 const LEDGER_SEARCH_VERIFY_KEY={"key_ops":["verify"],"ext":true,"kty":"EC","x":"F-wQpjFJgfvVh3n66HKOVzJsQZTjGwAelHHcRnJ5vrk","y":"d0vNknfoGd9g2ALCbnfVYEwXgFIMulCBhbJIscVE1Rk","crv":"P-256"};
+const LEDGER_EDIT_ID=/^[A-Za-z0-9_-]{1,120}$/;
 const ledgerSearchDecode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const ledgerSearchEncode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes)));
 function fuzzyLedgerText(s){return String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu,'')}
@@ -3119,6 +3120,7 @@ function ledgerSearchRows(q,records,accounts){
     group_name:String(r.gn||'').slice(0,80),merchant:String(r.sh||'').slice(0,80),account:String(accounts.get(r.a)?.name||'').slice(0,80),
     project:String(r.p||'').slice(0,80),category:String(r.c||'').slice(0,80),subcategory:String(r.s||'').slice(0,80),
     amount:Math.abs(r.m),currency:r.cu||accounts.get(r.a)?.cur||'TWD',type:r.t,
+    ...(LEDGER_EDIT_ID.test(r.id||'')?{record_id:r.id,record_selector:'record:'+r.id}:{}),
     ...(r.hsc?{shares:recordedBuyShares(r,holdCodeOf(r)),stock_code:r.hsc}:{})}))};
 }
 // 持股使用既有的簽章查詢及加密回覆，只回傳指定組合的庫存資料。
@@ -3149,7 +3151,7 @@ function splitInboxLookup(reference,command,records,accounts){
   const reason=inboxInvalidReason(command);
   return {...rows,inbox_status:state,...(reason?{inbox_reason:reason}:{})};
 }
-async function signedLedgerSearch(doc,owner){
+async function signedLedgerEnvelope(doc,owner){
   const x=doc.data();
   if(!isChatGPTInboxId(doc.id)||typeof x.body!=='string'||x.body.length>3200||typeof x.sig!=='string'||x.sig.length!==88)return null;
   const verifyKey=await crypto.subtle.importKey('jwk',LEDGER_SEARCH_VERIFY_KEY,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
@@ -3157,23 +3159,33 @@ async function signedLedgerSearch(doc,owner){
   if(!valid)return null;
   const req=JSON.parse(x.body);
   if(req.id!==doc.id||req.owner!==owner||req.expires<=Date.now()||req.expires>Date.now()+1800000||
-    typeof req.key!=='string'||req.key.length!==64||!req.query||typeof req.query!=='object')return null;
+    typeof req.key!=='string'||!(/^[a-f0-9]{64}$/).test(req.key))return null;
   return req;
 }
-async function publishLedgerSearch(db,owner,req,result){
+async function signedLedgerSearch(doc,owner){
+  const req=await signedLedgerEnvelope(doc,owner);
+  return req?.query&&typeof req.query==='object'?req:null;
+}
+async function encryptLedgerReply(req,result){
   const keyBytes=Uint8Array.from(req.key.match(/../g),x=>parseInt(x,16));
   const key=await crypto.subtle.importKey('raw',keyBytes,'AES-GCM',false,['encrypt']);
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const enc=new TextEncoder();
   const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(req.id)},key,enc.encode(JSON.stringify(result)));
-  const entry={expires:req.expires,iv:ledgerSearchEncode(iv),data:ledgerSearchEncode(encrypted)};
+  return {expires:req.expires,iv:ledgerSearchEncode(iv),data:ledgerSearchEncode(encrypted)};
+}
+function ledgerReplyMap(snap,id,entry){
+  const prior=Object.entries(snap.data()?.chatgptSearchReplies||{}).filter(([key,v])=>key!==id&&v.expires>Date.now());
+  return Object.fromEntries([...prior.slice(-11),[id,entry]]);
+}
+async function publishLedgerSearch(db,owner,req,result){
+  const entry=await encryptLedgerReply(req,result);
   const ref=db.collection('users').doc(owner).collection('kv').doc('botinfo');
   await inboxDeadline(db.runTransaction(async tx=>{
     const snap=await tx.get(ref);
-    const prior=Object.entries(snap.data()?.chatgptSearchReplies||{}).filter(([id,v])=>id!==req.id&&v.expires>Date.now());
-    const replies=Object.fromEntries([...prior.slice(-11),[req.id,entry]]);
-    if(snap.exists)tx.update(ref,{chatgptSearchReplies:replies});
-    else tx.set(ref,{...botInfo(),chatgptSearchReplies:replies});
+    const chatgptSearchReplies=ledgerReplyMap(snap,req.id,entry);
+    if(snap.exists)tx.update(ref,{chatgptSearchReplies});
+    else tx.set(ref,{...botInfo(),chatgptSearchReplies});
   }));
 }
 function validTradeShares(shares){return typeof shares==='number'&&shares>0&&shares<=1e9&&Math.abs(shares*1e5-Math.round(shares*1e5))<1e-4}
@@ -3249,6 +3261,8 @@ function inboxInvalidReason(x){
     default:return '未知指令';
   }
 }
+// ChatGPT revise_record exact:1：驗證 body/sig，再以 ID 或完整原資料定位單筆。
+// 原交易、收件匣狀態和加密執行結果在同一筆 Firestore 交易中提交。
 // ChatGPT attach_to_split：將唯一符合的既有支出加入 target 群組，保留原帳戶與時間。
 // ChatGPT split_recover：target 是待核對的原多品項指令，補登沿用原分項 ID。
 // transfer（Claude 與 ChatGPT 共用）：a 為轉出帳戶 ID，a2 為轉入帳戶 ID，amt、cu、dt、tm 必填。
@@ -3272,6 +3286,12 @@ function processInbox(docs){
           await finishInbox(db,uid,doc.ref,pending);
           continue;
         }
+        const exact=doc.data()?.kind==='revise_record'&&doc.data()?.exact===1;
+        const queue=Cloud.q;
+        if(exact){
+          if(!await Cloud.waitForInboxSync(uid))continue;
+          if(Cloud.user?.uid!==uid||Cloud.db!==db||Cloud.q!==queue)return;
+        }
         token=crypto.randomUUID();
         const claim=await claimInbox(db,doc.ref,token);
         if(claim.state==='missing')continue;
@@ -3281,6 +3301,10 @@ function processInbox(docs){
           continue;
         }
         if(Cloud.user?.uid!==uid||Cloud.db!==db)return;
+        if(exact){
+          await applyExactInboxRevision(db,uid,claim.doc,token);
+          continue;
+        }
         const session={db,token,queue:Cloud.q,retain:isRetainedInbox(claim.doc)};
         const result=await executeInbox([claim.doc]);
         if(result==='applied'){
@@ -3646,6 +3670,79 @@ function validRevisionDay(day){
   const value=new Date(day+'T00:00:00Z');
   return Number.isFinite(+value)&&value.toISOString().slice(0,10)===day;
 }
+const LEDGER_EDIT_TYPES=['支出','收入','手續費','應收款項','應付款項'];
+const validRevisionTime=time=>typeof time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
+function exactInboxRevision(req,month){
+  const {target:t,changes}=req;
+  const fail=(status,reason)=>({status,reason,app_verified:false});
+  if(!D.acct.has(t.a))return fail('invalid_edit','原帳戶不存在');
+  const byId=t.id!==undefined;
+  const matches=[];
+  for(const [id,value] of Object.entries(month)){
+    if(byId&&id!==t.id)continue;
+    const r=typeof value==='string'?JSON.parse(value):value;
+    if(!r||r.x||r.id!==id||!LEDGER_EDIT_TYPES.includes(r.t)||r.dt!==t.dt||r.tm!==t.tm||r.a!==t.a||
+       Math.abs(r.m)!==t.amount||(t.n!==undefined?(r.n||'')!==t.n:!byId&&!!r.n)||
+       (t.c!==undefined&&r.c!==t.c)||(t.s!==undefined&&(r.s||'')!==t.s)||(t.t!==undefined&&r.t!==t.t))continue;
+    matches.push(r);
+  }
+  if(!matches.length)return fail('no_match','找不到符合原始條件的交易');
+  if(matches.length!==1)return fail('multiple_matches','找到 '+matches.length+' 筆符合原始條件的交易');
+  const [r]=matches;
+  if(r.k||r.g)return fail('invalid_edit','成對或分組交易須使用原有整組修改流程');
+  const updated={...r,...changes,u:Math.max(Date.now(),(r.u||0)+2)};
+  return {status:'applied',app_verified:true,updated,original_date:r.dt,original_time:r.tm};
+}
+function validExactRevision(req){
+  const t=req?.target,c=req?.changes;
+  if(!t||!c||!validRevisionDay(t.dt)||!validRevisionTime(t.tm)||typeof t.a!=='string'||!t.a||
+     !Number.isFinite(t.amount)||t.amount<=0||(t.id!==undefined&&(typeof t.id!=='string'||!LEDGER_EDIT_ID.test(t.id)))||
+     (t.t!==undefined&&!LEDGER_EDIT_TYPES.includes(t.t))||(t.id===undefined&&(!t.t||!t.c||typeof t.s!=='string'))||
+     ['n','c','s'].some(k=>t[k]!==undefined&&(typeof t[k]!=='string'||t[k].length>80)))return false;
+  const limits={n:80,sh:60,p:60};
+  const entries=Object.entries(c);
+  return entries.length>0&&entries.every(([key,value])=>{
+    if(key==='dt')return validRevisionDay(value);
+    if(key==='tm')return validRevisionTime(value);
+    return Object.hasOwn(limits,key)&&typeof value==='string'&&value.length<=limits[key];
+  });
+}
+async function applyExactInboxRevision(db,owner,doc,token){
+  const req=await signedLedgerEnvelope(doc,owner).catch(()=>null);
+  if(!validExactRevision(req)){
+    await updateInboxClaim(db,doc.ref,token,'invalid');
+    return;
+  }
+  const userPath='users/'+owner;
+  const fromMonth=req.target.dt.slice(0,7),toMonth=(req.changes.dt||req.target.dt).slice(0,7);
+  const originalRef=db.doc(userPath+'/'+MCOL+'/'+fromMonth);
+  const destinationRef=toMonth===fromMonth?originalRef:db.doc(userPath+'/'+MCOL+'/'+toMonth);
+  const replyRef=db.doc(userPath+'/kv/botinfo');
+  await inboxDeadline(db.runTransaction(async tx=>{
+    const command=await tx.get(doc.ref);
+    const marker=command.data()?._ledgerInbox;
+    if(marker?.token!==token||marker.state!=='processing')return;
+    if(Cloud.user?.uid!==owner||Cloud.db!==db)throw new Error('帳本連線已變更');
+    const original=await tx.get(originalRef);
+    const info=await tx.get(replyRef);
+    const {updated,...result}=exactInboxRevision(req,original.data()?.r||{});
+    const reply={kind:'exact_record_edit',...result,app_version:window.APP_VER};
+    if(updated)Object.assign(reply,{record_id:updated.id,date:updated.dt,time:updated.tm,
+      amount:Math.abs(updated.m),category:updated.c,subcategory:updated.s||'',type:updated.t});
+    const entry=await encryptLedgerReply(req,reply);
+    if(updated){
+      const write=(ref,row)=>tx.set(ref,{r:{[row.id]:JSON.stringify(row)}},
+        {mergeFields:[new firebase.firestore.FieldPath('r',row.id)]});
+      if(fromMonth!==toMonth)write(originalRef,{id:updated.id,x:1,dt:req.target.dt,u:updated.u-1});
+      write(destinationRef,updated);
+    }
+    const chatgptSearchReplies=ledgerReplyMap(info,req.id,entry);
+    if(info.exists)tx.update(replyRef,{chatgptSearchReplies});
+    else tx.set(replyRef,{...botInfo(),chatgptSearchReplies});
+    tx.update(doc.ref,{_ledgerInbox:{token,state:updated?'completed':'invalid',at:firebase.firestore.FieldValue.serverTimestamp()}});
+  }));
+}
+
 async function reviseInboxRecord(x,doc){
   if(!isRetainedInbox(doc)||!['edit','delete','refund'].includes(x.op)||!['single','group'].includes(x.scope)||
      !validRevisionDay(x.dt)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.tm)||!Number.isFinite(x.ga)||x.ga<=0||
