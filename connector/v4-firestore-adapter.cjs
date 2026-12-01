@@ -21,7 +21,7 @@ function createRestStore({owner, idToken, fetch: request = globalThis.fetch}) {
     return collection + '/' + id;
   };
 
-  async function rest(path, body, {allowMissing = false} = {}) {
+  async function rest(path, body, {allowMissing = false, stage} = {}) {
     const options = {
       headers: {authorization: 'Bearer ' + idToken},
       signal: AbortSignal.timeout(8000),
@@ -38,6 +38,7 @@ function createRestStore({owner, idToken, fetch: request = globalThis.fetch}) {
       const error = new Error('Firestore request failed');
       error.code = details.error?.status;
       error.httpStatus = response.status;
+      error.stage = stage;
       throw error;
     }
     return response.json();
@@ -54,19 +55,19 @@ function createRestStore({owner, idToken, fetch: request = globalThis.fetch}) {
     },
     async readMonth(expectedOwner, month) {
       checkOwner(expectedOwner);
-      return records(await rest('/' + root + '/' + monthPath(month), undefined, {allowMissing:true}));
+      return records(await rest('/' + root + '/' + monthPath(month), undefined, {allowMissing:true,stage:'readback'}));
     },
     async transaction(expectedOwner, fn) {
       checkOwner(expectedOwner);
-      const {transaction} = await rest(':beginTransaction', {options:{readWrite:{}}});
+      const {transaction} = await rest(':beginTransaction', {options:{readWrite:{}}},{stage:'begin_transaction'});
       if (!transaction) throw new Error('Missing transaction token');
       const reads = new Map();
       let stagedWrites;
       let committed = false;
-      async function read(path) {
+      async function read(path,stage) {
         if (!reads.has(path)) {
           const document = name(path);
-          const results = await rest(':batchGet', {documents:[document], transaction});
+          const results = await rest(':batchGet', {documents:[document], transaction},{stage});
           const result = results.find(row => row?.found?.name === document || row?.missing === document);
           if (!result) throw new Error('Missing transaction read result');
           reads.set(path, result.found ?? null);
@@ -74,24 +75,24 @@ function createRestStore({owner, idToken, fetch: request = globalThis.fetch}) {
         return reads.get(path);
       }
       async function catalog(field) {
-        const document = await read('kv/botinfo');
+        const document = await read('kv/botinfo','read_catalog');
         return JSON.parse(document?.fields?.[field]?.stringValue ?? 'null');
       }
       try {
         const result = await fn({
           async receipt(id) {
-            const document = await read(referencePath('direct_receipts',id));
+            const document = await read(referencePath('direct_receipts',id),'read_receipt');
             return document ? JSON.parse(document.fields.json.stringValue) : null;
           },
           async legacyExists(id) {
-            return Boolean(await read(referencePath('inbox',id)));
+            return Boolean(await read(referencePath('inbox',id),'read_inbox'));
           },
           async accounts() {
             return new Map((await catalog('accts')).map(account => [account.id,account]));
           },
           categories: () => catalog('cats'),
           async month(month) {
-            return records(await read(monthPath(month)));
+            return records(await read(monthPath(month),'read_month'));
           },
           async write(rows, receipt) {
             if (stagedWrites) throw new Error('Transaction already staged');
@@ -115,7 +116,7 @@ function createRestStore({owner, idToken, fetch: request = globalThis.fetch}) {
           },
         });
         if (stagedWrites) {
-          await rest(':commit', {transaction,writes:stagedWrites});
+          await rest(':commit', {transaction,writes:stagedWrites},{stage:'commit'});
           committed = true;
         }
         return result;

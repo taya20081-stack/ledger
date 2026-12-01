@@ -70,14 +70,17 @@ async function execute(store,owner,req,{attempts=3,now=Date.now()}={}){
     return result;
    });
    break;
-  }catch(e){if(e?.code==='PERMISSION_DENIED')return {...fail('permission_denied','Firestore denied the operation'),reference:req.reference};if(!store.isTransient(e))break;}
+  }catch(e){if(e?.code==='PERMISSION_DENIED')return {
+   ...fail('permission_denied','Firestore denied the operation'),reference:req.reference,
+   ...(e.stage?{stage:e.stage}:{}),
+  };if(!store.isTransient(e))break;}
  }
  if(!receipt)return {...fail('unconfirmed','Transaction outcome unknown; retry same reference only'),reference:req.reference};
  if(receipt.status!=='committed')return receipt;
  try{
   for(const w of receipt.writes){const month=await store.readMonth(owner,w.month);let actual=month[w.row.id];if(typeof actual==='string')actual=JSON.parse(actual);if(!actual||digest(actual)!==digest(w.row))return fail('committed_unverified','Record readback differs');}
   return {status:'applied',verified:true,reference:req.reference,recordIds:receipt.writes.filter(w=>req.operation==='delete'||!w.row.x).map(w=>w.row.id)};
- }catch{return fail('committed_unverified','Server readback failed');}
+ }catch(error){return {...fail('committed_unverified','Server readback failed'),reference:req.reference,...(error.stage?{stage:error.stage}:{})};}
 }
 function search(q,records,accounts){
  const norm=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu,'');
