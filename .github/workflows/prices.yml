@@ -20,8 +20,6 @@ concurrency:   # 外部排程與 GitHub 排程同時觸發時排隊執行，避�
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    outputs:
-      skip: ${{ steps.hol.outputs.skip }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: 台灣國定假日判斷（假日整個流程略過：台股、美股、黃金、匯率）
@@ -217,5 +215,5 @@ jobs:
         run: bash scripts/push_generated.sh prices.json "更新股票與黃金牌價"
   rates:   # 股價、金價存好之後接著更新匯率，同一個排程就能更新三項（股價失敗也照樣更新匯率，被取消則不跑）
     needs: fetch
-    if: ${{ !cancelled() && needs.fetch.outputs.skip != 'true' }}
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/rates.yml
