@@ -829,7 +829,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v3.0.42';
+window.APP_VER='v3.0.43';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3693,7 +3693,7 @@ function exactInboxRevision(req,month){
   if(!matches.length)return fail('no_match','找不到符合原始條件的交易');
   if(matches.length!==1)return fail('multiple_matches','找到 '+matches.length+' 筆符合原始條件的交易');
   const [r]=matches;
-  if(r.k||r.g)return fail('invalid_edit','成對或分組交易須使用原有整組修改流程');
+  if(r.k||(r.g&&!Object.keys(changes).every(k=>k==='sh'||k==='p'||k==='n')))return fail('invalid_edit','成對或分組交易須使用原有整組修改流程');
   const updated={...r,...changes,u:Math.max(Date.now(),(r.u||0)+2)};
   return {status:'applied',app_verified:true,updated,original_date:r.dt,original_time:r.tm};
 }
@@ -3757,7 +3757,8 @@ async function reviseInboxRecord(x,doc){
   const matches=D.live.filter(r=>r.dt===x.dt&&r.tm===x.tm&&r.a===x.a&&!r.k&&
     ['支出','收入','手續費'].includes(r.t)&&(r.n||r.s)===x.n);
   const groups=new Set(matches.map(r=>r.g).filter(Boolean));
-  const singles=matches.filter(r=>!r.g&&Math.abs(raw(r))===x.ga);
+  const itemMetadataOnly=x.op==='edit'&&x.sh!==undefined&&x.ndt===undefined&&x.na===undefined;
+  const singles=matches.filter(r=>(!r.g||itemMetadataOnly)&&Math.abs(raw(r))===x.ga);
   const rows=x.scope==='group'?(groups.size===1?D.groups.get([...groups][0])||[]:[]):singles;
   if((x.scope==='group'?rows.length<2:rows.length!==1)||rows.some(r=>r.a!==x.a||r.k||r.dt!==x.dt||r.tm!==x.tm||
     !['支出','收入','手續費'].includes(r.t)||(r.cu||source.cur)!==(rows[0].cu||source.cur))||
