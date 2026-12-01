@@ -829,7 +829,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.0';
+window.APP_VER='v4.0.1';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -909,7 +909,7 @@ const DB={db:null,mem:false,
 };
 
 /* ================= state ================= */
-const S={recs:[],byId:new Map(),accts:[],cats:null,budgets:{total:0,cats:{},u:0},rules:[],tpls:[],
+const S={recs:[],byId:new Map(),actlog:[],accts:[],cats:null,budgets:{total:0,cats:{},u:0},rules:[],tpls:[],
   rates:{r:{...DEFAULT_RATES},at:'2026-11-04',src:'臺灣銀行牌告即期中價（預設）',u:0},
   settings:{theme:'light',excl:[],lastBackup:0,sample:0,hideZero:0,showArch:0,u:0},
   view:'home',stack:[],month:TODAY().slice(0,7),day:TODAY(),calCol:false,stat:{kind:'exp',mode:'M',anchor:TODAY(),from:'',to:'',cat:null},
@@ -1044,11 +1044,14 @@ function mutate(add=[],del=[],ruleUpdate){
     }):()=>DB.putRecs(rows);
     return localWrite(write,'記錄未能寫入此裝置').then(async()=>{
       if(rules){S.rules=rules;S.kvu.rules=ruleVersion}
+      const logRows=[];
       for(const r of rows){
         const old=S.byId.get(r.id);
+        logRows.push({old:old?{...old}:null,r:{...r}});
         if(old){Object.keys(old).forEach(k=>delete old[k]);Object.assign(old,r)}
         else{S.recs.push(r);S.byId.set(r.id,r)}
       }
+      actLogAdd(logRows);
       ensureCats();recompute();
       // 本機交易已完成。雲端上傳由 Cloud 的佇列另行處理。
       if(window.Cloud){
@@ -1060,6 +1063,71 @@ function mutate(add=[],del=[],ruleUpdate){
   });
   recordWrites=pending.catch(()=>{});
   return pending;
+}
+
+/* ================= 最近修改紀錄（只存本機，不同步） =================
+   mutate 寫入時比對新舊記錄，產生「來源／動作／金額」摘要，保留最近 ACT_MAX 筆，供通知面板顯示。
+   同一次寫入中屬於同一組（g）的多品項只算一筆；週期規則自動產生的記錄不列入。
+   來源：processInbox 執行期間為 claude／chatgpt，其餘依記錄的 tg 判斷，無則為手動。 */
+const ACT_MAX=30;
+let actSource='';
+const ACT_SRC={claude:'Claude',chatgpt:'ChatGPT',ap:'Apple Pay 捷徑','':'手動'};
+const ACT_NAME={add:'新增',edit:'修改',del:'刪除'};
+const ACT_STATE={processing:'處理中',completed:'已完成',invalid:'無效',review:'待核對'};
+function actChanged(a,b){return['dt','tm','a','t','c','s','m','f','d','n','sh','p','ds','cu','xr'].some(k=>(a[k]??'')!==(b[k]??''))}
+function actLogAdd(changes){
+  try{
+    const groups=new Map();
+    for(const {old,r} of changes){
+      const gone=!!r.x;
+      const base=gone?old:r;
+      if(!base||base.x||!(base.n||base.c||base.m))continue;
+      if(!gone&&old&&!old.x&&!actChanged(old,r))continue;
+      if(base.tg==='autoload'||(typeof ruleTag==='function'&&ruleTag(base)))continue;
+      if(base.t==='轉入'&&base.k&&changes.some(q=>q.r.k===base.k&&q.r.t==='轉出'))continue;
+      const act=gone?'del':(old&&!old.x?'edit':'add');
+      const key=base.g?'g:'+base.dt+'|'+base.g:'r:'+base.id;
+      const v=base.t==='轉出'?Math.abs(val(base)):val(base);
+      let e=groups.get(key);
+      if(!e){
+        const tag=actSource||(['claude','chatgpt','ap'].includes(base.tg)?base.tg:'');
+        e={u:Date.now(),src:tag,act,dt:base.dt,tm:base.tm||'',n:base.sh&&base.g?base.sh:(base.n||base.c||''),cnt:0,m:0,a:base.a,cu:base.cu||'',tr:base.t==='轉出'?1:0,st:'completed'};
+        groups.set(key,e);
+      }
+      e.cnt++;e.m=r2(e.m+v);
+      if(e.act!==act)e.act='edit';
+    }
+    if(!groups.size)return;
+    S.actlog=[...groups.values()].reverse().concat(S.actlog||[]).slice(0,ACT_MAX);
+    DB.putKV('actlog',S.actlog).catch(()=>{});
+  }catch(e){console.error(e)}
+}
+function recentActivity(limit=5){
+  const out=(S.actlog||[]).map(e=>({...e}));
+  for(const x of Cloud.inboxSplits||[]){
+    let st=x._ledgerInbox?.state||'processing';
+    if(st==='completed'||(st==='review'&&x.reference&&hasSplitRecords('ib_'+x.reference)))continue;
+    const at=x._ledgerInbox?.at?.toMillis?.();
+    if(st==='processing'&&at&&Date.now()-at>120000)st='review';
+    let lines=0;try{const q=typeof x.sp==='string'?JSON.parse(x.sp):x.sp;if(Array.isArray(q))lines=q.length}catch(e){}
+    out.push({u:at||Date.now(),src:'chatgpt',act:'add',dt:x.dt||'',tm:x.tm||'',n:x.sh||x.n||'',cnt:lines||1,
+      m:Number.isFinite(x.amt)?(x.kind==='exp'?-x.amt:x.amt):0,a:x.a,cu:x.cu||'',tr:0,st});
+  }
+  return out.sort((a,b)=>b.u-a.u).slice(0,limit);
+}
+function recentActivityHTML(){
+  const list=recentActivity(5);
+  const body=list.length?list.map(e=>{
+    const d=new Date(e.u),p=n=>String(n).padStart(2,'0');
+    const when=p(d.getMonth()+1)+'/'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
+    const acct=D.acct.get(e.a)?.name||'';
+    const cur=e.cu||D.acct.get(e.a)?.cur||'TWD';
+    const name=(e.cnt>1?e.n+'（'+e.cnt+' 項）':e.n)||'（無品名）';
+    const amt=e.tr?money(Math.abs(e.m),cur):money(Math.abs(e.m),cur,false);
+    const cls=e.tr?'':e.m<0?' neg':' pos';
+    return `<div class="note" data-act-log="${e.act}" data-act-state="${e.st}"><div class="grow"><b>${esc(name)}</b><span class="pill">${ACT_NAME[e.act]||''}</span><span class="pill">${ACT_STATE[e.st]||''}</span><br><small class="num">${when} · ${esc(ACT_SRC[e.src]??'手動')} · 日期 ${esc((e.dt||'').slice(5).replace('-','/'))}${acct?' · '+esc(acct):''}</small></div><span class="num${cls}">${amt}</span></div>`;
+  }).join(''):'<div class="empty" style="padding:12px 0">尚無紀錄（更新後新增或修改的才會顯示）</div>';
+  return `<div class="lbl">最近修改的五筆紀錄</div>${body}`;
 }
 
 /* ================= recurring & installments ================= */
@@ -2771,7 +2839,7 @@ async function boot(){
   shell.innerHTML=`<main class="shell" id="main"><header class="top"><span class="seal">帳</span><h1>存摺記帳</h1></header><div class="empty">載入中…</div></main>
   <nav class="tabbar" aria-label="主選單"><button class="tab" data-act="tab" data-v="home" aria-label="記錄">${IC.list}<span class="tl">記錄</span></button><button class="tab" data-act="tab" data-v="accts" aria-label="帳戶">${IC.wallet}<span class="tl">帳戶</span></button><button class="tab add" data-act="add" aria-label="記一筆"><span class="plus">${IC.plus}</span></button><button class="tab" data-act="tab" data-v="stats" aria-label="統計">${IC.chart}<span class="tl">統計</span></button><button class="tab" data-act="tab" data-v="more" aria-label="更多">${IC.more}<span class="tl">更多</span></button></nav>`;
   await DB.open();
-  try{const{recs,kv}=await DB.load();S.recs=recs;for(const k of['accts','cats','budgets','rules','tpls','rates','sellers'])if(kv[k])S[k]=kv[k];if(kv.settings)S.settings={...S.settings,...kv.settings};S.kvu=kv.kvu||{};S.cloudCfg=kv.cloudCfg||null}catch(e){DB.mem=true}
+  try{const{recs,kv}=await DB.load();S.recs=recs;for(const k of['accts','cats','budgets','rules','tpls','rates','sellers'])if(kv[k])S[k]=kv[k];if(kv.settings)S.settings={...S.settings,...kv.settings};S.kvu=kv.kvu||{};S.cloudCfg=kv.cloudCfg||null;S.actlog=Array.isArray(kv.actlog)?kv.actlog:[]}catch(e){DB.mem=true}
   if(!S.cats)S.cats=defaultCats();S.rates.r={...DEFAULT_RATES,...S.rates.r};
   S.byId=new Map(S.recs.map(r=>[r.id,r]));ensureCats();applyTheme();recompute();S.ready=true;render();holdSyncSoon();setTimeout(()=>fixOsGroups().catch(()=>{}),1500);
   try{await runRules();await runAutoload();render(true)}catch(e){}
@@ -3306,11 +3374,14 @@ function processInbox(docs){
         }
         if(Cloud.user?.uid!==uid||Cloud.db!==db)return;
         if(exact){
-          await applyExactInboxRevision(db,uid,claim.doc,token);
+          actSource=inboxCommandSource(doc.id,claim.doc.data()||{});
+          try{await applyExactInboxRevision(db,uid,claim.doc,token)}finally{actSource=''}
           continue;
         }
         const session={db,token,queue:Cloud.q,retain:isRetainedInbox(claim.doc)};
-        const result=await executeInbox([claim.doc]);
+        actSource=inboxCommandSource(doc.id,claim.doc.data()||{});
+        let result;
+        try{result=await executeInbox([claim.doc])}finally{actSource=''}
         if(result==='applied'){
           inboxAwaitingCloud.set(key,session);
           await finishInbox(db,uid,doc.ref,session);
@@ -4818,7 +4889,7 @@ Object.assign(ACT,{
   'home-proj-set':async el=>{S.settings.homeProj=el.dataset.p;await saveKV('settings');closeSheet();render(true)},
   'home-proj-stat':el=>{closeSheet();push('project',el.dataset.p)},
   notif:()=>{const h=reminders();const splits=inboxSplitSummary(Cloud.inboxSplits);const cl=!window.__ARTIFACT__?`<div class="note" id="notif-inbox-status"><div class="grow">雲端同步：<span data-inbox-cloud>${esc(Cloud.label())}</span><br><small style="display:block">共用 Firestore 收件匣：<span data-inbox-shared>${esc(inboxSharedStatus())}</span></small><small data-inbox-splits aria-live="polite" style="white-space:pre-line"${splits?'':' hidden'}>${esc(splits)}</small>${Object.entries(INBOX_SOURCES).map(([source,label])=>`<small style="display:block">${label}：<span data-inbox-source="${source}">${esc(inboxConnectionStatus(Cloud))}</span></small>`).join('')}</div><button class="btn sm" data-act="notif-cloud">設定</button></div>`:'';
-    const ph=pendHTML();openSheet('通知',`<div class="stack">${ph}${h||(ph?'':'<div class="empty" style="padding:20px 0">目前沒有待辦提醒</div>')}${cl}</div>`);if(cl&&Cloud.online)Cloud.pollInbox()},
+    const ph=pendHTML();openSheet('通知',`<div class="stack">${ph}${h||(ph?'':'<div class="empty" style="padding:20px 0">目前沒有待辦提醒</div>')}${recentActivityHTML()}${cl}</div>`);if(cl&&Cloud.online)Cloud.pollInbox()},
   'notif-cloud':()=>{closeSheet();push('cloud')}
 });
 function calMove(d){if(S.calCol){setDay(addDays(S.day,7*d));return}
