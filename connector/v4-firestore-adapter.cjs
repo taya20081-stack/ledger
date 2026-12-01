@@ -59,70 +59,80 @@ function createRestStore({owner, idToken, fetch: request = globalThis.fetch}) {
     },
     async transaction(expectedOwner, fn) {
       checkOwner(expectedOwner);
-      const {transaction} = await rest(':beginTransaction', {options:{readWrite:{}}},{stage:'begin_transaction'});
-      if (!transaction) throw new Error('Missing transaction token');
       const reads = new Map();
       let stagedWrites;
-      let committed = false;
+
       async function read(path,stage) {
         if (!reads.has(path)) {
-          const document = name(path);
-          const results = await rest(':batchGet', {documents:[document], transaction},{stage});
-          const result = results.find(row => row?.found?.name === document || row?.missing === document);
-          if (!result) throw new Error('Missing transaction read result');
-          reads.set(path, result.found ?? null);
+          const document = await rest('/' + root + '/' + path,undefined,{allowMissing:true,stage});
+          if (document && (document.name !== name(path) || typeof document.updateTime !== 'string' || !document.updateTime)) {
+            throw new Error('Missing or invalid Firestore document version');
+          }
+          reads.set(path,document);
         }
         return reads.get(path);
       }
+
+      function precondition(path) {
+        if (!reads.has(path)) throw new Error('Missing Firestore precondition');
+        const document = reads.get(path);
+        return document ? {updateTime:document.updateTime} : {exists:false};
+      }
+
       async function catalog(field) {
         const document = await read('kv/botinfo','read_catalog');
         return JSON.parse(document?.fields?.[field]?.stringValue ?? 'null');
       }
-      try {
-        const result = await fn({
-          async receipt(id) {
-            const document = await read(referencePath('direct_receipts',id),'read_receipt');
-            return document ? JSON.parse(document.fields.json.stringValue) : null;
-          },
-          async legacyExists(id) {
-            return Boolean(await read(referencePath('inbox',id),'read_inbox'));
-          },
-          async accounts() {
-            return new Map((await catalog('accts')).map(account => [account.id,account]));
-          },
-          categories: () => catalog('cats'),
-          async month(month) {
-            return records(await read(monthPath(month),'read_month'));
-          },
-          async write(rows, receipt) {
-            if (stagedWrites) throw new Error('Transaction already staged');
-            const byMonth = new Map();
-            for (const {month,row} of rows) {
-              const path = monthPath(month);
-              if (!reads.has(path) || !safeId(row.id)) throw new Error('Invalid write target');
-              if (!byMonth.has(path)) byMonth.set(path, {});
-              const fields = byMonth.get(path);
-              if (Object.hasOwn(fields,row.id)) throw new Error('Repeated record ID');
-              Object.defineProperty(fields,row.id,{value:{stringValue:JSON.stringify(row)},enumerable:true});
+
+      const result = await fn({
+        async receipt(id) {
+          const document = await read(referencePath('direct_receipts',id),'read_receipt');
+          return document ? JSON.parse(document.fields.json.stringValue) : null;
+        },
+        async legacyExists(id) {
+          return Boolean(await read(referencePath('inbox',id),'read_inbox'));
+        },
+        async accounts() {
+          return new Map((await catalog('accts')).map(account => [account.id,account]));
+        },
+        categories: () => catalog('cats'),
+        overseasShops: () => catalog('os'),
+        async month(month) {
+          return records(await read(monthPath(month),'read_month'));
+        },
+        async write(rows, receipt) {
+          if (stagedWrites) throw new Error('Transaction already staged');
+          const byMonth = new Map();
+          for (const {month,row} of rows) {
+            const path = monthPath(month);
+            if (!reads.has(path) || !safeId(row.id)) throw new Error('Invalid write target');
+            if (!byMonth.has(path)) byMonth.set(path,{});
+            const fields = byMonth.get(path);
+            if (Object.hasOwn(fields,row.id)) throw new Error('Repeated record ID');
+            Object.defineProperty(fields,row.id,{value:{stringValue:JSON.stringify(row)},enumerable:true});
+          }
+          stagedWrites = Array.from(byMonth,([path,fields])=>({
+            update:{name:name(path),fields:{r:{mapValue:{fields}}}},
+            updateMask:{fieldPaths:Object.keys(fields).map(id=>'r.`'+id+'`')},
+            currentDocument:precondition(path),
+          }));
+          const receiptPath=referencePath('direct_receipts',receipt.reference);
+          if (!reads.has(receiptPath) || reads.get(receiptPath)) throw new Error('Receipt already exists or was unread');
+          stagedWrites.push({
+            update:{name:name(receiptPath),fields:{json:{stringValue:JSON.stringify(receipt)}}},
+            currentDocument:{exists:false},
+          });
+          // Confirm read-only documents inside the same commit, including any
+          // inbox command inserted between the initial check and this write.
+          for (const path of reads.keys()) {
+            if(!byMonth.has(path) && path!==receiptPath) {
+              stagedWrites.push({verify:name(path),currentDocument:precondition(path)});
             }
-            stagedWrites = Array.from(byMonth, ([path, fields]) => ({
-              update: {name:name(path),fields:{r:{mapValue:{fields}}}},
-              updateMask: {fieldPaths:Object.keys(fields).map(id => 'r.`' + id + '`')},
-            }));
-            stagedWrites.push({
-              update: {name:name(referencePath('direct_receipts',receipt.reference)),fields:{json:{stringValue:JSON.stringify(receipt)}}},
-              currentDocument: {exists:false},
-            });
-          },
-        });
-        if (stagedWrites) {
-          await rest(':commit', {transaction,writes:stagedWrites},{stage:'commit'});
-          committed = true;
-        }
-        return result;
-      } finally {
-        if (!committed) await rest(':rollback', {transaction}).catch(() => {});
-      }
+          }
+        },
+      });
+      if (stagedWrites) await rest(':commit',{writes:stagedWrites},{stage:'commit'});
+      return result;
     },
   };
 }
