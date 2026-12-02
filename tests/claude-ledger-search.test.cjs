@@ -15,17 +15,12 @@ test('Claude requires a date or a complete date range before making any service 
   }
 });
 
-const grantFor=(month,expires)=>Response.json({fields:{month:{stringValue:month},expiresAt:{timestampValue:new Date(expires).toISOString()}}});
-
-test('Claude reads only the granted month document, returns five matches and logs the read',async()=>{
-  const now=Date.parse('2024-02-29T12:00:00+08:00');
-  const paths=[];let logged=null;
+test('Claude reads only the specified month document and returns five distinct matches',async()=>{
+  const paths=[];
   const result=await readLedger({month:'2024-02',merchant:'測試商家'},env,async (url,options)=>{
-    assert.equal(options.headers.authorization,'Bearer '+env.FIREBASE_ID_TOKEN);
-    if (url.endsWith(':commit')) {logged=JSON.parse(options.body);return Response.json({})}
     assert.equal(options.method,undefined);
+    assert.equal(options.headers.authorization,'Bearer '+env.FIREBASE_ID_TOKEN);
     paths.push(new URL(url).pathname.split('/users/'+owner)[1]);
-    if (url.endsWith('/ai_grants/claude')) return grantFor('2024-02',now+30*60e3);
     if (url.endsWith('/kv/botinfo')) return Response.json({fields:{accts:{stringValue:'[]'}}});
     assert.ok(url.endsWith('/mon/2024-02'));
     const records=Object.fromEntries(Array.from({length:6},(_,index)=>{
@@ -33,35 +28,26 @@ test('Claude reads only the granted month document, returns five matches and log
       return [id,{stringValue:JSON.stringify({id,dt:'2024-02-29',tm:'12:34',n:'測試商品',sh:'測試商家',m:-100})}];
     }));
     return Response.json({fields:{r:{mapValue:{fields:records}}}});
-  },now);
+  },Date.parse('2024-02-29T12:00:00+08:00'));
   assert.equal(result.verified,true);
   assert.equal(result.total,6);
   assert.equal(result.rows.length,5);
-  assert.equal(result.read_logged,true);
-  assert.deepEqual(paths,['/ai_grants/claude','/kv/botinfo','/mon/2024-02']);
-  assert.deepEqual(logged.writes[0].update.fields,{bot:{stringValue:'claude'},month:{stringValue:'2024-02'}});
-  assert.equal(logged.writes[0].updateTransforms[0].setToServerValue,'REQUEST_TIME');
+  assert.deepEqual(paths,['/kv/botinfo','/mon/2024-02']);
 });
 
-test('Claude does not read the ledger without a matching, unexpired grant',async()=>{
-  const now=Date.parse('2026-12-01T00:30:00+08:00');
-  const tooMany=()=>assert.fail('Unexpected request for a multi-month range');
-  assert.equal((await readLedger({from:'2026-11-30',to:'2026-12-01'},env,tooMany,now)).status,'date_range_too_large');
-  for (const grant of [
-    ()=>new Response('',{status:404}),                        // 沒有授權
-    ()=>grantFor('2026-11',now+60e3),                          // 授權的是別的月份
-    ()=>grantFor('2026-12',now-1000),                          // 已過期
-    ()=>new Response('',{status:403}),                         // 規則拒絕讀授權
-  ]) {
-    const paths=[];
-    const result=await readLedger({date:'2026-12-01'},env,async url=>{
-      paths.push(new URL(url).pathname.split('/users/'+owner)[1]);
-      if (url.endsWith('/ai_grants/claude')) return grant();
-      assert.fail('Ledger read without a grant: '+url);
-    },now);
-    assert.equal(result.status,'grant_required');
-    assert.equal(result.month,'2026-12');
-    assert.match(result.message,/請使用者先在 App/);
-    assert.deepEqual(paths,['/ai_grants/claude']);
-  }
+test('Claude reads only M-3 to M+3 in Taiwan time and at most seven months',async()=>{
+  const request=()=>assert.fail('Unexpected request outside the readable window');
+  const now=Date.parse('2026-12-01T00:30:00+08:00'); // UTC 仍是 11/30，台灣已是 12/01
+  assert.equal((await readLedger({from:'2026-09-01',to:'2027-04-01'},env,request,now)).status,'date_range_too_large');
+  const window={status:'date_out_of_window',allowed_months:['2026-09','2027-03']};
+  assert.deepEqual(await readLedger({month:'2026-08'},env,request,now),window);
+  assert.deepEqual(await readLedger({date:'2027-04-01'},env,request,now),window);
+  const paths=[];
+  const result=await readLedger({from:'2026-09-01',to:'2027-03-31'},env,async url=>{
+    paths.push(new URL(url).pathname.split('/users/'+owner)[1]);
+    if (url.endsWith('/kv/botinfo')) return Response.json({fields:{accts:{stringValue:'[]'}}});
+    return Response.json({fields:{}});
+  },now);
+  assert.equal(result.status,'found');
+  assert.deepEqual(paths.sort(),['/kv/botinfo',...['2026-09','2026-10','2026-11','2026-12','2027-01','2027-02','2027-03'].map(m=>'/mon/'+m)]);
 });

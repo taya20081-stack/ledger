@@ -1,12 +1,12 @@
 // ============================================================================
 // 存摺記帳 Firestore 規則【草案，尚未發布】
 //
-// 「按月授權讀取」：機器人平時讀不到任何 mon/{月份}。只有擁有者在 App 的通知面板按「授權讀取」，
-// 寫入 users/{uid}/ai_grants/{claude|chatgpt}（month＋expiresAt）後，對應的機器人才可在有效期內 get 該月份。
+// 「近 7 個月視窗」：機器人（Claude、ChatGPT）不需 App 授權，可隨時 get 台灣時間「當月 M 前後 3 個月」
+// （M-3 到 M+3，共 7 個月）的 mon/{月份}；範圍外一律拒絕。月份以伺服器時間（request.time＋8 小時）計算。
 // 正式環境目前已發布的規則不在 repo 內，所以：
 //   1. 發布前，先在 Firebase 主控台把現行規則和本檔逐段比對（步驟見 firebase/PUBLISH.md）。
-//   2. 本檔要改變的只有：mon 的機器人 get 改成看授權、新增 ai_grants 與 ai_reads 兩段、新增 grantOk() 函式；
-//      舊草案的 twNow()、ym()、inWindow() 不再使用。其他路徑照現有行為重現；若現行規則不同，以現行規則為準。
+//   2. 本檔要改變的只有：mon 的機器人 get 改成 7 個月視窗（inWindow）、移除 ai_grants 與 ai_reads 兩段、
+//      移除 grantOk()／botGrantOk()。其他路徑照現有行為重現；若現行規則不同，以現行規則為準。
 //   3. 四個 UID 預留位置必須換成真實 UID。沒換時機器人會被擋住（安全失敗），擁有者（App）不受影響。
 // 不要把真實 UID 提交進這個公開 repo；只在主控台的規則編輯器內填入。
 // ============================================================================
@@ -24,15 +24,17 @@ service cloud.firestore {
     function actionsBot()     { return request.auth != null && request.auth.uid == 'ACTIONS_BOT_UID'; }
     function anyBot(uid)      { return ledgerOwner(uid) && (chatgptBot() || claudeBot() || actionsBot()); }
 
-    // ---- 按月授權：擁有者在 App 寫入 ai_grants/{bot}；機器人只能在有效期內 get 授權的那一個月份 ----
+    // ---- 月份視窗：台灣時間（UTC+8）當月 M 的前後 3 個月（M-3 ~ M+3，共 7 個月）----
     function validMonth(month) { return month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'); }
-    function grantOk(uid, bot, month) {
-      let path = /databases/$(database)/documents/users/$(uid)/ai_grants/$(bot);
-      return exists(path) && get(path).data.month == month && get(path).data.expiresAt > request.time;
+    function ym(y, m) { return string(y) + '-' + (m < 10 ? '0' : '') + string(m); }
+    function inWindow(month) {
+      let t = request.time + duration.value(8, 'h');
+      let lo = t.month() > 3 ? ym(t.year(), t.month() - 3) : ym(t.year() - 1, t.month() + 9);
+      let hi = t.month() < 10 ? ym(t.year(), t.month() + 3) : ym(t.year() + 1, t.month() - 9);
+      return validMonth(month) && month >= lo && month <= hi;
     }
-    function botGrantOk(uid, month) {
-      return ledgerOwner(uid) && validMonth(month)
-        && ((claudeBot() && grantOk(uid, 'claude', month)) || (chatgptBot() && grantOk(uid, 'chatgpt', month)));
+    function botWindowOk(uid, month) {
+      return ledgerOwner(uid) && (claudeBot() || chatgptBot()) && inWindow(month);
     }
 
     match /users/{uid}/kv/botinfo {
@@ -50,8 +52,8 @@ service cloud.firestore {
     match /users/{uid}/mon/{month} {
       allow read, delete: if owner(uid);   // 擁有者 App：同步、清空；list 只開放擁有者
       allow write: if owner(uid);
-      // 變更點：機器人只能 get「已授權且未過期」的那一個月份；仍禁止 list 與 delete。
-      allow get: if botGrantOk(uid, month);
+      // 變更點：機器人只能 get 當月前後 3 個月（共 7 個月）；仍禁止 list 與 delete。
+      allow get: if botWindowOk(uid, month);
       // ChatGPT 直接記帳：只可建立或更新月份文件的 r 欄位（與現行行為相同，不限月份格式以外的條件）
       allow create: if ledgerOwner(uid) && chatgptBot()
         && validMonth(month)
@@ -59,31 +61,6 @@ service cloud.firestore {
       allow update: if ledgerOwner(uid) && chatgptBot()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r'])
         && request.resource.data.r is map;
-    }
-
-    // 授權文件：只有擁有者可建立、修改、撤銷（刪除）；機器人只能 get 自己的那一份，用來判斷是否已授權。
-    match /users/{uid}/ai_grants/{bot} {
-      allow get: if owner(uid)
-        || (ledgerOwner(uid) && ((bot == 'claude' && claudeBot()) || (bot == 'chatgpt' && chatgptBot())));
-      allow list, delete: if owner(uid);
-      allow create, update: if owner(uid) && bot in ['claude', 'chatgpt']
-        && request.resource.data.keys().hasOnly(['month', 'expiresAt', 'at'])
-        && request.resource.data.month is string && validMonth(request.resource.data.month)
-        && request.resource.data.expiresAt is timestamp
-        && request.resource.data.expiresAt > request.time
-        && request.resource.data.expiresAt <= request.time + duration.value(2, 'h')
-        && request.resource.data.at == request.time;
-    }
-
-    // 讀取紀錄：機器人讀完後自行回報（只能新增、內容受限、須在授權內）；擁有者在 App 查看與清除。
-    match /users/{uid}/ai_reads/{id} {
-      allow read, delete: if owner(uid);
-      allow create: if request.resource.data.keys().hasOnly(['bot', 'month', 'at'])
-        && request.resource.data.at == request.time
-        && request.resource.data.month is string && validMonth(request.resource.data.month)
-        && ledgerOwner(uid)
-        && ((request.resource.data.bot == 'claude' && claudeBot() && grantOk(uid, 'claude', request.resource.data.month))
-          || (request.resource.data.bot == 'chatgpt' && chatgptBot() && grantOk(uid, 'chatgpt', request.resource.data.month)));
     }
 
     // 舊版月份集合（App 讀取後搬到 mon）；只有擁有者。
