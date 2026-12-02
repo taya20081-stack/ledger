@@ -450,6 +450,44 @@ def transfer_accounts(a):
     a.close()
 
 
+def stats_charts(a):
+    a.view('stats')
+    category = a.page.evaluate('S.cats.exp[0].n')
+    segment = a.q('svg.donut-i .dh').first
+    expect(segment).to_have_attribute('data-v', category)
+    a.q('svg.donut-i').scroll_into_view_if_needed()
+    point = a.page.evaluate("""()=>{const svg=document.querySelector('svg.donut-i'),r=svg.getBoundingClientRect(),k=r.width/160;
+      for(let d=0;d<360;d+=3){const t=(d-90)*Math.PI/180,x=r.left+(80+62*Math.cos(t))*k,y=r.top+(80+62*Math.sin(t))*k;
+        if(document.elementFromPoint(x,y)?.classList.contains('dh'))return [x,y]}}""")
+    assert point, '找不到可點擊的扇形'
+    a.page.touchscreen.tap(*point)
+    expect(a.q('#main h1')).to_have_text(category)
+    assert a.page.evaluate("S.stat.drill.dim==='cat'&&S.stat.mode==='M'&&S.stat.kind==='exp'")
+    a.tap('#main [data-act="back"]')
+    expect(a.q('#main h1')).to_have_text('統計')
+    a.mark('點圓餅圖扇形進入分類，返回保留期間設定')
+
+    def press(chart, ratio, kind):
+        return a.page.evaluate("""([sel,ratio,kind])=>{const w=document.querySelectorAll('.mlw')[sel];w.scrollIntoView({block:'center'});
+          const r=w.querySelector('svg').getBoundingClientRect();const x=r.left+r.width*ratio,y=r.top+r.height/2;
+          w.querySelector('svg').dispatchEvent(new PointerEvent(kind,{bubbles:true,pointerType:'touch',clientX:x,clientY:y}));
+          const t=w.querySelector('.mltip');const b=t.getBoundingClientRect();
+          return {hidden:getComputedStyle(t).display==='none',text:t.innerText,left:b.left,right:b.right,on:w.classList.contains('on'),i:w.dataset.i}}""", [chart, ratio, kind])
+    first = press(0, 0.99, 'pointerdown')
+    assert first['on'] and not first['hidden'], first
+    assert '支出' in first['text'] and '收入' in first['text'] and '結餘' in first['text'], first
+    moved = press(0, 0.02, 'pointermove')
+    assert moved['i'] == '0' and moved['left'] >= 0 and moved['right'] <= 402, moved
+    edge = press(0, 0.99, 'pointermove')
+    assert edge['right'] <= 402 and edge['left'] >= 0, edge
+    released = press(0, 0.5, 'pointerup')
+    assert released['hidden'] and not released['on'], released
+    worth = press(1, 0.99, 'pointerdown')
+    assert '淨資產' in worth['text'] and '今天' in worth['text'] and '比前一點' in worth['text'], worth
+    press(1, 0.99, 'pointercancel')
+    a.mark('按住折線圖顯示收支與淨資產，放開後隱藏')
+
+
 def all_pages(a):
     routes = {
         'home':'', 'accts':'', 'stats':'', 'more':'', 'acct':'a', 'inst':'plan',
@@ -475,7 +513,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,all_pages]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,all_pages]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
