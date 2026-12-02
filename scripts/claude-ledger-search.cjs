@@ -33,16 +33,10 @@ function dateScope(args) {
   return {from:args.from,to:args.to};
 }
 
-// 機器人只可讀台灣時間的「上月與當月」（Firestore 規則同樣限制，見 firebase/firestore.rules）。
-const maxMonths = 2;
-function readableMonths(now) {
-  const taipei = new Date(now + 8*3600e3);
-  const month = offset => {
-    const d = new Date(Date.UTC(taipei.getUTCFullYear(), taipei.getUTCMonth() + offset, 1));
-    return d.toISOString().slice(0,7);
-  };
-  return [month(-1), month(0)];
-}
+// 按月授權：機器人平時讀不到帳本。使用者在 App 通知面板「AI 讀取授權」選定月份與時效後，
+// 才可讀該月份（Firestore 規則同樣限制，見 firebase/firestore.rules）。一次只查一個月。
+const maxMonths = 1;
+const grantBot = 'claude';
 
 async function readLedger(args, env, request = globalThis.fetch, now = Date.now()) {
   const scope = dateScope(args);
@@ -71,8 +65,6 @@ async function readLedger(args, env, request = globalThis.fetch, now = Date.now(
     next.setUTCMonth(next.getUTCMonth()+1);
     month = next.toISOString().slice(0,7);
   }
-  const allowed = readableMonths(now);
-  if (months.some(month => !allowed.includes(month))) return {status:'date_out_of_window',allowed_months:allowed};
   const {LEDGER_OWNER_UID:owner,FIREBASE_BOT_UID:bot} = env;
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(owner??'') || !bot || bot===owner) return {status:'missing_bot_configuration'};
   let idToken = env.FIREBASE_ID_TOKEN;
@@ -104,10 +96,32 @@ async function readLedger(args, env, request = globalThis.fetch, now = Date.now(
     if (!response.ok) throw new Error(response.status===403?'direct_read_denied':'firebase_request_failed');
     return (await response.json()).fields??{};
   }
-  const [catalog,...documents] = await Promise.all([get('/kv/botinfo'),...months.map(month=>get('/mon/'+month,true))]);
+  const [month] = months;
+  const grantRequired = {status:'grant_required',month,
+    message:'請使用者先在 App「通知」面板的「AI 讀取授權」授權 Claude 讀取 '+month+'，再重新查詢'};
+  let grant;
+  try { grant = await get('/ai_grants/'+grantBot, true); }
+  catch (error) { if (error.message==='direct_read_denied') return grantRequired; throw error; }
+  const expires = Date.parse(grant.expiresAt?.timestampValue ?? '');
+  if (grant.month?.stringValue!==month || !(expires>now)) return grantRequired;
+  const [catalog,document] = await Promise.all([get('/kv/botinfo'),get('/mon/'+month,true)]);
+  const documents = [document];
   const accounts = new Map(JSON.parse(catalog.accts.stringValue).map(account=>[account.id,account]));
   const records = documents.flatMap(fields=>Object.values(fields.r?.mapValue?.fields??{}).map(field=>field.stringValue));
-  return {status:'found',verified:true,...scope,...search(query,records,accounts)};
+  const result = {status:'found',verified:true,...scope,...search(query,records,accounts)};
+  // 讀取紀錄（給使用者在 App 查看）；失敗不影響查詢結果。
+  try {
+    const name = 'projects/'+project+'/databases/(default)/documents/users/'+owner+'/ai_reads/'+grantBot+'_'+now+'_'+Math.random().toString(36).slice(2,8);
+    const response = await request('https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents:commit',{
+      method:'POST',
+      headers:{authorization:'Bearer '+idToken,'content-type':'application/json'},
+      body:JSON.stringify({writes:[{update:{name,fields:{bot:{stringValue:grantBot},month:{stringValue:month}}},
+        currentDocument:{exists:false},updateTransforms:[{fieldPath:'at',setToServerValue:'REQUEST_TIME'}]}]}),
+      signal:AbortSignal.timeout(8000),
+    });
+    result.read_logged = response.ok;
+  } catch { result.read_logged = false; }
+  return result;
 }
 
 async function main() {

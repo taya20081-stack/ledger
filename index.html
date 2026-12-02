@@ -829,7 +829,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.4';
+window.APP_VER='v4.0.5';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1128,6 +1128,46 @@ function recentActivityHTML(){
     return `<div class="note" data-act-log="${e.act}" data-act-state="${e.st}"><div class="grow"><b>${esc(name)}</b><span class="pill">${ACT_NAME[e.act]||''}</span><span class="pill">${ACT_STATE[e.st]||''}</span><br><small class="num">${when} · ${esc(ACT_SRC[e.src]??'手動')} · 日期 ${esc((e.dt||'').slice(5).replace('-','/'))}${acct?' · '+esc(acct):''}</small></div><span class="num${cls}">${amt}</span></div>`;
   }).join(''):'<div class="empty" style="padding:12px 0">尚無紀錄（更新後新增或修改的才會顯示）</div>';
   return `<div class="lbl">最近修改的五筆紀錄</div>${body}`;
+}
+
+/* ---------- AI 讀取授權：users/{uid}/ai_grants/{claude|chatgpt} = {month, expiresAt, at}，只有本人可寫 ----------
+   Firestore 規則只讓對應機器人在 expiresAt 前 get mon/{month}；平時讀不到任何月份。撤銷＝刪除授權文件。
+   ai_reads 是機器人讀完後回報的讀取紀錄（只能新增，App 顯示最近 5 筆）。 */
+const AI_GRANT_BOTS={claude:'Claude',chatgpt:'ChatGPT'};
+const AI_GRANT_MINS=[15,30,60];
+const aiGrant={grants:{},reads:[],err:'',bot:'claude',month:'',min:30};
+function aiGrantMonths(){const out=[];let m=TODAY().slice(0,7);for(let i=0;i<24;i++){out.push(m);m=shiftYM(m,-1)}return out}
+function aiGrantWhen(t){const d=new Date(t),p=n=>String(n).padStart(2,'0');return p(d.getMonth()+1)+'/'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
+function aiGrantHTML(){
+  if(window.__ARTIFACT__||typeof Cloud==='undefined'||!Cloud.user)return '';
+  const now=Date.now(),month=aiGrant.month||TODAY().slice(0,7);
+  const active=Object.entries(AI_GRANT_BOTS).map(([b,l])=>{const g=aiGrant.grants[b];if(!g||!(g.exp>now))return '';
+    return `<div class="note"><div class="grow"><b>${l}</b> 可讀 ${esc(g.month)}<br><small class="num">到 ${aiGrantWhen(g.exp)}（剩 ${Math.max(1,Math.ceil((g.exp-now)/60000))} 分鐘）</small></div><button class="btn sm" data-act="ai-revoke" data-bot="${b}">撤銷</button></div>`}).join('');
+  const reads=aiGrant.reads.map(r=>`<small class="num" style="display:block">${aiGrantWhen(r.at)} · ${esc(AI_GRANT_BOTS[r.bot]||r.bot)} 讀取 ${esc(r.month)}</small>`).join('');
+  const opt=(v,l,sel)=>`<option value="${esc(v)}"${sel?' selected':''}>${esc(l)}</option>`;
+  return `<div id="ai-grant"><div class="lbl">AI 讀取授權</div>
+    ${active||'<small style="display:block;padding:4px 0">目前沒有授權：Claude、ChatGPT 都讀不到任何月份</small>'}
+    <div class="field"><span>機器人</span><select class="in" id="ai-g-bot" aria-label="授權的機器人">${Object.entries(AI_GRANT_BOTS).map(([b,l])=>opt(b,l,b===aiGrant.bot)).join('')}</select></div>
+    <div class="field"><span>月份</span><select class="in" id="ai-g-month" aria-label="授權讀取的月份">${aiGrantMonths().map(m=>opt(m,m.replace('-',' 年 ')+' 月',m===month)).join('')}</select></div>
+    <div class="field"><span>有效時間</span><select class="in" id="ai-g-min" aria-label="授權有效時間">${AI_GRANT_MINS.map(n=>opt(n,n+' 分鐘',n===aiGrant.min)).join('')}</select></div>
+    <button class="btn" style="width:100%;min-height:44px" data-act="ai-grant">授權讀取這個月</button>
+    ${aiGrant.err?`<small style="display:block;color:var(--warn)">${esc(aiGrant.err)}</small>`:''}
+    <div class="lbl">最近讀取紀錄</div>${reads||'<small style="display:block">尚無讀取紀錄</small>'}</div>`;
+}
+function aiGrantRefresh(){const el=document.getElementById('ai-grant');if(el)el.outerHTML=aiGrantHTML()}
+function aiGrantPick(){const v=id=>document.getElementById(id)?.value;aiGrant.bot=v('ai-g-bot')||aiGrant.bot;aiGrant.month=v('ai-g-month')||aiGrant.month;aiGrant.min=+v('ai-g-min')||aiGrant.min}
+async function aiGrantLoad(){
+  if(!Cloud.user||!Cloud.db)return;
+  try{const base=Cloud.base();
+    const [docs,reads]=await Promise.all([Promise.all(Object.keys(AI_GRANT_BOTS).map(b=>base.collection('ai_grants').doc(b).get())),base.collection('ai_reads').orderBy('at','desc').limit(5).get()]);
+    aiGrant.grants={};for(const d of docs){const x=d.exists?d.data():null;if(x)aiGrant.grants[d.id]={month:x.month,exp:x.expiresAt?.toMillis?.()||0}}
+    aiGrant.reads=reads.docs.map(d=>{const x=d.data();return {bot:x.bot,month:x.month,at:x.at?.toMillis?.()||0}});aiGrant.err='';
+  }catch(e){aiGrant.err='讀取授權狀態失敗'+(e?.code==='permission-denied'?'（Firestore 規則尚未發布授權段落）':'')}
+  aiGrantPick();aiGrantRefresh()}
+async function aiGrantSet(bot,month,min){
+  if(!AI_GRANT_BOTS[bot]||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month||'')||!AI_GRANT_MINS.includes(min))return false;
+  await Cloud.base().collection('ai_grants').doc(bot).set({month,expiresAt:firebase.firestore.Timestamp.fromMillis(Date.now()+min*60000),at:firebase.firestore.FieldValue.serverTimestamp()});
+  return true;
 }
 
 /* ================= recurring & installments ================= */
@@ -4917,7 +4957,13 @@ Object.assign(ACT,{
   'home-proj-set':async el=>{S.settings.homeProj=el.dataset.p;await saveKV('settings');closeSheet();render(true)},
   'home-proj-stat':el=>{closeSheet();push('project',el.dataset.p)},
   notif:()=>{const h=reminders();const splits=inboxSplitSummary(Cloud.inboxSplits);const cl=!window.__ARTIFACT__?`<div class="note" id="notif-inbox-status"><div class="grow">雲端同步：<span data-inbox-cloud>${esc(Cloud.label())}</span><br><small style="display:block">共用 Firestore 收件匣：<span data-inbox-shared>${esc(inboxSharedStatus())}</span></small><small data-inbox-splits aria-live="polite" style="white-space:pre-line"${splits?'':' hidden'}>${esc(splits)}</small>${Object.entries(INBOX_SOURCES).map(([source,label])=>`<small style="display:block">${label}：<span data-inbox-source="${source}">${esc(inboxConnectionStatus(Cloud))}</span></small>`).join('')}</div><button class="btn sm" data-act="notif-cloud">設定</button></div>`:'';
-    const ph=pendHTML();openSheet('通知',`<div class="stack">${ph}${h||(ph?'':'<div class="empty" style="padding:20px 0">目前沒有待辦提醒</div>')}${recentActivityHTML()}${cl}</div>`);if(cl&&Cloud.online)Cloud.pollInbox()},
+    const ph=pendHTML();openSheet('通知',`<div class="stack">${ph}${h||(ph?'':'<div class="empty" style="padding:20px 0">目前沒有待辦提醒</div>')}${recentActivityHTML()}${cl?aiGrantHTML():''}${cl}</div>`);if(cl&&Cloud.online){Cloud.pollInbox();aiGrantLoad()}},
+  'ai-grant':async()=>{aiGrantPick();const {bot,month,min}=aiGrant;
+    try{if(await aiGrantSet(bot,month,min))toast('已授權 '+AI_GRANT_BOTS[bot]+' 讀取 '+month+'，'+min+' 分鐘後失效')}catch(e){toast('授權失敗：'+(e?.code==='permission-denied'?'Firestore 規則尚未發布授權段落':(e?.message||e)))}
+    aiGrantLoad()},
+  'ai-revoke':async el=>{aiGrantPick();const bot=el.dataset.bot;if(!AI_GRANT_BOTS[bot])return;
+    try{await Cloud.base().collection('ai_grants').doc(bot).delete();toast('已撤銷 '+AI_GRANT_BOTS[bot]+' 的讀取授權')}catch(e){toast('撤銷失敗：'+(e?.message||e))}
+    aiGrantLoad()},
   'notif-cloud':()=>{closeSheet();push('cloud')}
 });
 function calMove(d){if(S.calCol){setDay(addDays(S.day,7*d));return}
