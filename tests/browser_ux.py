@@ -467,6 +467,8 @@ def stats_charts(a):
     a.page.touchscreen.tap(*point)
     expect(a.q('#main h1')).to_have_text(category)
     assert a.page.evaluate("S.stat.drill.dim==='cat'&&S.stat.mode==='M'&&S.stat.kind==='exp'")
+    expect(a.q('#main [data-act="back"]:has-text("返回全部")')).to_have_count(0)
+    a.visible('#main header [data-act="back"]')
     # 下鑽頁：點小項目扇形開明細，關閉後選中狀態立即消失；可再點同一個扇形
     for _ in range(2):
         a.q('svg.donut-i').scroll_into_view_if_needed()
@@ -474,12 +476,25 @@ def stats_charts(a):
         a.visible('#sheet')
         a.close()
         assert a.page.evaluate("document.querySelectorAll('.donut-i .dh.on').length")==0
+    # 圓心只留名稱與金額，不顯示「返回」字樣
+    assert '返回' not in a.page.evaluate("[...document.querySelectorAll('svg.donut-i > text')].map(t=>t.textContent).join('')")
     # 點圓心返回上一層，總覽頁的圓心不可點
     center = a.page.evaluate("(()=>{const r=document.querySelector('svg.donut-i .dc').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
     a.page.touchscreen.tap(*center)
     expect(a.q('#main h1')).to_have_text('統計')
     assert a.page.evaluate("S.stat.drill===null&&S.stat.mode==='M'")
     assert a.q('svg.donut-i .dc').count()==0
+    # 其他分組的項目頁（如商家）同樣沒有「返回全部」列，仍可用左上箭頭返回
+    a.q('#st-dim').select_option('shop')
+    a.tap('[data-act="stat-drill"]')
+    expect(a.q('#main [data-act="back"]:has-text("返回全部")')).to_have_count(0)
+    # 項目頁（商家）的圓心同樣不顯示文字，點圓心可返回
+    assert '返回' not in a.page.evaluate("[...document.querySelectorAll('svg.donut-i > text')].map(t=>t.textContent).join('')")
+    a.q('svg.donut-i').scroll_into_view_if_needed()
+    center2 = a.page.evaluate("(()=>{const r=document.querySelector('svg.donut-i .dc').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
+    a.page.touchscreen.tap(*center2)
+    expect(a.q('#main h1')).to_have_text('統計')
+    a.q('#st-dim').select_option('cat')
     a.mark('點圓餅圖扇形進入分類，點圓心返回並保留期間設定')
 
     def press(chart, ratio, kind):
