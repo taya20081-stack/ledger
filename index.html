@@ -89,6 +89,14 @@ button{cursor:pointer}
 .note b{font-weight:600}
 .note .grow{flex:1;min-width:0}
 .note.alert{border-color:var(--seal)}
+button.note.act-jump{width:100%;text-align:left;color:inherit;font:inherit;font-size:13.5px;cursor:pointer}
+button.note.act-jump:active{background:var(--rule)}
+.fold-h{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border:0;background:none;border-radius:0;min-height:44px;text-align:left;font:inherit;font-size:12px;color:var(--muted);letter-spacing:.06em}
+.fold-h i{font-style:normal;transition:transform .15s}
+.fold-h[aria-expanded="false"] i{transform:rotate(-90deg)}
+.fold-b[hidden]{display:none}
+.jump-hl{animation:jumphl 2.4s ease-out}
+@keyframes jumphl{0%,35%{box-shadow:inset 0 0 0 2px var(--seal);background:var(--paper2)}100%{box-shadow:inset 0 0 0 2px transparent}}
 .stack{display:grid;gap:12px}
 .mt{margin-top:16px}
 
@@ -829,7 +837,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.5';
+window.APP_VER='v4.0.6';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1091,7 +1099,7 @@ function actLogAdd(changes){
       let e=groups.get(key);
       if(!e){
         const tag=actSource||(['claude','chatgpt','ap'].includes(base.tg)?base.tg:'');
-        e={u:Date.now(),src:tag,act,dt:base.dt,tm:base.tm||'',n:base.sh&&base.g?base.sh:(base.n||base.c||''),cnt:0,m:0,a:base.a,cu:base.cu||'',tr:base.t==='轉出'?1:0,st:'completed'};
+        e={u:Date.now(),src:tag,act,id:base.id,g:base.g||'',dt:base.dt,tm:base.tm||'',n:base.sh&&base.g?base.sh:(base.n||base.c||''),cnt:0,m:0,a:base.a,cu:base.cu||'',tr:base.t==='轉出'?1:0,st:'completed'};
         groups.set(key,e);
       }
       e.cnt++;e.m=r2(e.m+v);
@@ -1115,9 +1123,28 @@ function recentActivity(limit=5){
   }
   return out.sort((a,b)=>b.u-a.u).slice(0,limit);
 }
+/* 通知面板區塊摺疊：狀態只存在這台裝置（localStorage notifFold），預設「最近修改」展開、「AI 讀取授權」表單收合 */
+const NOTIF_FOLD_DEF={recent:false,ai:true};
+function notifFolded(k){try{const v=JSON.parse(localStorage.getItem('notifFold')||'{}');if(typeof v[k]==='boolean')return v[k]}catch(e){}return NOTIF_FOLD_DEF[k]}
+function notifFoldSet(k,on){try{const v=JSON.parse(localStorage.getItem('notifFold')||'{}');v[k]=!!on;localStorage.setItem('notifFold',JSON.stringify(v))}catch(e){}}
+function foldHead(k,label){const f=notifFolded(k);return `<button type="button" class="fold-h" data-act="notif-fold" data-k="${k}" aria-expanded="${!f}"><span>${label}</span><i aria-hidden="true">▾</i></button>`}
+/* 點最近紀錄跳到該筆：先用 id 找現有記錄（修改後日期可能變了），再用合併群組 g，舊版沒有 id 的紀錄用日期＋品名＋時間比對 */
+let actJumpList=[];
+function actLogTarget(e){
+  if(!e)return null;
+  const del={dt:e.dt||'',gone:'deleted'};
+  if(e.act==='del')return del;
+  let r=e.id?S.byId.get(e.id):null;if(r&&r.x)return del;
+  if(!r&&e.g)r=D.live.find(x=>x.g===e.g&&x.dt===e.dt)||D.live.find(x=>x.g===e.g)||null;
+  if(!r&&!e.id&&e.dt&&e.n)r=D.live.find(x=>x.dt===e.dt&&(x.sh===e.n||x.n===e.n||x.c===e.n)&&(!e.tm||!x.tm||x.tm===e.tm))||null;
+  if(!r)return!e.id&&e.st&&e.st!=='completed'?{dt:e.dt||'',gone:'pending'}:del;
+  const gk=typeof gkey==='function'?gkey(r):null;
+  const grp=gk&&(r.rv===1||grpMembers(gk).length>1)?gk:'';
+  return{dt:r.dt,id:r.id,gk:grp};
+}
 function recentActivityHTML(){
-  const list=recentActivity(5);
-  const body=list.length?list.map(e=>{
+  const list=recentActivity(5);actJumpList=list;
+  const body=list.length?list.map((e,i)=>{
     const d=new Date(e.u),p=n=>String(n).padStart(2,'0');
     const when=p(d.getMonth()+1)+'/'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
     const acct=D.acct.get(e.a)?.name||'';
@@ -1125,9 +1152,9 @@ function recentActivityHTML(){
     const name=(e.cnt>1?e.n+'（'+e.cnt+' 項）':e.n)||'（無品名）';
     const amt=e.tr?money(Math.abs(e.m),cur):money(Math.abs(e.m),cur,false);
     const cls=e.tr?'':e.m<0?' neg':' pos';
-    return `<div class="note" data-act-log="${e.act}" data-act-state="${e.st}"><div class="grow"><b>${esc(name)}</b><span class="pill">${ACT_NAME[e.act]||''}</span><span class="pill">${ACT_STATE[e.st]||''}</span><br><small class="num">${when} · ${esc(ACT_SRC[e.src]??'手動')} · 日期 ${esc((e.dt||'').slice(5).replace('-','/'))}${acct?' · '+esc(acct):''}</small></div><span class="num${cls}">${amt}</span></div>`;
+    return `<button type="button" class="note act-jump" data-act="act-jump" data-i="${i}" data-act-log="${e.act}" data-act-state="${e.st}" aria-label="跳到 ${esc(name)} 這筆紀錄"><div class="grow"><b>${esc(name)}</b><span class="pill">${ACT_NAME[e.act]||''}</span><span class="pill">${ACT_STATE[e.st]||''}</span><br><small class="num">${when} · ${esc(ACT_SRC[e.src]??'手動')} · 日期 ${esc((e.dt||'').slice(5).replace('-','/'))}${acct?' · '+esc(acct):''}</small></div><span class="num${cls}">${amt}</span></button>`;
   }).join(''):'<div class="empty" style="padding:12px 0">尚無紀錄（更新後新增或修改的才會顯示）</div>';
-  return `<div class="lbl">最近修改的五筆紀錄</div>${body}`;
+  return `<div>${foldHead('recent','最近修改的五筆紀錄')}<div class="fold-b stack"${notifFolded('recent')?' hidden':''}>${body}</div></div>`;
 }
 
 /* ---------- AI 讀取授權：users/{uid}/ai_grants/{claude|chatgpt} = {month, expiresAt, at}，只有本人可寫 ----------
@@ -1145,14 +1172,14 @@ function aiGrantHTML(){
     return `<div class="note"><div class="grow"><b>${l}</b> 可讀 ${esc(g.month)}<br><small class="num">到 ${aiGrantWhen(g.exp)}（剩 ${Math.max(1,Math.ceil((g.exp-now)/60000))} 分鐘）</small></div><button class="btn sm" data-act="ai-revoke" data-bot="${b}">撤銷</button></div>`}).join('');
   const reads=aiGrant.reads.map(r=>`<small class="num" style="display:block">${aiGrantWhen(r.at)} · ${esc(AI_GRANT_BOTS[r.bot]||r.bot)} 讀取 ${esc(r.month)}</small>`).join('');
   const opt=(v,l,sel)=>`<option value="${esc(v)}"${sel?' selected':''}>${esc(l)}</option>`;
-  return `<div id="ai-grant"><div class="lbl">AI 讀取授權</div>
+  return `<div id="ai-grant">${foldHead('ai','AI 讀取授權')}
     ${active||'<small style="display:block;padding:4px 0">目前沒有授權：Claude、ChatGPT 都讀不到任何月份</small>'}
-    <div class="field"><span>機器人</span><select class="in" id="ai-g-bot" aria-label="授權的機器人">${Object.entries(AI_GRANT_BOTS).map(([b,l])=>opt(b,l,b===aiGrant.bot)).join('')}</select></div>
+    <div class="fold-b stack"${notifFolded('ai')?' hidden':''}><div class="field"><span>機器人</span><select class="in" id="ai-g-bot" aria-label="授權的機器人">${Object.entries(AI_GRANT_BOTS).map(([b,l])=>opt(b,l,b===aiGrant.bot)).join('')}</select></div>
     <div class="field"><span>月份</span><select class="in" id="ai-g-month" aria-label="授權讀取的月份">${aiGrantMonths().map(m=>opt(m,m.replace('-',' 年 ')+' 月',m===month)).join('')}</select></div>
     <div class="field"><span>有效時間</span><select class="in" id="ai-g-min" aria-label="授權有效時間">${AI_GRANT_MINS.map(n=>opt(n,n+' 分鐘',n===aiGrant.min)).join('')}</select></div>
     <button class="btn" style="width:100%;min-height:44px" data-act="ai-grant">授權讀取這個月</button>
     ${aiGrant.err?`<small style="display:block;color:var(--warn)">${esc(aiGrant.err)}</small>`:''}
-    <div class="lbl">最近讀取紀錄</div>${reads||'<small style="display:block">尚無讀取紀錄</small>'}</div>`;
+    <div class="lbl">最近讀取紀錄</div>${reads||'<small style="display:block">尚無讀取紀錄</small>'}</div></div>`;
 }
 function aiGrantRefresh(){const el=document.getElementById('ai-grant');if(el)el.outerHTML=aiGrantHTML()}
 function aiGrantPick(){const v=id=>document.getElementById(id)?.value;aiGrant.bot=v('ai-g-bot')||aiGrant.bot;aiGrant.month=v('ai-g-month')||aiGrant.month;aiGrant.min=+v('ai-g-min')||aiGrant.min}
@@ -4950,6 +4977,14 @@ Object.assign(ACT,{
     if(op==='delete')await ACT['ef-del']({dataset:{armed:'1',scope:'one'}});
   },
   'cal-today':()=>{if(S.day!==TODAY())setDay(TODAY())},
+  'notif-fold':el=>{const k=el.dataset.k,f=el.getAttribute('aria-expanded')==='true';notifFoldSet(k,f);el.setAttribute('aria-expanded',String(!f));const b=el.parentElement.querySelector(':scope>.fold-b');if(b)b.hidden=f},
+  'act-jump':el=>{const e=actJumpList[+el.dataset.i];const t=actLogTarget(e);if(!t||!t.dt)return;
+    closeSheet();S.view='home';S.stack=[];setDay(t.dt);window.scrollTo(0,0);
+    if(t.gone){toast(t.gone==='pending'?'此筆尚未寫入帳本，已跳到 '+t.dt.slice(5).replace('-','/'):'此筆已刪除，已跳到 '+t.dt.slice(5).replace('-','/'));return}
+    if(t.gk){openGroupSummary(t.gk);return}
+    requestAnimationFrame(()=>{const row=document.querySelector('#main [data-id="'+CSS.escape(t.id)+'"]');
+      if(!row){toast('此筆不在首頁目前的篩選中');return}
+      row.scrollIntoView({block:'center'});row.classList.remove('jump-hl');void row.offsetWidth;row.classList.add('jump-hl');setTimeout(()=>row.classList.remove('jump-hl'),2600)})},
   'cal-col':()=>{calSet(!S.calCol);S.settings.calOpen=!S.calCol;saveKV('settings').catch(()=>{})},
   'cal-nav':el=>calMove(+el.dataset.d),
   'home-proj':()=>{const cur=S.settings.homeProj||'';const projs=D.projs.filter(p=>p&&(p===cur||!projDoneAt(p)));

@@ -1166,6 +1166,74 @@ test('通知面板顯示尚未完成的 ChatGPT 多品項指令狀態', () => {
   assert.equal(list.find(e => e.st === 'invalid').m, -500);
 });
 
+test('通知面板點擊最近紀錄：依 id 跳到現有日期、合併項目開明細、刪除與未寫入改跳日期提示', async () => {
+  const f = fixture();
+  f.context.esc = String;
+  f.context.money = (v) => '$' + v;
+  f.context.hasSplitRecords = () => false;
+  f.context.ruleTag = () => '';
+  f.context.hiddenInList = () => false;
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  const i = html.indexOf('function gkey('), j = html.indexOf('function homeItems(');
+  f.run(html.slice(i, j));
+  f.S.actlog = [];
+  const one = {a: 'cash', t: '支出', c: '生活', s: '舊分類', f: 0, d: 0};
+  // 單筆新增，之後改日期：仍跳到新日期的同一筆
+  await f.run('mutate(' + JSON.stringify([{...one, id: 'r1', n: '茶葉蛋', m: -10, dt: '2026-12-02', tm: '09:49'}]) + ')');
+  let e = f.run('recentActivity(5)')[0];
+  assert.equal(e.id, 'r1');
+  assert.deepEqual({...f.run('actLogTarget(' + JSON.stringify(e) + ')')}, {dt: '2026-12-02', id: 'r1', gk: ''});
+  await f.run("mutate([{...S.byId.get('r1'),dt:'2026-12-03'}])");
+  e = f.run('recentActivity(5)')[0];
+  assert.equal(e.act, 'edit');
+  assert.equal(f.run('actLogTarget(' + JSON.stringify(e) + ')').dt, '2026-12-03');
+  // 多類別合併（同 g）：開合併明細，未入帳的未來日期也能跳
+  const grp = {a: 'cash', t: '收入', c: '薪資', s: '薪資', f: 0, d: 0, dt: '2026-12-04', tm: '08:00', sh: '台塑石化', g: 'g1'};
+  await f.run('mutate(' + JSON.stringify([0, 1, 2].map(k => ({...grp, id: 'g1_' + k, n: '項' + k, m: 100}))) + ')');
+  e = f.run('recentActivity(5)')[0];
+  assert.equal(e.g, 'g1');
+  assert.deepEqual({...f.run('actLogTarget(' + JSON.stringify(e) + ')')}, {dt: '2026-12-04', id: 'g1_0', gk: 'g:2026-12-04|g1'});
+  // 刪除：不報錯，回傳原日期並標記已刪除
+  await f.run("mutate([],['r1'])");
+  e = f.run('recentActivity(5)')[0];
+  assert.equal(e.act, 'del');
+  assert.deepEqual({...f.run('actLogTarget(' + JSON.stringify(e) + ')')}, {dt: '2026-12-03', gone: 'deleted'});
+  // 新增紀錄之後被刪掉（點的是舊的「新增」）：同樣提示已刪除
+  const added = f.run('recentActivity(5)').find(x => x.id === 'r1' && x.act === 'add');
+  assert.equal(f.run('actLogTarget(' + JSON.stringify(added) + ')').gone, 'deleted');
+  // 舊版沒有 id 的紀錄：用日期＋品名＋時間找
+  const legacy = {act: 'add', dt: '2026-12-04', tm: '08:00', n: '台塑石化', st: 'completed'};
+  assert.equal(f.run('actLogTarget(' + JSON.stringify(legacy) + ')').gk, 'g:2026-12-04|g1');
+  // ChatGPT 尚未寫入的指令：跳日期並提示尚未寫入
+  const pend = {act: 'add', dt: '2026-12-05', n: '全聯', st: 'processing'};
+  assert.deepEqual({...f.run('actLogTarget(' + JSON.stringify(pend) + ')')}, {dt: '2026-12-05', gone: 'pending'});
+  // 每筆都是可點擊的按鈕
+  const out = f.run('recentActivityHTML()');
+  assert.equal((out.match(/data-act="act-jump"/g) || []).length, f.run('recentActivity(5)').length);
+});
+
+test('通知面板摺疊：預設最近紀錄展開、AI 授權表單收合，狀態記在本機', () => {
+  const f = fixture();
+  const store = new Map();
+  f.context.localStorage = {getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v))};
+  f.context.esc = String;
+  f.context.money = (v) => '$' + v;
+  f.context.hasSplitRecords = () => false;
+  f.S.actlog = [];
+  assert.equal(f.run("notifFolded('recent')"), false);
+  assert.equal(f.run("notifFolded('ai')"), true);
+  assert.doesNotMatch(f.run('recentActivityHTML()'), /fold-b stack" hidden/);
+  f.run("notifFoldSet('recent',true)");
+  f.run("notifFoldSet('ai',false)");
+  assert.equal(f.run("notifFolded('recent')"), true);
+  assert.equal(f.run("notifFolded('ai')"), false);
+  assert.match(f.run('recentActivityHTML()'), /aria-expanded="false"[\s\S]*fold-b stack" hidden/);
+  // localStorage 不能用時退回預設，不報錯
+  f.context.localStorage = {getItem() {throw new Error('blocked')}, setItem() {throw new Error('blocked')}};
+  assert.equal(f.run("notifFolded('ai')"), true);
+  f.run("notifFoldSet('ai',false)");
+});
+
 function ruleFixture(fs,extra={}) {
   const f=fixture();
   const rule={id:'ib_rule',fq:'M',on:1,done:3,name:'薪資',fs:{kind:'inc',a:'cash',c:'薪資',s:'薪資',n:'薪資',amt:'56632',splits:null,...fs},...extra};
