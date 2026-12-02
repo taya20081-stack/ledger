@@ -2,6 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {createPlan,execute,search}=require('../connector/v4-direct-core.cjs');
+const {recordedBuyShares}=require('../connector/v4-edit-core.cjs');
 const accounts=new Map([['cash',{id:'cash',cur:'TWD',name:'現金',arch:false}]]);
 const cats={exp:[{n:'飲食',subs:['午餐']}],inc:[{n:'收入',subs:['其它']}]};
 const entry=(reference='safe_001')=>({operation:'create',kind:'exp',date:'2026-12-01',time:'12:30',reference,currency:'TWD',account:'cash',amount:110,items:[{account:'cash',amount:110,name:'測試午餐',category:'飲食',subcategory:'午餐'}]});
@@ -95,15 +96,18 @@ test('search ignores an older copy after a record has moved or been deleted',()=
 });
 
 test('exact recurring salary amount edit preserves group and schedule link',async()=>{
- const store=fakeStore(),row={id:'salary_1',a:'cash',t:'收入',c:'收入',s:'薪資',m:21101,n:'薪資',dt:'2026-12-04',tm:'00:00',g:'salary_group',w:'recurring_salary',u:1000};
- store.months.set('2026-12',{salary_1:JSON.stringify(row)});
- const req={operation:'edit',reference:'salary_edit_1',target:{id:row.id,dt:row.dt,tm:row.tm,a:row.a,amount:21101,version:1000},changes:{m:54636}};
+ const store=fakeStore(),row={id:'sample_rule_0_1',a:'cash',t:'收入',c:'收入',s:'薪資',m:1700,n:'薪資',dt:'2026-12-04',tm:'00:00',g:'sample_rule_0_g',w:'測試往來對象',u:1000};
+ store.months.set('2026-12',{[row.id]:JSON.stringify(row)});
+ const previous={...row,id:'sample_rule_1_1',g:'sample_rule_1_g',dt:'2026-11-04'};
+ store.months.set('2026-11',{[previous.id]:JSON.stringify(previous)});
+ const req={operation:'edit',reference:'salary_edit_1',target:{id:row.id,dt:row.dt,tm:row.tm,a:row.a,amount:1700,version:1000},changes:{m:1850}};
  const result=await execute(store,'test_owner',req,{now:2000});
  assert.equal(result.status,'applied');assert.equal(result.verified,true);
- const updated=JSON.parse(store.months.get('2026-12').salary_1);
- assert.deepEqual(updated,{...row,m:54636,u:2000});
+ const updated=JSON.parse(store.months.get('2026-12')[row.id]);
+ assert.deepEqual(updated,{...row,m:1850,u:2000});
+ assert.deepEqual(JSON.parse(store.months.get('2026-11')[previous.id]),previous);
  assert.deepEqual(await execute(store,'test_owner',req),result);
- const stale=await execute(store,'test_owner',{...req,reference:'salary_edit_2',target:{...req.target,amount:54636}});
+ const stale=await execute(store,'test_owner',{...req,reference:'salary_edit_2',target:{...req.target,amount:1850}});
  assert.equal(stale.status,'conflict');
 });
 test('amount edit preserves expense sign and rejects linked investments',async()=>{
@@ -115,4 +119,24 @@ test('amount edit preserves expense sign and rejects linked investments',async()
  const row=JSON.parse(store.months.get('2026-12').ib_safe_001);row.c='投資';
  store.months.set('2026-12',{[row.id]:JSON.stringify(row)});
  assert.equal((await execute(store,'test_owner',{...req,reference:'investment_edit_1',target:{...req.target,amount:120}})).status,'unsupported');
+});
+
+
+test('stock amount edit reuses the original purchase basis and precision',async()=>{
+ const store=fakeStore();
+ const stocks=[
+  {id:'sample_tw',code:'9999',basis:100,shares:3,anticipated:4},
+  {id:'sample_us',code:'TEST',basis:100,shares:1.23456,anticipated:1.60493},
+ ];
+ for(const {id,code,basis,shares,anticipated} of stocks){
+  const row={id,a:'cash',t:'支出',c:'投資',s:'買入',n:code+' 測試股票',dt:'2026-12-01',tm:'12:30',
+    m:-basis,hsc:code,hsa:basis,hsq:shares,u:100};
+  store.months.set('2026-12',{[id]:JSON.stringify(row)});
+  const result=await execute(store,'test_owner',{operation:'edit',reference:id+'_edit',
+    target:{id,a:row.a,dt:row.dt,tm:row.tm,amount:basis,version:row.u},changes:{m:130}},{now:1000});
+  assert.equal(result.verified,true);
+  const updated=JSON.parse(store.months.get('2026-12')[id]);
+  assert.deepEqual(updated,{...row,m:-130,u:1000});
+  assert.equal(recordedBuyShares(updated),anticipated);
+ }
 });

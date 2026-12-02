@@ -829,7 +829,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.1';
+window.APP_VER='v4.0.2';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3145,10 +3145,10 @@ function refreshInboxUI(){
 let inboxBusy=Promise.resolve();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&typeof Cloud!=='undefined'&&Cloud.user)Cloud.pollInbox()});
 const inboxAwaitingCloud=new Map();
-// ChatGPT spv=1：sp 為已分攤實付的 JSON 陣列，inv 是發票號碼，保留完成文件去重。split_probe 只驗證，不入帳。
+// ChatGPT spv=1：大項 n 可留白，sp 為各品項已分攤實付的 JSON 陣列，inv 是發票號碼。保留完成文件去重；split_probe 只驗證。
 function receiptInboxDetails(x){
   if(x.spv!==1||!['exp','inc','split_probe','split_revise'].includes(x.kind)||x.rep||x.fee||x.os||
-    typeof x.n!=='string'||!x.n.trim())return {reason:'多品項交易格式有誤'};
+    typeof x.n!=='string'||x.n.length>80)return {reason:'多品項交易格式有誤'};
   if(!/^\d{4}-\d{2}-\d{2}$/.test(x.dt||'')||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x.tm||''))return {reason:'交易日期或時間有誤'};
   if(!S.accts.some(a=>a.id===x.a))return {reason:'找不到交易帳戶'};
   if(!CURS.includes(x.cu)||!(Number.isFinite(x.amt)&&x.amt>0))return {reason:'交易幣別或總額有誤'};
