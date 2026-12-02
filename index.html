@@ -852,7 +852,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.13';
+window.APP_VER='v4.0.14';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1040,6 +1040,7 @@ function mutate(add=[],del=[],ruleUpdate){
     for(const r of additions){
       const old=S.byId.get(r.id);
       r.u=Math.max(Date.now(),(old?.u||0)+2);
+      if(actSource)r.ae=actSource;else delete r.ae;
       if(old?.dt&&r.dt&&old.dt.slice(0,7)!==r.dt.slice(0,7)){
         extra.push({id:r.id,x:1,u:r.u-1,dt:old.dt});
       }
@@ -1047,7 +1048,7 @@ function mutate(add=[],del=[],ruleUpdate){
     }
     for(const id of deletions){
       const old=out.get(id)||S.byId.get(id);
-      if(old)out.set(id,{id,x:1,u:Math.max(Date.now(),(old.u||0)+1),dt:old.dt});
+      if(old)out.set(id,{id,x:1,u:Math.max(Date.now(),(old.u||0)+1),dt:old.dt,...(actSource?{ae:actSource}:{})});
     }
     if(!out.size&&!ruleUpdate)return;
     const rows=[...out.values()];
@@ -1092,7 +1093,8 @@ function mutate(add=[],del=[],ruleUpdate){
    mutate 寫入時比對新舊記錄，產生「來源／動作／金額」摘要，保留最近 ACT_MAX 筆，供通知面板顯示。
    同一次寫入中屬於同一組（g）的多品項只算一筆。只列 AI（claude／chatgpt）造成的變更，手動與捷徑不列；
    週期規則自動「新增」的記錄不列，但 AI 對週期記錄的修改／刪除會列入。
-   來源：processInbox 執行期間為 claude／chatgpt，其餘依記錄的 tg 判斷。 */
+   來源：processInbox 執行期間為 claude／chatgpt，並把 ae（最後修改的 AI）寫進記錄與刪除標記，
+   讓別台裝置經雲端同步收到時（applyRemoteRecs）也能列入；手動修改會清掉 ae。 */
 const ACT_MAX=30;
 let actSource='';
 const ACT_SRC={claude:'Claude',chatgpt:'ChatGPT',ap:'Apple Pay 捷徑','':'手動'};
@@ -1108,9 +1110,10 @@ function actLogAdd(changes){
       if(!base||base.x||!(base.n||base.c||base.m))continue;
       if(!gone&&old&&!old.x&&!actChanged(old,r))continue;
       if(base.tg==='autoload')continue;
-      const tag=actSource||(['claude','chatgpt'].includes(base.tg)?base.tg:'');
-      if(!tag)continue;
       const act=gone?'del':(old&&!old.x?'edit':'add');
+      const isAI=v=>v==='claude'||v==='chatgpt'?v:'';
+      const tag=actSource||isAI(r.ae)||(act==='add'?isAI(base.tg):'');
+      if(!tag)continue;
       if(act==='add'&&typeof ruleTag==='function'&&ruleTag(base))continue;
       if(base.t==='轉入'&&base.k&&changes.some(q=>q.r.k===base.k&&q.r.t==='轉出'))continue;
       const key=base.g?'g:'+base.dt+'|'+base.g:'r:'+base.id;
@@ -3132,10 +3135,12 @@ function applyKV(k,d){let v;try{v=JSON.parse(d.j)}catch(e){return}
   if(k==='rates')S.rates.r={...DEFAULT_RATES,...S.rates.r};
   S.kvu[k]=d.u||0;DB.putKV(k,S[k]);DB.putKV('kvu',S.kvu);if(k==='settings')applyTheme()}
 function applyRemoteRecs(list,bulk){
-  const put=[];
+  const put=[],logRows=[];
   for(const x of list){const l=S.byId.get(x.id);if(l&&(l.u||0)>=(x.u||0))continue;
+    /* 別台裝置（或 AI 在別處執行）寫入的變更：帶 ae 標記且為近 3 天內才列入通知 */
+    if(!bulk&&x.ae&&(x.u||0)>Date.now()-3*864e5)logRows.push({old:l?{...l}:null,r:{...x}});
     if(l){Object.keys(l).forEach(k=>delete l[k]);Object.assign(l,x);put.push(l)}else{S.recs.push(x);S.byId.set(x.id,x);put.push(x)}}
-  if(put.length){DB.putRecs(put).catch(()=>{});ensureCats();recompute()}
+  if(put.length){DB.putRecs(put).catch(()=>{});ensureCats();recompute();if(logRows.length)actLogAdd(logRows)}
   return put.length;
 }
 let rT;function scheduleRender(){if(rT)return;rT=requestAnimationFrame(()=>{rT=0;if(!$('#sheet'))render(true)})}
@@ -3931,6 +3936,7 @@ async function applyExactInboxRevision(db,owner,doc,token){
     const original=await tx.get(originalRef);
     const info=await tx.get(replyRef);
     const {updated,...result}=exactInboxRevision(req,original.data()?.r||{});
+    if(updated)updated.ae='chatgpt';
     const reply={kind:'exact_record_edit',...result,app_version:window.APP_VER};
     if(updated)Object.assign(reply,{record_id:updated.id,date:updated.dt,time:updated.tm,
       amount:Math.abs(updated.m),category:updated.c,subcategory:updated.s||'',type:updated.t});
@@ -5063,7 +5069,7 @@ Object.assign(ACT,{
     openSheet('首頁顯示',`<div class="list">${['',...projs].map(p=>`<button class="li" data-act="home-proj-set" data-p="${esc(p)}" style="width:100%;text-align:left;border:0;background:none"><div class="grow">${p?esc(p):'全部記錄'}</div>${p===cur?IC.check.replace('<svg','<svg width="18" height="18" style="stroke:var(--accent);fill:none;stroke-width:2"'):''}</button>`).join('')}</div>${cur?`<button class="btn mt" data-act="home-proj-stat" data-p="${esc(cur)}">查看「${esc(cur)}」統計</button>`:''}`)},
   'home-proj-set':async el=>{S.settings.homeProj=el.dataset.p;await saveKV('settings');closeSheet();render(true)},
   'home-proj-stat':el=>{closeSheet();push('project',el.dataset.p)},
-  notif:()=>{const h=reminders();const splits=inboxSplitSummary(Cloud.inboxSplits);const cl=!window.__ARTIFACT__?`<div class="note" id="notif-inbox-status"><div class="grow">雲端同步：<span data-inbox-cloud>${esc(Cloud.label())}</span><br><small style="display:block">共用 Firestore 收件匣：<span data-inbox-shared>${esc(inboxSharedStatus())}</span></small><small data-inbox-splits aria-live="polite" style="white-space:pre-line"${splits?'':' hidden'}>${esc(splits)}</small>${Object.entries(INBOX_SOURCES).map(([source,label])=>`<small style="display:block">${label}：<span data-inbox-source="${source}">${esc(inboxConnectionStatus(Cloud))}</span></small>`).join('')}</div><button class="btn sm" data-act="notif-cloud">設定</button></div>`:'';
+  notif:()=>{const h=reminders();const splits=inboxSplitSummary(Cloud.inboxSplits);const cl=!window.__ARTIFACT__?`<div class="note" id="notif-inbox-status"><div class="grow">雲端同步：<span data-inbox-cloud>${esc(Cloud.label())}</span><br><small style="display:block">共用 Firestore 收件匣：<span data-inbox-shared>${esc(inboxSharedStatus())}</span></small><small data-inbox-splits aria-live="polite" style="white-space:pre-line"${splits?'':' hidden'}>${esc(splits)}</small>${Object.entries(INBOX_SOURCES).map(([source,label])=>`<small style="display:block">${label}：<span data-inbox-source="${source}">${esc(inboxConnectionStatus(Cloud))}</span></small>`).join('')}<small style="display:block">版本：${esc(window.APP_VER)}</small></div><button class="btn sm" data-act="notif-cloud">設定</button></div>`:'';
     const ph=pendHTML();openSheet('通知',`<div class="stack">${ph}${h||(ph?'':'<div class="empty" style="padding:20px 0">目前沒有待辦提醒</div>')}${recentActivityHTML()}${cl}</div>`);if(cl&&Cloud.online){Cloud.pollInbox()}},
   'notif-cloud':()=>{closeSheet();push('cloud')}
 });
