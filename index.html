@@ -3163,7 +3163,7 @@ function pageCloud(){
     <div class="kv"><div><div class="lbl">本機記錄</div><div class="v num">${D.live.length.toLocaleString()}</div></div><div><div class="lbl">雲端記錄</div><div class="v num">${[...Cloud.srv].filter(id=>S.byId.get(id)&&!S.byId.get(id).x).length.toLocaleString()}</div></div></div>
     <div class="btns"><button class="btn sm" data-act="cloud-resync">重新同步</button><button class="btn sm danger" data-act="cloud-out">登出</button><button class="btn sm danger" data-act="acct-delete">刪除帳號</button></div></div>
     <div class="hint mt">記帳後會在背景上傳；離線時先存在這台裝置，恢復連線後自動補傳。其他裝置開啟 App 時即時更新。</div>`;
-  return{back:1,head:`<h1>雲端同步</h1>`,body:body+(st!=='na'&&st!=='off'?`${Cloud.user?`<div class="hint mt">帳號 UID（設定 Claude 對話記帳時需要）：<code class="num" style="user-select:all;word-break:break-all">${esc(Cloud.user.uid)}</code> <button class="btn sm" data-act="copy-uid">複製</button></div>`:''}<div class="hint mt">Firebase 專案：${esc(Cloud.cfg?.projectId||'')}${window.FIREBASE_CONFIG?'':' · <button class="btn sm" data-act="cloud-cfg-clear">更換設定</button>'}</div>`:'')};
+  return{back:1,head:`<h1>雲端同步</h1>`,body:body+(st!=='na'&&st!=='off'?`${Cloud.user?`<div class="hint mt">帳號 UID（設定 Claude 對話記帳時需要）<br><code class="num" style="user-select:all;word-break:break-all">${esc(Cloud.user.uid)}</code> <button class="btn sm" data-act="copy-uid">複製</button></div>`:''}<div class="hint mt">Firebase 專案：${esc(Cloud.cfg?.projectId||'')}${window.FIREBASE_CONFIG?'':' · <button class="btn sm" data-act="cloud-cfg-clear">更換設定</button>'}</div>`:'')};
 }
 PAGES.cloud=pageCloud;
 Object.assign(ACT,{
