@@ -1101,7 +1101,7 @@ test('精確修改只更新合成測試帳本的唯一原記錄，兩台裝置�
     ['applied',true,row.id,'2026-01-08',row.tm]);
 });
 
-test('通知面板列出最近五筆：多品項合併一筆、來源與動作正確、週期自動記錄不列入', async () => {
+test('通知面板列出最近五筆：只列 AI、多品項合併一筆、週期自動新增不列入但 AI 修改列入', async () => {
   const f = fixture();
   f.context.esc = String;
   f.context.money = (v, cur = 'TWD') => '$' + v;
@@ -1120,29 +1120,47 @@ test('通知面板列出最近五筆：多品項合併一筆、來源與動作�
   assert.equal(list[0].st, 'completed');
   assert.equal(list[0].n, '台塑石化');
   assert.equal(list[0].m, 7 * 1000 + 56636 - 7000);
-  // 手動修改其中一項金額：動作為修改、來源為手動
+  // 手動修改不列入
   await f.run("mutate([{...S.byId.get('ib_x_0'),m:1004}])");
+  assert.equal(f.run('recentActivity(5)').length, 1);
+  // AI 修改其中一項金額：動作為修改、來源為 Claude
+  f.run("actSource='claude'");
+  await f.run("mutate([{...S.byId.get('ib_x_0'),m:1005}])");
+  f.run("actSource=''");
   list = f.run('recentActivity(5)');
   assert.equal(list.length, 2);
   assert.equal(list[0].act, 'edit');
-  assert.equal(list[0].src, '');
-  assert.equal(list[0].m, 1004);
+  assert.equal(list[0].src, 'claude');
+  assert.equal(list[0].m, 1005);
   // 內容沒變的重寫不列入
+  f.run("actSource='claude'");
   await f.run("mutate([{...S.byId.get('ib_x_0')}])");
+  f.run("actSource=''");
   assert.equal(f.run('recentActivity(5)').length, 2);
   // 整組刪除：一筆，動作為刪除，金額為舊內容
+  f.run("actSource='claude'");
   await f.run("mutate([],['ib_x_0','ib_x_1'])");
+  f.run("actSource=''");
   list = f.run('recentActivity(5)');
   assert.equal(list[0].act, 'del');
   assert.equal(list[0].cnt, 2);
-  assert.equal(list[0].m, 1004 + 1000);
-  // 週期規則產生的記錄不列入
+  assert.equal(list[0].m, 1005 + 1000);
+  // 週期規則自動新增的記錄不列入；AI 修改週期記錄會列入
   f.S.rules = [{id: 'rule1', fq: 'M', cnt: 12}];
   f.context.ruleTag = r => /^rule1_\d+_\d+$/.test(r.id) ? 'x' : '';
   await f.run("mutate([{id:'rule1_0_0',a:'cash',t:'支出',c:'生活',s:'舊分類',m:-100,f:0,d:0,n:'房租',dt:'2026-12-05'}])");
   assert.equal(f.run('recentActivity(5)').length, 3);
+  f.run("actSource='claude'");
+  await f.run("mutate([{...S.byId.get('rule1_0_0'),m:-90}])");
+  f.run("actSource=''");
+  list = f.run('recentActivity(5)');
+  assert.equal(list.length, 4);
+  assert.equal(list[0].act, 'edit');
+  assert.equal(list[0].n, '房租');
   // 只取最近五筆
+  f.run("actSource='claude'");
   for (let i = 0; i < 6; i++) await f.run(`mutate([{id:'n${i}',a:'cash',t:'支出',c:'生活',s:'舊分類',m:-${i + 1},f:0,d:0,n:'品${i}',dt:'2026-12-02'}])`);
+  f.run("actSource=''");
   assert.equal(f.run('recentActivity(5)').length, 5);
   const html = f.run('recentActivityHTML()');
   assert.match(html, /最近修改的五筆紀錄/);
@@ -1177,6 +1195,7 @@ test('通知面板點擊最近紀錄：依 id 跳到現有日期、合併項目�
   const i = html.indexOf('function gkey('), j = html.indexOf('function homeItems(');
   f.run(html.slice(i, j));
   f.S.actlog = [];
+  f.run("actSource='claude'");
   const one = {a: 'cash', t: '支出', c: '生活', s: '舊分類', f: 0, d: 0};
   // 單筆新增，之後改日期：仍跳到新日期的同一筆
   await f.run('mutate(' + JSON.stringify([{...one, id: 'r1', n: '茶葉蛋', m: -10, dt: '2026-12-02', tm: '09:49'}]) + ')');
