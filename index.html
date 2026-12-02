@@ -852,7 +852,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.12';
+window.APP_VER='v4.0.13';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1090,8 +1090,9 @@ function mutate(add=[],del=[],ruleUpdate){
 
 /* ================= 最近修改紀錄（只存本機，不同步） =================
    mutate 寫入時比對新舊記錄，產生「來源／動作／金額」摘要，保留最近 ACT_MAX 筆，供通知面板顯示。
-   同一次寫入中屬於同一組（g）的多品項只算一筆；週期規則自動產生的記錄不列入。
-   來源：processInbox 執行期間為 claude／chatgpt，其餘依記錄的 tg 判斷，無則為手動。 */
+   同一次寫入中屬於同一組（g）的多品項只算一筆。只列 AI（claude／chatgpt）造成的變更，手動與捷徑不列；
+   週期規則自動「新增」的記錄不列，但 AI 對週期記錄的修改／刪除會列入。
+   來源：processInbox 執行期間為 claude／chatgpt，其餘依記錄的 tg 判斷。 */
 const ACT_MAX=30;
 let actSource='';
 const ACT_SRC={claude:'Claude',chatgpt:'ChatGPT',ap:'Apple Pay 捷徑','':'手動'};
@@ -1106,14 +1107,16 @@ function actLogAdd(changes){
       const base=gone?old:r;
       if(!base||base.x||!(base.n||base.c||base.m))continue;
       if(!gone&&old&&!old.x&&!actChanged(old,r))continue;
-      if(base.tg==='autoload'||(typeof ruleTag==='function'&&ruleTag(base)))continue;
-      if(base.t==='轉入'&&base.k&&changes.some(q=>q.r.k===base.k&&q.r.t==='轉出'))continue;
+      if(base.tg==='autoload')continue;
+      const tag=actSource||(['claude','chatgpt'].includes(base.tg)?base.tg:'');
+      if(!tag)continue;
       const act=gone?'del':(old&&!old.x?'edit':'add');
+      if(act==='add'&&typeof ruleTag==='function'&&ruleTag(base))continue;
+      if(base.t==='轉入'&&base.k&&changes.some(q=>q.r.k===base.k&&q.r.t==='轉出'))continue;
       const key=base.g?'g:'+base.dt+'|'+base.g:'r:'+base.id;
       const v=base.t==='轉出'?Math.abs(val(base)):val(base);
       let e=groups.get(key);
       if(!e){
-        const tag=actSource||(['claude','chatgpt','ap'].includes(base.tg)?base.tg:'');
         e={u:Date.now(),src:tag,act,id:base.id,g:base.g||'',dt:base.dt,tm:base.tm||'',n:base.sh&&base.g?base.sh:(base.n||base.c||''),cnt:0,m:0,a:base.a,cu:base.cu||'',tr:base.t==='轉出'?1:0,st:'completed'};
         groups.set(key,e);
       }
@@ -1126,7 +1129,7 @@ function actLogAdd(changes){
   }catch(e){console.error(e)}
 }
 function recentActivity(limit=5){
-  const out=(S.actlog||[]).map(e=>({...e}));
+  const out=(S.actlog||[]).filter(e=>e.src==='claude'||e.src==='chatgpt').map(e=>({...e}));
   for(const x of Cloud.inboxSplits||[]){
     let st=x._ledgerInbox?.state||'processing';
     if(st==='completed'||(st==='review'&&x.reference&&hasSplitRecords('ib_'+x.reference)))continue;
