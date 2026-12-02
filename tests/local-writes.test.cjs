@@ -1194,8 +1194,12 @@ test('updrule 改金額：只重排未到期預排，已入帳歷史不動', asy
 
 test('updrule 改金額：oamt 對不到、金額無效時不變動', async () => {
   const {f,rule}=ruleFixture({});
-  await process(f,command({kind:'updrule',n:'薪資',oamt:1,amt:56636},'claude-a'));
+  const miss=command({kind:'updrule',n:'薪資',oamt:1,amt:56636},'claude-a');
+  await process(f,miss);
   await process(f,command({kind:'updrule',n:'薪資',amt:-5},'claude-b'));
+  // 對不到規則時保留指令供核對，不可默默刪除
+  assert.equal(miss.ref.deletes,0);
+  assert.equal(miss.data()._ledgerInbox.state,'invalid');
   assert.equal(rule.fs.amt,'56632');
   assert.equal(rule.done,3);
   assert.equal(f.context.runRulesCalls,0);
@@ -1210,4 +1214,15 @@ test('updrule 改分項金額：依 n 對到唯一一項，總額重算', async 
   // 有分項的規則不接受單一 amt
   await process(f,command({kind:'updrule',n:'薪資',amt:999},'claude-sp2'));
   assert.equal(rule.fs.amt,'350');
+});
+
+test('updrule 同名多筆週期時取仍在執行的那一筆', async () => {
+  const {f,rule}=ruleFixture({});
+  const ended={...structuredClone(rule),id:'old_rule',on:0,end:'2025-06-30'};
+  f.S.rules.push(ended);
+  const doc=command({kind:'updrule',n:'薪資',oamt:56632,amt:56636},'claude-dup');
+  await process(f,doc);
+  assert.equal(rule.fs.amt,'56636');
+  assert.equal(ended.fs.amt,'56632');
+  assert.equal(doc.ref.deletes,1);
 });

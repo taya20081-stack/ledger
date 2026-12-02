@@ -829,7 +829,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.3';
+window.APP_VER='v4.0.4';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3649,7 +3649,7 @@ async function executeInbox(docs){
       else if(!diff)balMsgs.push(acct.name+'：餘額已經是 '+fmt(target,acct.cur)+'，不需調整')
       dels.push(d.ref);continue}
     if(x.kind==='osshop'){const L=new Set(osShops());const rm=x.rm==='1';String(x.n||'').split(/[,、，]/).map(t=>t.trim()).filter(Boolean).forEach(t=>rm?L.delete(t):L.add(t));await storeOsShops([...L]);toast('海外店家：'+(rm?'移除 ':'加入 ')+String(x.n||''));dels.push(d.ref);continue}
-    if(x.kind==='updrule'&&(x.nn!=null||x.p!=null||(x.amt!=null&&x.amt!=='')||x.sp!=null)){rups.push({x,ref:d.ref});dels.push(d.ref);continue}
+    if(x.kind==='updrule'&&(x.nn!=null||x.p!=null||(x.amt!=null&&x.amt!=='')||x.sp!=null)){rups.push({x,ref:d.ref});continue}
     if(x.kind==='updrule'){upds.push({n:String(x.n||'').trim(),wk:x.wk,label:INBOX_SOURCES[inboxCommandSource(d.id,x)]});dels.push(d.ref);continue}
     if(x.kind==='delrule'){String(x.n||'').split(/[,、]/).map(t=>t.trim()).filter(Boolean).forEach(t=>delNames.push(t));dels.push(d.ref);continue}
     if(!S.byId.has(id)){const amt=Math.abs(+x.amt);if(isFinite(amt)&&amt>0){
@@ -3702,25 +3702,27 @@ async function executeInbox(docs){
     toast([...notices,apN?'Apple Pay 自動記了 '+apN+' 筆'+(apUnk?'（'+apUnk+' 筆卡片未設定對應帳戶）':''):''].filter(Boolean).join('；')+(apDup?'；略過重複 '+apDup+' 筆':''))}
   else if(apDup)toast('Apple Pay：略過 '+apDup+' 筆已記過的交易')
   if(rups.length){const up=[],okN=[],bad=[],fut=[];let ch=false,amtN=0;
-    for(const {x} of rups){const nm=String(x.n||'').trim();
-      const hit=S.rules.filter(q=>q.fq!=='I'&&q.fs&&(q.name===nm||(q.fs.n||'')===nm||(!q.fs.n&&q.fs.s===nm))&&(x.oamt==null||Math.abs(Math.abs(evalAmt(q.fs.amt)||0)-Math.abs(+x.oamt))<0.5));
-      if(hit.length!==1){bad.push((nm||'?')+'（找到 '+hit.length+' 筆週期）');continue}
+    for(const {x,ref} of rups){const nm=String(x.n||'').trim();const fail=m=>{bad.push(m);reject('週期修改未套用：'+m)};
+      let hit=S.rules.filter(q=>q.fq!=='I'&&q.fs&&(q.name===nm||(q.fs.n||'')===nm||(!q.fs.n&&q.fs.s===nm))&&(x.oamt==null||Math.abs(Math.abs(evalAmt(q.fs.amt)||0)-Math.abs(+x.oamt))<0.5));
+      /* 同名多筆時優先取仍在執行的週期（開啟、未過結束日、未達總次數） */
+      if(hit.length>1){const td0=TODAY();const act=hit.filter(q=>q.on&&(!q.end||q.end>=td0)&&!(q.cnt&&q.done+(q.off||0)>=q.cnt));if(act.length===1)hit=act}
+      if(hit.length!==1){fail((nm||'?')+'（找到 '+hit.length+' 筆週期）');continue}
       const rule=hit[0];
       /* 金額／分項：只改規則本身，已入帳（日期 ≤ 今天）的紀錄一律不動；尚未到期的預排紀錄刪除後依新金額重產 */
       let nAmt=null,nSplits=null;
       if(x.amt!=null&&x.amt!==''){const v=Math.abs(+x.amt);
-        if(!(isFinite(v)&&v>0)){bad.push(nm+'（金額無效）');continue}
-        if(rule.fs.splits?.length){bad.push(nm+'（此週期有分項，請改用 sp）');continue}
+        if(!(isFinite(v)&&v>0)){fail(nm+'（金額無效）');continue}
+        if(rule.fs.splits?.length){fail(nm+'（此週期有分項，請改用 sp）');continue}
         nAmt=String(v)}
       if(x.sp!=null){let arr=null;try{arr=typeof x.sp==='string'?JSON.parse(x.sp):x.sp}catch(e){}
         const cur=rule.fs.splits;
-        if(!cur?.length||!Array.isArray(arr)||!arr.length){bad.push(nm+'（此週期沒有分項或 sp 無效）');continue}
+        if(!cur?.length||!Array.isArray(arr)||!arr.length){fail(nm+'（此週期沒有分項或 sp 無效）');continue}
         const cp=cur.map(q=>({...q}));let okSp=true;
         for(const [qi,q] of arr.entries()){const v=Math.abs(+q.amt);
           const cand=q.n!=null&&String(q.n).trim()?cp.filter(z=>String(z.n||'').trim()===String(q.n).trim()):q.s?cp.filter(z=>z.s===q.s):(arr.length===cp.length?[cp[qi]]:[]);
           if(!(isFinite(v)&&v>0)||cand.length!==1){okSp=false;break}
           cand[0].amt=String(v)}
-        if(!okSp){bad.push(nm+'（分項對不到唯一一項）');continue}
+        if(!okSp){fail(nm+'（分項對不到唯一一項）');continue}
         nSplits=cp;nAmt=String(cp.reduce((t,z)=>t+(evalAmt(z.amt)||0),0))}
       if(x.nn!=null&&String(x.nn).trim())rule.fs.n=String(x.nn).trim().slice(0,80);if(x.p!=null)rule.fs.p=String(x.p).slice(0,60);
       const amtChanged=nAmt!=null;
@@ -3730,7 +3732,7 @@ async function executeInbox(docs){
       if(amtChanged){const td=TODAY();let keep=rule.done;while(keep>0&&ruleOccDate(rule,keep-1)>td)keep--;
         S.recs.forEach(r=>{const mm=!r.x&&r.id.startsWith(rule.id+'_')&&/_(\d+)_\d+$/.exec(r.id);if(mm&&+mm[1]>=keep)futureIds.add(r.id)});
         rule.done=keep;fut.push(...futureIds);amtN++}
-      try{rule.name=ruleName(rule.fs)}catch(e){}rule.u=Date.now();ch=true;
+      try{rule.name=ruleName(rule.fs)}catch(e){}rule.u=Date.now();ch=true;dels.push(ref);
       S.recs.forEach(r=>{if(!r.x&&!futureIds.has(r.id)&&r.id.startsWith(rule.id+'_')&&/_\d+_\d+$/.test(r.id)&&(x.nn!=null||x.p!=null)){const o={...r};if(x.nn!=null&&String(x.nn).trim())o.n=String(x.nn).trim().slice(0,80);if(x.p!=null)o.p=String(x.p).slice(0,60);o.u=Date.now();up.push(o)}});
       okN.push(nm+(x.nn?' → '+x.nn:'')+(amtChanged?'，金額改為 '+nAmt+'（之後新產生的紀錄生效）':''))}
     if(ch)await saveKV('rules');if(up.length)await mutate(up,[]);if(fut.length)await mutate([],fut);if(amtN)await runRules();if(ch||up.length)scheduleRender();
