@@ -36,7 +36,7 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box}
-html,body{background:var(--bg);color:var(--ink);overflow-x:hidden;overscroll-behavior-x:none;max-width:100%}
+html,body{background:var(--bg);color:var(--ink);overflow-x:hidden;overscroll-behavior-x:none;overscroll-behavior-y:contain;max-width:100%}
 html{overflow-x:clip}
 body{font:15px/1.5 var(--sans);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
@@ -852,7 +852,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.14';
+window.APP_VER='v4.0.15';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -5245,6 +5245,24 @@ const daySwipeEnd=e=>{if(!DS)return;const d0=DS;DS=null;const el=$('.hlist');if(
   setDay(addDays(S.day,d));const n=$('.hlist');if(n)n.classList.add(d>0?'slide-l':'slide-r')};
 document.addEventListener('touchend',daySwipeEnd,{passive:true});
 document.addEventListener('touchcancel',daySwipeEnd,{passive:true});
+
+/* ---------- 頁面最上方下拉：強制雲端同步（等同「重新同步」，不新增按鈕） ---------- */
+{let P=null,busy=false;
+ const atTop=t=>{if(window.scrollY>0)return false;for(let n=t;n&&n!==document.body;n=n.parentElement){if(n.scrollTop>0)return false}return true};
+ document.addEventListener('touchstart',e=>{P=null;
+  if(busy||e.touches.length!==1||$('#sheet, #date-picker, #account-picker')||CK)return;
+  const p=e.touches[0],t=e.target;if(!t||!t.closest||p.clientX<=24)return;
+  if(t.closest('input, textarea, select, [contenteditable], [draggable="true"], .proj-h, .cat-h, .sub-h, .srt-h, .hd-h, #cal, svg, canvas, .tabbar'))return;
+  if(S.view==='home'&&!S.stack.length&&S.calCol)return;   // 月曆收合時，下拉已用來展開月曆
+  if(!atTop(t))return;P={x:p.clientX,y:p.clientY,ok:false}},{passive:true});
+ document.addEventListener('touchmove',e=>{if(!P)return;const p=e.touches[0],dy=p.clientY-P.y,dx=Math.abs(p.clientX-P.x);
+  if(dy<-10||dx>dy*0.6&&dx>16){P=null;return}if(window.scrollY>0){P=null;return}P.ok=dy>=90&&dx<dy*0.5},{passive:true});
+ const end=()=>{const d=P;P=null;if(!d||!d.ok||busy)return;
+  if(!window.Cloud||!Cloud.user||!Cloud.available()){toast('尚未登入雲端');return}
+  busy=true;toast('同步中…');Cloud.err='';Cloud.start();
+  const t0=Date.now(),iv=setInterval(()=>{const st=Cloud.state;
+   if(st==='ok'||st==='error'||Date.now()-t0>10000){clearInterval(iv);busy=false;toast(st==='ok'?'已同步':st==='error'?'同步失敗：'+(Cloud.err||'請稍後再試'):'同步逾時，仍在背景進行')}},400)};
+ document.addEventListener('touchend',end,{passive:true});document.addEventListener('touchcancel',()=>{P=null},{passive:true})}
 
 
 /* ================= 自動加值（悠遊卡、一卡通等） =================
