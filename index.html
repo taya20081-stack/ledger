@@ -248,7 +248,7 @@ details.adv[open] summary{margin-bottom:8px}
 .donut-i .dh{stroke:transparent;cursor:pointer;pointer-events:stroke;-webkit-tap-highlight-color:transparent;transition:stroke .12s}
 @media (hover:hover){.donut-i .dh:hover{stroke:var(--seg);stroke-opacity:.4}.donut-i .dc:hover{fill:var(--paper2)}}
 .donut-i .dh.on{stroke:var(--seg);stroke-opacity:.4}
-.donut-i .dc{fill:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}.donut-i .dc:active{fill:var(--paper2)}.donut-i .dcl{fill:var(--accent);font-size:11px}.donut-i text{pointer-events:none}
+.donut-i .dc{fill:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}.donut-i .dc:active{fill:var(--paper2)}.donut-i text{pointer-events:none}
 .mlw{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}
 .mlw .mlx,.mlw .mlh{visibility:hidden;pointer-events:none}.mlw.on .mlx,.mlw.on .mlh{visibility:visible}
 .mlw .mlx{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
@@ -1836,8 +1836,8 @@ function donut(segs,total,label,center){
   for(const{s,len,off:o}of parts.filter(p=>p.s.act).sort((a,b)=>b.len-a.len)){const hl=Math.min(C,Math.max(len,C*0.06)),ho=o-(hl-len)/2;
     hit+=`<circle class="dh" cx="80" cy="80" r="${R}" fill="none" stroke-width="36" stroke-dasharray="${hl} ${C}" stroke-dashoffset="${-ho}" transform="rotate(-90 80 80)" style="--seg:${s.col}" data-act="donut-seg" data-to="${s.act.to}"${s.act.dim?` data-dim="${esc(s.act.dim)}"`:''} data-v="${esc(s.act.v)}"><title>${esc(s.n)} ${fmt(s.v)}</title></circle>`}
   g+=`<text class="cs" x="80" y="72" text-anchor="middle">${esc(label)}</text><text class="ct" x="80" y="94" text-anchor="middle">${shortNum(total)}</text>`;
-  /* 點圓心＝返回上一層（下鑽頁才有） */
-  if(center)g+=`<circle class="dc" cx="80" cy="80" r="44" data-act="${center}"><title>返回上一層</title></circle><text class="cs dcl" x="80" y="114" text-anchor="middle">‹ 返回</text>`;
+  /* 點圓心＝返回上一層（下鑽頁才有；不顯示文字，只留名稱與金額） */
+  if(center)g+=`<circle class="dc" cx="80" cy="80" r="44" data-act="${center}" role="button" aria-label="返回上一層"><title>返回上一層</title></circle>`;
   return`<svg class="chart${hit||center?' donut-i':''}" viewBox="0 0 160 160" style="max-width:170px" role="img" aria-label="分類圓餅圖">${g}${hit}</svg>`;
 }
 

@@ -476,6 +476,8 @@ def stats_charts(a):
         a.visible('#sheet')
         a.close()
         assert a.page.evaluate("document.querySelectorAll('.donut-i .dh.on').length")==0
+    # 圓心只留名稱與金額，不顯示「返回」字樣
+    assert '返回' not in a.page.evaluate("[...document.querySelectorAll('svg.donut-i > text')].map(t=>t.textContent).join('')")
     # 點圓心返回上一層，總覽頁的圓心不可點
     center = a.page.evaluate("(()=>{const r=document.querySelector('svg.donut-i .dc').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
     a.page.touchscreen.tap(*center)
@@ -486,7 +488,11 @@ def stats_charts(a):
     a.q('#st-dim').select_option('shop')
     a.tap('[data-act="stat-drill"]')
     expect(a.q('#main [data-act="back"]:has-text("返回全部")')).to_have_count(0)
-    a.tap('#main header [data-act="back"]')
+    # 項目頁（商家）的圓心同樣不顯示文字，點圓心可返回
+    assert '返回' not in a.page.evaluate("[...document.querySelectorAll('svg.donut-i > text')].map(t=>t.textContent).join('')")
+    a.q('svg.donut-i').scroll_into_view_if_needed()
+    center2 = a.page.evaluate("(()=>{const r=document.querySelector('svg.donut-i .dc').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
+    a.page.touchscreen.tap(*center2)
     expect(a.q('#main h1')).to_have_text('統計')
     a.q('#st-dim').select_option('cat')
     a.mark('點圓餅圖扇形進入分類，點圓心返回並保留期間設定')
