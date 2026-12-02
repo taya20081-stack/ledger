@@ -93,3 +93,26 @@ test('search ignores an older copy after a record has moved or been deleted',()=
  const old={id:'old',dt:'2026-12-01',tm:'12:30',a:'cash',n:'測試餐點',m:-100,t:'支出',u:1};
  assert.equal(search({name:'測試餐點'},[JSON.stringify(old),{id:'old',x:1,u:2}],accounts).total,0);
 });
+
+test('exact recurring salary amount edit preserves group and schedule link',async()=>{
+ const store=fakeStore(),row={id:'salary_1',a:'cash',t:'收入',c:'收入',s:'薪資',m:21101,n:'薪資',dt:'2026-12-04',tm:'00:00',g:'salary_group',w:'recurring_salary',u:1000};
+ store.months.set('2026-12',{salary_1:JSON.stringify(row)});
+ const req={operation:'edit',reference:'salary_edit_1',target:{id:row.id,dt:row.dt,tm:row.tm,a:row.a,amount:21101,version:1000},changes:{m:54636}};
+ const result=await execute(store,'test_owner',req,{now:2000});
+ assert.equal(result.status,'applied');assert.equal(result.verified,true);
+ const updated=JSON.parse(store.months.get('2026-12').salary_1);
+ assert.deepEqual(updated,{...row,m:54636,u:2000});
+ assert.deepEqual(await execute(store,'test_owner',req),result);
+ const stale=await execute(store,'test_owner',{...req,reference:'salary_edit_2',target:{...req.target,amount:54636}});
+ assert.equal(stale.status,'conflict');
+});
+test('amount edit preserves expense sign and rejects linked investments',async()=>{
+ const store=fakeStore();
+ await execute(store,'test_owner',entry(),{now:1000});
+ const req={operation:'edit',reference:'expense_edit_1',target:{id:'ib_safe_001',dt:'2026-12-01',tm:'12:30',a:'cash',amount:110},changes:{m:120}};
+ assert.equal((await execute(store,'test_owner',req)).status,'applied');
+ assert.equal(JSON.parse(store.months.get('2026-12').ib_safe_001).m,-120);
+ const row=JSON.parse(store.months.get('2026-12').ib_safe_001);row.c='投資';
+ store.months.set('2026-12',{[row.id]:JSON.stringify(row)});
+ assert.equal((await execute(store,'test_owner',{...req,reference:'investment_edit_1',target:{...req.target,amount:120}})).status,'unsupported');
+});
