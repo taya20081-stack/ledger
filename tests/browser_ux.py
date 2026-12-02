@@ -456,6 +456,10 @@ def stats_charts(a):
     segment = a.q('svg.donut-i .dh').first
     expect(segment).to_have_attribute('data-v', category)
     a.q('svg.donut-i').scroll_into_view_if_needed()
+    def ring_point():
+        return a.page.evaluate("""()=>{const svg=document.querySelector('svg.donut-i'),r=svg.getBoundingClientRect(),k=r.width/160;
+      for(let d=0;d<360;d+=3){const t=(d-90)*Math.PI/180,x=r.left+(80+62*Math.cos(t))*k,y=r.top+(80+62*Math.sin(t))*k;
+        if(document.elementFromPoint(x,y)?.classList.contains('dh'))return [x,y]}}""")
     point = a.page.evaluate("""()=>{const svg=document.querySelector('svg.donut-i'),r=svg.getBoundingClientRect(),k=r.width/160;
       for(let d=0;d<360;d+=3){const t=(d-90)*Math.PI/180,x=r.left+(80+62*Math.cos(t))*k,y=r.top+(80+62*Math.sin(t))*k;
         if(document.elementFromPoint(x,y)?.classList.contains('dh'))return [x,y]}}""")
@@ -463,9 +467,20 @@ def stats_charts(a):
     a.page.touchscreen.tap(*point)
     expect(a.q('#main h1')).to_have_text(category)
     assert a.page.evaluate("S.stat.drill.dim==='cat'&&S.stat.mode==='M'&&S.stat.kind==='exp'")
-    a.tap('#main [data-act="back"]')
+    # 下鑽頁：點小項目扇形開明細，關閉後選中狀態立即消失；可再點同一個扇形
+    for _ in range(2):
+        a.q('svg.donut-i').scroll_into_view_if_needed()
+        a.page.touchscreen.tap(*ring_point())
+        a.visible('#sheet')
+        a.close()
+        assert a.page.evaluate("document.querySelectorAll('.donut-i .dh.on').length")==0
+    # 點圓心返回上一層，總覽頁的圓心不可點
+    center = a.page.evaluate("(()=>{const r=document.querySelector('svg.donut-i .dc').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
+    a.page.touchscreen.tap(*center)
     expect(a.q('#main h1')).to_have_text('統計')
-    a.mark('點圓餅圖扇形進入分類，返回保留期間設定')
+    assert a.page.evaluate("S.stat.drill===null&&S.stat.mode==='M'")
+    assert a.q('svg.donut-i .dc').count()==0
+    a.mark('點圓餅圖扇形進入分類，點圓心返回並保留期間設定')
 
     def press(chart, ratio, kind):
         return a.page.evaluate("""([sel,ratio,kind])=>{const w=document.querySelectorAll('.mlw')[sel];w.scrollIntoView({block:'center'});
@@ -476,6 +491,7 @@ def stats_charts(a):
     first = press(0, 0.99, 'pointerdown')
     assert first['on'] and not first['hidden'], first
     assert '支出' in first['text'] and '收入' in first['text'] and '結餘' in first['text'], first
+    assert '支出比前一月' in first['text'] and '收入比前一月' in first['text'], first
     moved = press(0, 0.02, 'pointermove')
     assert moved['i'] == '0' and moved['left'] >= 0 and moved['right'] <= 402, moved
     edge = press(0, 0.99, 'pointermove')
@@ -483,8 +499,19 @@ def stats_charts(a):
     released = press(0, 0.5, 'pointerup')
     assert released['hidden'] and not released['on'], released
     worth = press(1, 0.99, 'pointerdown')
-    assert '淨資產' in worth['text'] and '今天' in worth['text'] and '比前一點' in worth['text'], worth
+    assert '淨資產' in worth['text'] and '今天' in worth['text'] and '比前一月底' in worth['text'] and '前一點' not in worth['text'], worth
     press(1, 0.99, 'pointercancel')
+    a.tap('[data-act="stat-mode"][data-k="W"]')
+    week = press(0, 0.99, 'pointerdown')
+    assert '比前一週' in week['text'], week
+    press(0, 0.99, 'pointerup')
+    a.tap('[data-act="stat-mode"][data-k="D"]')
+    day = press(0, 0.99, 'pointerdown')
+    assert '比前一日' in day['text'], day
+    press(0, 0.99, 'pointerup')
+    first_point = press(0, 0.0, 'pointerdown')
+    assert '比前' not in first_point['text'], first_point
+    press(0, 0.0, 'pointerup')
     a.mark('按住折線圖顯示收支與淨資產，放開後隱藏')
 
 
