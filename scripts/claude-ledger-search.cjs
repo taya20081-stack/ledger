@@ -33,7 +33,18 @@ function dateScope(args) {
   return {from:args.from,to:args.to};
 }
 
-async function readLedger(args, env, request = globalThis.fetch) {
+// 機器人只可讀台灣時間的「上月與當月」（Firestore 規則同樣限制，見 firebase/firestore.rules）。
+const maxMonths = 2;
+function readableMonths(now) {
+  const taipei = new Date(now + 8*3600e3);
+  const month = offset => {
+    const d = new Date(Date.UTC(taipei.getUTCFullYear(), taipei.getUTCMonth() + offset, 1));
+    return d.toISOString().slice(0,7);
+  };
+  return [month(-1), month(0)];
+}
+
+async function readLedger(args, env, request = globalThis.fetch, now = Date.now()) {
   const scope = dateScope(args);
   if (!scope) return {status:'date_range_required'};
   const query = {...scope};
@@ -53,13 +64,15 @@ async function readLedger(args, env, request = globalThis.fetch) {
   const months = [];
   const last = scope.to.slice(0,7);
   for (let month=scope.from.slice(0,7);month<=last;) {
-    if (months.length===12) return {status:'date_range_too_large',max_months:12};
+    if (months.length===maxMonths) return {status:'date_range_too_large',max_months:maxMonths};
     months.push(month);
     if (month===last) break;
     const next = new Date(month+'-01T00:00:00Z');
     next.setUTCMonth(next.getUTCMonth()+1);
     month = next.toISOString().slice(0,7);
   }
+  const allowed = readableMonths(now);
+  if (months.some(month => !allowed.includes(month))) return {status:'date_out_of_window',allowed_months:allowed};
   const {LEDGER_OWNER_UID:owner,FIREBASE_BOT_UID:bot} = env;
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(owner??'') || !bot || bot===owner) return {status:'missing_bot_configuration'};
   let idToken = env.FIREBASE_ID_TOKEN;
