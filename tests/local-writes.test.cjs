@@ -1147,3 +1147,49 @@ test('通知面板顯示尚未完成的 ChatGPT 多品項指令狀態', () => {
   assert.equal(list.find(e => e.st === 'invalid').cnt, 3);
   assert.equal(list.find(e => e.st === 'invalid').m, -500);
 });
+
+function ruleFixture(fs,extra={}) {
+  const f=fixture();
+  const rule={id:'ib_rule',fq:'M',on:1,done:3,name:'薪資',fs:{kind:'inc',a:'cash',c:'薪資',s:'薪資',n:'薪資',amt:'56632',splits:null,...fs},...extra};
+  f.S.rules=[rule];
+  const dates=['2025-12-04','2026-01-04','2026-02-04'];
+  const recs=dates.map((dt,k)=>({id:'ib_rule_'+k+'_0',a:'cash',t:'收入',c:'薪資',s:'薪資',n:'薪資',dt,m:56632}));
+  f.S.recs.push(...recs);recs.forEach(r=>f.S.byId.set(r.id,r));f.D.live=[...recs];
+  f.context.ruleOccDate=(r,k)=>dates[k]||'2099-01-01';
+  f.context.ruleName=fsx=>fsx.n||'';
+  f.context.runRulesCalls=0;
+  f.context.runRules=async()=>{f.context.runRulesCalls++};
+  return {f,rule,recs};
+}
+
+test('updrule 改金額：只重排未到期預排，已入帳歷史不動', async () => {
+  const {f,rule}=ruleFixture({});
+  await process(f,command({kind:'updrule',n:'薪資',oamt:56632,amt:56636},'claude-amt'));
+  assert.equal(rule.fs.amt,'56636');
+  assert.equal(rule.done,1);
+  assert.equal(f.S.byId.get('ib_rule_0_0').m,56632);
+  assert.equal(f.S.byId.get('ib_rule_0_0').x,undefined);
+  assert.equal(f.S.byId.get('ib_rule_1_0').x,1);
+  assert.equal(f.S.byId.get('ib_rule_2_0').x,1);
+  assert.equal(f.context.runRulesCalls,1);
+});
+
+test('updrule 改金額：oamt 對不到、金額無效時不變動', async () => {
+  const {f,rule}=ruleFixture({});
+  await process(f,command({kind:'updrule',n:'薪資',oamt:1,amt:56636},'claude-a'));
+  await process(f,command({kind:'updrule',n:'薪資',amt:-5},'claude-b'));
+  assert.equal(rule.fs.amt,'56632');
+  assert.equal(rule.done,3);
+  assert.equal(f.context.runRulesCalls,0);
+});
+
+test('updrule 改分項金額：依 n 對到唯一一項，總額重算', async () => {
+  const {f,rule}=ruleFixture({amt:'300',splits:[{c:'薪資',s:'本薪',n:'本薪',amt:'200'},{c:'薪資',s:'獎金',n:'獎金',amt:'100'}]});
+  await process(f,command({kind:'updrule',n:'薪資',sp:JSON.stringify([{n:'本薪',amt:250}])},'claude-sp'));
+  assert.deepEqual(rule.fs.splits.map(q=>q.amt),['250','100']);
+  assert.equal(rule.fs.amt,'350');
+  assert.equal(rule.done,1);
+  // 有分項的規則不接受單一 amt
+  await process(f,command({kind:'updrule',n:'薪資',amt:999},'claude-sp2'));
+  assert.equal(rule.fs.amt,'350');
+});
