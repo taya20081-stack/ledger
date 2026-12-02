@@ -27,12 +27,14 @@ function matchTarget(t,month,accountIds){
 function planEdit({target,changes:c},month,accountIds,now=Date.now()){
   const fail=(status,reason)=>({status,reason,verified:false});
   const entries=Object.entries(c??{}),limits={n:80,sh:60,p:60};
-  if(!entries.length||!entries.every(([k,v])=>k==='dt'?day(v):k==='tm'?time(v):own(limits,k)&&typeof v==='string'&&v.length<=limits[k]))return fail('invalid_edit','Invalid changes');
+  if(!entries.length||!entries.every(([k,v])=>k==='dt'?day(v):k==='tm'?time(v):k==='m'?Number.isFinite(v)&&v>0:own(limits,k)&&typeof v==='string'&&v.length<=limits[k]))return fail('invalid_edit','Invalid changes');
   const match=matchTarget(target,month,accountIds);
   if(match.status!=='matched')return match;
   const r=match.row;
-  if(r.k||r.g&&entries.some(([k])=>!['n','sh','p'].includes(k)))return fail('invalid_edit','Paired or grouped date changes require group operation');
-  const updated={...r,...c,u:Math.max(now,(r.u||0)+2)};
+  if(target.version!==undefined&&r.u!==target.version)return fail('conflict','Record version changed');
+  if(own(c,'m')&&(!['支出','收入'].includes(r.t)||r.k||r.hsc||r.hsq||r.hsa||['投資','呆帳'].includes(r.c)||r.g&&!(r.t==='收入'&&r.c==='收入'&&r.s==='薪資'&&r.w)))return fail('unsupported','Linked or specialized amount edit requires existing workflow');
+  if(r.k||r.g&&entries.some(([k])=>!['n','sh','p','m'].includes(k)))return fail('invalid_edit','Paired or grouped date changes require group operation');
+  const updated={...r,...c,...(own(c,'m')?{m:(r.t==='支出'?-1:1)*c.m}:{}),u:Math.max(now,(r.u||0)+2)};
   const oldMonth=r.dt.slice(0,7),newMonth=updated.dt.slice(0,7);
   return {status:'planned',verified:false,recordId:r.id,oldMonth,newMonth,updated,
     tombstone:oldMonth===newMonth?null:{id:r.id,x:1,dt:r.dt,u:updated.u-1}};
