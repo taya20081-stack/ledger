@@ -855,7 +855,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.16';
+window.APP_VER='v4.0.17';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -5257,8 +5257,8 @@ document.addEventListener('touchcancel',daySwipeEnd,{passive:true});
  document.addEventListener('touchstart',e=>{P=null;
   if(busy||e.touches.length!==1||$('#sheet, #date-picker, #account-picker')||CK)return;
   const p=e.touches[0],t=e.target;if(!t||!t.closest||p.clientX<=24)return;
-  if(t.closest('input, textarea, select, [contenteditable], [draggable="true"], .proj-h, .cat-h, .sub-h, .srt-h, .hd-h, #cal, svg, canvas, .tabbar'))return;
-  if(S.view==='home'&&!S.stack.length&&S.calCol)return;   // 月曆收合時，下拉已用來展開月曆
+  if(t.closest('input, textarea, select, [contenteditable], [draggable="true"], .proj-h, .cat-h, .sub-h, .srt-h, .hd-h, svg, canvas, .tabbar'))return;
+  if(S.view==='home'&&!S.stack.length&&S.calCol&&t.closest('.hlist, #cal'))return;   // 月曆收合時，在清單／月曆區下拉是展開月曆；從頂端標題列下拉仍同步
   if(!atTop(t))return;P={x:p.clientX,y:p.clientY,ok:false}},{passive:true});
  document.addEventListener('touchmove',e=>{if(!P)return;const p=e.touches[0],dy=p.clientY-P.y,dx=Math.abs(p.clientX-P.x);
   if(dy<-10||dx>dy*0.6&&dx>16){P=null;return}if(window.scrollY>0){P=null;return}const ok=dy>=90&&dx<dy*0.5;if(ok!==P.ok){P.ok=ok;if(ok)hint('放開即同步',0,0);else{clearTimeout(ht);const el=document.getElementById('pull-sync');if(el)el.classList.remove('on')}}},{passive:true});
