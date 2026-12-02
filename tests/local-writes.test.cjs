@@ -1082,3 +1082,68 @@ test('精確修改只更新合成測試帳本的唯一原記錄，兩台裝置�
   assert.deepEqual([receipt.status,receipt.app_verified,receipt.record_id,receipt.date,receipt.time],
     ['applied',true,row.id,'2026-01-08',row.tm]);
 });
+
+test('通知面板列出最近五筆：多品項合併一筆、來源與動作正確、週期自動記錄不列入', async () => {
+  const f = fixture();
+  f.context.esc = String;
+  f.context.money = (v, cur = 'TWD') => '$' + v;
+  f.context.hasSplitRecords = () => false;
+  f.S.actlog = [];
+  const base = {a: 'cash', t: '收入', c: '薪資', s: '薪資', f: 0, d: 0, dt: '2026-12-04', tm: '08:00', sh: '台塑石化', g: 'g1'};
+  // Claude 經收件匣寫入 8 項合併薪資
+  f.run("actSource='claude'");
+  await f.run('mutate(' + JSON.stringify(Array.from({length: 8}, (_, i) => ({...base, id: 'ib_x_' + i, n: '項目' + i, m: i === 7 ? 56636 - 7000 * 1 : 1000}))) + ')');
+  f.run("actSource=''");
+  let list = f.run('recentActivity(5)');
+  assert.equal(list.length, 1, '8 項同組只算一筆');
+  assert.equal(list[0].cnt, 8);
+  assert.equal(list[0].src, 'claude');
+  assert.equal(list[0].act, 'add');
+  assert.equal(list[0].st, 'completed');
+  assert.equal(list[0].n, '台塑石化');
+  assert.equal(list[0].m, 7 * 1000 + 56636 - 7000);
+  // 手動修改其中一項金額：動作為修改、來源為手動
+  await f.run("mutate([{...S.byId.get('ib_x_0'),m:1004}])");
+  list = f.run('recentActivity(5)');
+  assert.equal(list.length, 2);
+  assert.equal(list[0].act, 'edit');
+  assert.equal(list[0].src, '');
+  assert.equal(list[0].m, 1004);
+  // 內容沒變的重寫不列入
+  await f.run("mutate([{...S.byId.get('ib_x_0')}])");
+  assert.equal(f.run('recentActivity(5)').length, 2);
+  // 整組刪除：一筆，動作為刪除，金額為舊內容
+  await f.run("mutate([],['ib_x_0','ib_x_1'])");
+  list = f.run('recentActivity(5)');
+  assert.equal(list[0].act, 'del');
+  assert.equal(list[0].cnt, 2);
+  assert.equal(list[0].m, 1004 + 1000);
+  // 週期規則產生的記錄不列入
+  f.S.rules = [{id: 'rule1', fq: 'M', cnt: 12}];
+  f.context.ruleTag = r => /^rule1_\d+_\d+$/.test(r.id) ? 'x' : '';
+  await f.run("mutate([{id:'rule1_0_0',a:'cash',t:'支出',c:'生活',s:'舊分類',m:-100,f:0,d:0,n:'房租',dt:'2026-12-05'}])");
+  assert.equal(f.run('recentActivity(5)').length, 3);
+  // 只取最近五筆
+  for (let i = 0; i < 6; i++) await f.run(`mutate([{id:'n${i}',a:'cash',t:'支出',c:'生活',s:'舊分類',m:-${i + 1},f:0,d:0,n:'品${i}',dt:'2026-12-02'}])`);
+  assert.equal(f.run('recentActivity(5)').length, 5);
+  const html = f.run('recentActivityHTML()');
+  assert.match(html, /最近修改的五筆紀錄/);
+  assert.equal((html.match(/data-act-log=/g) || []).length, 5);
+});
+
+test('通知面板顯示尚未完成的 ChatGPT 多品項指令狀態', () => {
+  const f = fixture();
+  f.context.esc = String;
+  f.context.money = (v) => '$' + v;
+  f.context.hasSplitRecords = () => false;
+  f.S.actlog = [];
+  f.Cloud.inboxSplits = [
+    {kind: 'exp', spv: 1, dt: '2026-12-01', tm: '10:00', n: '全聯', amt: 500, a: 'cash', cu: 'TWD', sp: '[1,2,3]', _ledgerInbox: {state: 'invalid'}},
+    {kind: 'exp', spv: 1, dt: '2026-12-01', tm: '11:00', n: '家樂福', amt: 900, a: 'cash', cu: 'TWD', sp: [1, 2]}
+  ];
+  const list = f.run('recentActivity(5)');
+  assert.deepEqual(list.map(e => e.st).sort(), ['invalid', 'processing']);
+  assert.ok(list.every(e => e.src === 'chatgpt' && e.act === 'add'));
+  assert.equal(list.find(e => e.st === 'invalid').cnt, 3);
+  assert.equal(list.find(e => e.st === 'invalid').m, -500);
+});
