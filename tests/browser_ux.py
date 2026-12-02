@@ -467,6 +467,8 @@ def stats_charts(a):
     a.page.touchscreen.tap(*point)
     expect(a.q('#main h1')).to_have_text(category)
     assert a.page.evaluate("S.stat.drill.dim==='cat'&&S.stat.mode==='M'&&S.stat.kind==='exp'")
+    expect(a.q('#main [data-act="back"]:has-text("返回全部")')).to_have_count(0)
+    a.visible('#main header [data-act="back"]')
     # 下鑽頁：點小項目扇形開明細，關閉後選中狀態立即消失；可再點同一個扇形
     for _ in range(2):
         a.q('svg.donut-i').scroll_into_view_if_needed()
@@ -480,6 +482,13 @@ def stats_charts(a):
     expect(a.q('#main h1')).to_have_text('統計')
     assert a.page.evaluate("S.stat.drill===null&&S.stat.mode==='M'")
     assert a.q('svg.donut-i .dc').count()==0
+    # 其他分組的項目頁（如商家）同樣沒有「返回全部」列，仍可用左上箭頭返回
+    a.q('#st-dim').select_option('shop')
+    a.tap('[data-act="stat-drill"]')
+    expect(a.q('#main [data-act="back"]:has-text("返回全部")')).to_have_count(0)
+    a.tap('#main header [data-act="back"]')
+    expect(a.q('#main h1')).to_have_text('統計')
+    a.q('#st-dim').select_option('cat')
     a.mark('點圓餅圖扇形進入分類，點圓心返回並保留期間設定')
 
     def press(chart, ratio, kind):

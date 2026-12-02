@@ -847,7 +847,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.8';
+window.APP_VER='v4.0.9';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4491,7 +4491,7 @@ function pageEntity(dr){
   return{back:1,head:`<h1>${esc(entityName)}</h1>`,body:`<div class="stack">
     ${dr.dim==='proj'?`<div class="toolbar"><span class="lbl">範圍</span><div class="seg"><button class="${allTime?'on':''}" data-act="stat-pall" data-k="1">全部期間</button><button class="${allTime?'':'on'}" data-act="stat-pall" data-k="0">指定期間</button></div></div>`:''}
     ${allTime?'':`<div class="toolbar"><div class="seg">${MODES.map(([k,l])=>`<button class="${mode===k?'on':''}" data-act="stat-mode" data-k="${k}">${l}</button>`).join('')}</div></div><div class="toolbar">${nav}</div>`}
-    <div class="note"><div class="grow">${lbl}：<b>${esc(entityName)}</b></div><button class="btn sm" data-act="back">返回全部</button></div></div>
+    </div>
     <div class="card"><div class="kv"><div><div class="lbl">支出</div><div class="v num neg" style="font-size:20px">${money(exp)}</div></div><div><div class="lbl">收入</div><div class="v num pos" style="font-size:20px">${money(inc)}</div></div><div><div class="lbl">淨額</div><div class="v num">${money(inc-exp,'TWD',true)}</div></div><div><div class="lbl">筆數</div><div class="v num">${recs.length}</div></div>${f?`<div><div class="lbl">期間</div><div class="v num" style="font-size:14px">${f.replace(/-/g,'/')}${l!==f?'<br>– '+l.replace(/-/g,'/'):''}</div></div>`:''}</div>
     ${recs.length?pie(ce,'exp','支出分布（大項目）')+pie(ci,'inc','收入分布'):`<div class="empty">${allTime?'這個'+lbl+'還沒有收支記錄':'這段期間沒有記錄'}</div>`}</div>
     ${recs.length?`<div class="card"><h3>${tTitle}<small><span class="lgd se"></span>支出 <span class="lgd si"></span>收入</small></h3>${multiLine(tb.map(b=>b.short),[{vals:ts.map(x=>x.exp),cls:'se',name:'支出',area:1},{vals:ts.map(x=>x.inc),cls:'si',name:'收入'}],tb.map(bucketTip),GRAN_PREV[tb[0]?.g])}</div>`:''}
@@ -4562,7 +4562,6 @@ function pageStats(){
     body:`<div class="stack stctl"><div class="toolbar sx"><div class="seg"><button class="${st.kind==='exp'?'on':''}" data-act="stat-kind" data-k="exp">支出</button><button class="${st.kind==='inc'?'on':''}" data-act="stat-kind" data-k="inc">收入</button></div>${allTime?'':`<div class="seg">${MODES.map(([k,l])=>`<button class="${mode===k?'on':''}" data-act="stat-mode" data-k="${k}">${l}</button>`).join('')}</div>`}</div>
     ${projScope?`<div class="toolbar"><span class="lbl">專案範圍</span><div class="seg"><button class="${allTime?'on':''}" data-act="stat-pall" data-k="1">全部期間</button><button class="${allTime?'':'on'}" data-act="stat-pall" data-k="0">依上方期間</button></div></div>`:''}
     ${allTime?'':`<div class="toolbar">${nav}</div>${quick}`}
-    ${dr?`<div class="note"><div class="grow">${DIML[dr.dim]||'分類'}：<b>${esc(dr.v)}</b></div><button class="btn sm" data-act="back">返回全部</button></div>`:''}
     <div class="toolbar sel2">${dr?'':`<label class="stsel"><span class="lbl">分組</span><select class="in" id="st-dim" aria-label="分組">${DIMS.map(([k,l])=>`<option value="${k}" ${dim===k?'selected':''}>${l}</option>`).join('')}</select></label>`}<label class="stsel"><span class="lbl">商家</span><select class="in" id="st-sh" data-stsh="1" aria-label="商家"><option value="">全部商家</option><option value="__none__" ${st.sh==='__none__'?'selected':''}>其他（未填商家）</option>${shopList().map(([n,c])=>`<option value="${esc(n)}" ${st.sh===n?'selected':''}>${esc(n)}（${c}）</option>`).join('')}</select></label></div></div>
     <div class="card"><div class="kv"><div><div class="lbl">${!dr&&dim==='proj'?'專案'+(st.kind==='exp'?'總支出':'總收入'):!dr&&omitMissing?'有填'+dimName+'的'+(st.kind==='exp'?'支出':'收入'):st.kind==='exp'?'總支出':'總收入'}</div><div class="v num" style="font-size:22px">${money(total)}</div></div>${allTime?(spanF?`<div><div class="lbl">期間</div><div class="v num" style="font-size:14px">${spanF.replace(/-/g,'/')}<br>– ${spanT.replace(/-/g,'/')}</div></div>`:''):mode!=='D'?`<div><div class="lbl">日平均</div><div class="v num">${money(Math.round(total/elapsed))}</div></div>`:''}${chg!=null?`<div><div class="lbl">比上一期</div><div class="v num ${chg>0===(st.kind==='exp')?'neg':'pos'}">${chg>0?'+':''}${(chg*100).toFixed(1)}%</div></div>`:''}<div><div class="lbl">筆數</div><div class="v num">${recs.length}</div></div>${!dr&&dim!=='cat'?`<div><div class="lbl">${dimName}數</div><div class="v num">${arr.filter(([n])=>!isNone(n)).length}</div></div>`:''}</div>
     ${arr.length?`<h3 style="margin:14px 0 0;font:600 14px var(--serif)">${groupTitle}</h3><div class="donutwrap mt">${donut(segs,Math.round(gtotal),pieLabel,dr?'back':'')}<div class="legend">${legend}</div></div>`:`<div class="empty">${projScope&&!dr?'沒有設定專案的記錄。記帳時在「專案」欄填名稱即可，例如「202610 日本沖繩」。':'這段期間沒有資料'}</div>`}
