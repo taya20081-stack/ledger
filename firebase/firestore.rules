@@ -2,10 +2,10 @@
 // 存摺記帳 Firestore 規則【草案，尚未發布】
 //
 // 「近 7 個月視窗」：機器人（Claude、ChatGPT）不需 App 授權，可隨時 get 台灣時間「當月 M 前後 3 個月」
-// （M-3 到 M+3，共 7 個月）的 mon/{月份}；範圍外一律拒絕。月份以伺服器時間（request.time＋8 小時）計算。
+// （M-1 到 M+3，共 5 個月）的 mon/{月份}；範圍外一律拒絕。月份以伺服器時間（request.time＋8 小時）計算。
 // 正式環境目前已發布的規則不在 repo 內，所以：
 //   1. 發布前，先在 Firebase 主控台把現行規則和本檔逐段比對（步驟見 firebase/PUBLISH.md）。
-//   2. 本檔要改變的只有：mon 的機器人 get 改成 7 個月視窗（inWindow）、移除 ai_grants 與 ai_reads 兩段、
+//   2. 本檔要改變的只有：mon 的機器人 get 改成 5 個月視窗（inWindow）、移除 ai_grants 與 ai_reads 兩段、
 //      移除 grantOk()／botGrantOk()。其他路徑照現有行為重現；若現行規則不同，以現行規則為準。
 //   3. 四個 UID 預留位置必須換成真實 UID。沒換時機器人會被擋住（安全失敗），擁有者（App）不受影響。
 // 不要把真實 UID 提交進這個公開 repo；只在主控台的規則編輯器內填入。
@@ -24,12 +24,12 @@ service cloud.firestore {
     function actionsBot()     { return request.auth != null && request.auth.uid == 'ACTIONS_BOT_UID'; }
     function anyBot(uid)      { return ledgerOwner(uid) && (chatgptBot() || claudeBot() || actionsBot()); }
 
-    // ---- 月份視窗：台灣時間（UTC+8）當月 M 的前後 3 個月（M-3 ~ M+3，共 7 個月）----
+    // ---- 月份視窗：台灣時間（UTC+8）當月 M 的前 1 個月到後 3 個月（M-1 ~ M+3，共 5 個月）----
     function validMonth(month) { return month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'); }
     function ym(y, m) { return string(y) + '-' + (m < 10 ? '0' : '') + string(m); }
     function inWindow(month) {
       let t = request.time + duration.value(8, 'h');
-      let lo = t.month() > 3 ? ym(t.year(), t.month() - 3) : ym(t.year() - 1, t.month() + 9);
+      let lo = t.month() > 1 ? ym(t.year(), t.month() - 1) : ym(t.year() - 1, 12);
       let hi = t.month() < 10 ? ym(t.year(), t.month() + 3) : ym(t.year() + 1, t.month() - 9);
       return validMonth(month) && month >= lo && month <= hi;
     }
