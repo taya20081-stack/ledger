@@ -491,6 +491,7 @@ def stats_charts(a):
     first = press(0, 0.99, 'pointerdown')
     assert first['on'] and not first['hidden'], first
     assert '支出' in first['text'] and '收入' in first['text'] and '結餘' in first['text'], first
+    assert '支出比前一月' in first['text'] and '收入比前一月' in first['text'], first
     moved = press(0, 0.02, 'pointermove')
     assert moved['i'] == '0' and moved['left'] >= 0 and moved['right'] <= 402, moved
     edge = press(0, 0.99, 'pointermove')
@@ -498,8 +499,19 @@ def stats_charts(a):
     released = press(0, 0.5, 'pointerup')
     assert released['hidden'] and not released['on'], released
     worth = press(1, 0.99, 'pointerdown')
-    assert '淨資產' in worth['text'] and '今天' in worth['text'] and '比前一點' in worth['text'], worth
+    assert '淨資產' in worth['text'] and '今天' in worth['text'] and '比前一月底' in worth['text'] and '前一點' not in worth['text'], worth
     press(1, 0.99, 'pointercancel')
+    a.tap('[data-act="stat-mode"][data-k="W"]')
+    week = press(0, 0.99, 'pointerdown')
+    assert '比前一週' in week['text'], week
+    press(0, 0.99, 'pointerup')
+    a.tap('[data-act="stat-mode"][data-k="D"]')
+    day = press(0, 0.99, 'pointerdown')
+    assert '比前一日' in day['text'], day
+    press(0, 0.99, 'pointerup')
+    first_point = press(0, 0.0, 'pointerdown')
+    assert '比前' not in first_point['text'], first_point
+    press(0, 0.0, 'pointerup')
     a.mark('按住折線圖顯示收支與淨資產，放開後隱藏')
 
 
