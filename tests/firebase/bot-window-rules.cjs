@@ -16,10 +16,10 @@ function twMonth(offset) {
   return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1);
 }
 
-test('機器人只能 get 當月前後 3 個月（M-3 ~ M+3），其餘月份、列舉、刪除一律拒絕', async () => {
+test('機器人只能 get 當月前 1 個月到後 3 個月（M-1 ~ M+3），其餘月份、列舉、刪除一律拒絕', async () => {
   const env = await initializeTestEnvironment({projectId: 'demo-ledger-window', firestore: {rules}});
   try {
-    const months = [-5,-4,-3,0,3,4,5].map(twMonth);
+    const months = [-3,-2,-1,0,3,4,5].map(twMonth);
     await env.withSecurityRulesDisabled(async ctx => {
       for (const m of months) await setDoc(doc(ctx.firestore(), 'users/ow/mon/' + m), {r: {}});
       await setDoc(doc(ctx.firestore(), 'users/ow/kv/botinfo'), {accts: '[]'});
@@ -29,9 +29,9 @@ test('機器人只能 get 當月前後 3 個月（M-3 ~ M+3），其餘月份、
     const ownerDb = env.authenticatedContext('ow').firestore();
     for (const bot of ['gpt', 'cl']) {
       const db = env.authenticatedContext(bot).firestore();
-      await assertFails(getDoc(doc(db, 'users/ow/mon/' + months[0])));        // M-5
-      await assertFails(getDoc(doc(db, 'users/ow/mon/' + months[1])));        // M-4
-      await assertSucceeds(getDoc(doc(db, 'users/ow/mon/' + months[2])));     // M-3
+      await assertFails(getDoc(doc(db, 'users/ow/mon/' + months[0])));        // M-3
+      await assertFails(getDoc(doc(db, 'users/ow/mon/' + months[1])));        // M-2
+      await assertSucceeds(getDoc(doc(db, 'users/ow/mon/' + months[2])));     // M-1
       await assertSucceeds(getDoc(doc(db, 'users/ow/mon/' + months[3])));     // 當月
       await assertSucceeds(getDoc(doc(db, 'users/ow/mon/' + months[4])));     // M+3
       await assertFails(getDoc(doc(db, 'users/ow/mon/' + months[5])));        // M+4

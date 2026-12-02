@@ -33,13 +33,13 @@ function dateScope(args) {
   return {from:args.from,to:args.to};
 }
 
-// 機器人可隨時讀取台灣時間「當月 M 前後 3 個月」（M-3 ~ M+3，共 7 個月），範圍外不可讀，不需 App 授權。
+// 機器人可隨時讀取台灣時間「當月 M 前 1 個月到後 3 個月」（M-1 ~ M+3，共 5 個月），範圍外不可讀，不需 App 授權。
 // Firestore 規則同樣限制（見 firebase/firestore.rules）。
-const maxMonths = 7;
+const maxMonths = 5;
 function readableMonths(now) {
   const taipei = new Date(now + 8*3600e3);
-  return Array.from({length:7},(_,index)=>{
-    const d = new Date(Date.UTC(taipei.getUTCFullYear(), taipei.getUTCMonth() + index - 3, 1));
+  return Array.from({length:5},(_,index)=>{
+    const d = new Date(Date.UTC(taipei.getUTCFullYear(), taipei.getUTCMonth() + index - 1, 1));
     return d.toISOString().slice(0,7);
   });
 }
@@ -72,7 +72,7 @@ async function readLedger(args, env, request = globalThis.fetch, now = Date.now(
     month = next.toISOString().slice(0,7);
   }
   const allowed = readableMonths(now);
-  if (months.some(month => !allowed.includes(month))) return {status:'date_out_of_window',allowed_months:[allowed[0],allowed[6]]};
+  if (months.some(month => !allowed.includes(month))) return {status:'date_out_of_window',allowed_months:[allowed[0],allowed[4]]};
   const {LEDGER_OWNER_UID:owner,FIREBASE_BOT_UID:bot} = env;
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(owner??'') || !bot || bot===owner) return {status:'missing_bot_configuration'};
   let idToken = env.FIREBASE_ID_TOKEN;

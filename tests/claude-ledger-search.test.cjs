@@ -35,19 +35,19 @@ test('Claude reads only the specified month document and returns five distinct m
   assert.deepEqual(paths,['/kv/botinfo','/mon/2024-02']);
 });
 
-test('Claude reads only M-3 to M+3 in Taiwan time and at most seven months',async()=>{
+test('Claude reads only M-1 to M+3 in Taiwan time and at most five months',async()=>{
   const request=()=>assert.fail('Unexpected request outside the readable window');
   const now=Date.parse('2026-12-01T00:30:00+08:00'); // UTC 仍是 11/30，台灣已是 12/01
-  assert.equal((await readLedger({from:'2026-09-01',to:'2027-04-01'},env,request,now)).status,'date_range_too_large');
-  const window={status:'date_out_of_window',allowed_months:['2026-09','2027-03']};
-  assert.deepEqual(await readLedger({month:'2026-08'},env,request,now),window);
+  assert.equal((await readLedger({from:'2026-11-01',to:'2027-04-01'},env,request,now)).status,'date_range_too_large');
+  const window={status:'date_out_of_window',allowed_months:['2026-11','2027-03']};
+  assert.deepEqual(await readLedger({month:'2026-10'},env,request,now),window);
   assert.deepEqual(await readLedger({date:'2027-04-01'},env,request,now),window);
   const paths=[];
-  const result=await readLedger({from:'2026-09-01',to:'2027-03-31'},env,async url=>{
+  const result=await readLedger({from:'2026-11-01',to:'2027-03-31'},env,async url=>{
     paths.push(new URL(url).pathname.split('/users/'+owner)[1]);
     if (url.endsWith('/kv/botinfo')) return Response.json({fields:{accts:{stringValue:'[]'}}});
     return Response.json({fields:{}});
   },now);
   assert.equal(result.status,'found');
-  assert.deepEqual(paths.sort(),['/kv/botinfo',...['2026-09','2026-10','2026-11','2026-12','2027-01','2027-02','2027-03'].map(m=>'/mon/'+m)]);
+  assert.deepEqual(paths.sort(),['/kv/botinfo',...['2026-11','2026-12','2027-01','2027-02','2027-03'].map(m=>'/mon/'+m)]);
 });

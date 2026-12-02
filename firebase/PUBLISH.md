@@ -1,12 +1,12 @@
-# 發布 Firestore 規則：機器人可讀當月前後 3 個月
+# 發布 Firestore 規則：機器人可讀當月前 1 個月到後 3 個月
 
-`firebase/firestore.rules` 是草案，**不會自動部署**。正式規則只存在 Firebase 主控台，要由帳本擁有者（或擁有者指示的助理）在主控台發布。**發布前，正式環境維持現行規則**（若之前已發布 v4.0.5 的「按月授權」規則，機器人仍需授權才讀得到；App v4.0.11 已移除授權介面，所以必須發布本規則才能恢復讀取）。
+`firebase/firestore.rules` 是草案，**不會自動部署**。正式規則只存在 Firebase 主控台，要由帳本擁有者（或擁有者指示的助理）在主控台發布。**發布前，正式環境維持現行規則**（若之前已發布 v4.0.5 的「按月授權」規則，機器人仍需授權才讀得到；App v4.0.11 起已移除授權介面，所以必須發布本規則才能恢復讀取）。
 
 ## 這次改了什麼
-- 機器人（Claude、ChatGPT）**不需任何授權**，可隨時 get 台灣時間（伺服器時間＋8 小時）「當月 M 前後 3 個月」的 `mon/{YYYY-MM}`：M-3 到 M+3，共 7 個月。例如 2026-12 可讀 2026-09 ～ 2027-03。
-- **範圍外一律拒絕**（例如 2026-08、2027-04）；仍不可列舉（list）、不可刪除。每月 1 日（台灣時間 00:00）視窗自動往後移一個月。
+- 機器人（Claude、ChatGPT）**不需任何授權**，可隨時 get 台灣時間（伺服器時間＋8 小時）「當月 M 前 1 個月到後 3 個月」的 `mon/{YYYY-MM}`：M-1 到 M+3，共 5 個月。例如 2026-12 可讀 2026-11 ～ 2027-03。
+- **範圍外一律拒絕**（例如 2026-10、2027-04）；仍不可列舉（list）、不可刪除。每月 1 日（台灣時間 00:00）視窗自動往後移一個月。
 - 移除 `ai_grants`、`ai_reads` 兩個集合與 `grantOk()`／`botGrantOk()`；App 的「AI 讀取授權」區塊同步移除。
-- ChatGPT 直接記帳、修改、刪除也只限這 7 個月；範圍外改走收件匣（`inbox`，不受影響）。
+- ChatGPT 直接記帳、修改、刪除也只限這 5 個月；範圍外改走收件匣（`inbox`，不受影響）。
 - 擁有者（App）不受影響；`kv/botinfo` 讀取、`inbox` 寫入、ChatGPT 的 `r` 欄位寫入權限照舊。
 
 ## 發布步驟（可交給 ChatGPT 逐步照做）
@@ -25,9 +25,9 @@
 | 步驟 | 遊樂場設定 | 預期 |
 |---|---|---|
 | A. 當月 | 已驗證、UID＝Claude 機器人，`get /users/<擁有者UID>/mon/2026-12` | **允許** |
-| B. 下界 | 同上，`mon/2026-09`（M-3） | **允許** |
+| B. 下界 | 同上，`mon/2026-11`（M-1） | **允許** |
 | C. 上界 | 同上，`mon/2027-03`（M+3） | **允許** |
-| D. 超出下界 | 同上，`mon/2026-08`（M-4） | **拒絕** |
+| D. 超出下界 | 同上，`mon/2026-10`（M-2） | **拒絕** |
 | E. 超出上界 | 同上，`mon/2027-04`（M+4） | **拒絕** |
 | F. ChatGPT | UID＝ChatGPT 機器人，A、D 各測一次 | A 允許、D 拒絕 |
 | G. 列舉 | UID＝Claude 機器人，`list /users/<擁有者UID>/mon` | **拒絕** |
@@ -43,4 +43,4 @@
 npm i firebase-tools @firebase/rules-unit-testing firebase
 npx firebase emulators:exec --project demo-ledger-window --only firestore "node --test tests/firebase/bot-window-rules.cjs"
 ```
-`firebase.json` 需把 `firestore.rules` 指到 `firebase/firestore.rules`。測試用假 UID，會自動替換預留位置。涵蓋：M-5／M-4 拒絕、M-3／當月／M+3 允許、M+4／M+5 拒絕、月份格式錯誤、列舉、刪除、他人帳本、動作帳號、擁有者不受限，以及 botinfo、inbox、ChatGPT 寫入維持原行為。
+`firebase.json` 需把 `firestore.rules` 指到 `firebase/firestore.rules`。測試用假 UID，會自動替換預留位置。涵蓋：M-3／M-2 拒絕、M-1／當月／M+3 允許、M+4／M+5 拒絕、月份格式錯誤、列舉、刪除、他人帳本、動作帳號、擁有者不受限，以及 botinfo、inbox、ChatGPT 寫入維持原行為。
