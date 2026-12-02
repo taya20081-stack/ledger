@@ -76,6 +76,12 @@ class Ledger:
         self.action(name, **data)
         expect(self.q('#sheet')).to_have_attribute('aria-label', re.compile(text), timeout=2500)
 
+    def open_legend(self):
+        """明細預設摺疊；需要點圖例列時先展開。"""
+        if not self.q('.lgdet[open]').count():
+            self.tap('.lgdet > summary')
+        expect(self.q('.lgdet[open] .legend').first).to_be_visible(timeout=2500)
+
     def close(self):
         self.tap('#sheet button[data-act="close-sheet"]:visible')
         expect(self.q('#sheet')).to_have_count(0, timeout=2500)
@@ -195,8 +201,10 @@ def search(a):
     a.view('stats')
     a.q('#st-dim').select_option('shop')
     a.tap('[data-act="stat-kind"][data-k="inc"]')
+    a.open_legend()
     a.tap('[data-act="stat-drill"][data-v="（未填商家）"]')
     expect(a.q('#main h1')).to_have_text('其他')
+    a.open_legend()
     a.tap('[data-act="stat-sub"]')
     a.close()
     a.tap('#main [data-act="back"]')
@@ -453,16 +461,43 @@ def transfer_accounts(a):
 def stats_charts(a):
     a.view('stats')
     category = a.page.evaluate('S.cats.exp[0].n')
+    # 明細預設摺疊；展開狀態記在本機，重新整理頁面後沿用
+    assert a.page.evaluate("!document.querySelector('.lgdet').open")
+    a.open_legend()
+    a.view('more'); a.view('stats')
+    assert a.page.evaluate("document.querySelector('.lgdet').open")
+    a.tap('.lgdet > summary')
+    a.view('more'); a.view('stats')
+    assert a.page.evaluate("!document.querySelector('.lgdet').open")
+    # 標籤規則（邊界值）：>=10% 在環內、5%～<10% 在環外、<5% 完全沒有文字
+    rule = a.page.evaluate("""()=>{const segs=[['甲',600],['乙',100],['丙',50],['丁',49],['戊',201]].map(([n,v],i)=>({n,v,col:`var(--c${i})`}));
+      const host=document.createElement('div');host.innerHTML=donut(segs,1000,'支出','back');
+      const names=c=>[...host.querySelectorAll('svg > text.'+c)].map(t=>t.textContent).join('|');
+      return {inside:names('dl'),outside:names('dlo'),leaders:host.querySelectorAll('.dll').length}}""")
+    assert '10.0%' in rule['inside'] and '60.0%' in rule['inside'] and '20.1%' in rule['inside'], rule   # 10.0% 剛好在環內（窄扇形放不下名稱時只留百分比）
+    assert '甲' in rule['inside'] and '戊' in rule['inside'], rule
+    assert '丙' in rule['outside'] and '5.0%' in rule['outside'], rule                           # 5.0% 剛好在環外
+    assert '丁' not in rule['inside'] + rule['outside'] and '4.9%' not in rule['outside'], rule  # 4.9% 完全不顯示
+    assert '10.0%' not in rule['outside'] and '5.0%' not in rule['inside'] and '丙' not in rule['inside'] and rule['leaders'] == 1, rule
+    # 所有文字都在可視範圍內（含環外標籤，不被裁切）；相鄰環外標籤不重疊
+    box = a.page.evaluate("""()=>{const segs=[['家居',300],['小朋友支出',250],['3C',220],['國內旅遊',89],['飲食',53],['服裝儀容',50],['醫療',38]].map(([n,v],i)=>({n,v,col:`var(--c${i})`,act:{to:'stat-sub',v:n}}));
+      const host=document.createElement('div');host.style.cssText='position:absolute;left:0;top:0;width:300px';host.innerHTML=donut(segs,1000,'支出','back');document.body.appendChild(host);
+      const svg=host.querySelector('svg'),vb=svg.viewBox.baseVal,groups={};
+      for(const t of svg.querySelectorAll('text.dlo')){const b=t.getBBox(),g=groups[t.dataset.l]||(groups[t.dataset.l]={x0:1e9,y0:1e9,x1:-1e9,y1:-1e9});
+        g.x0=Math.min(g.x0,b.x);g.y0=Math.min(g.y0,b.y);g.x1=Math.max(g.x1,b.x+b.width);g.y1=Math.max(g.y1,b.y+b.height)}
+      const bs=Object.values(groups);
+      const inView=bs.every(g=>g.x0>=vb.x&&g.y0>=vb.y&&g.x1<=vb.x+vb.width&&g.y1<=vb.y+vb.height);
+      const overlap=bs.some((g,i)=>bs.some((h,j)=>j>i&&g.x0<h.x1&&h.x0<g.x1&&g.y0<h.y1&&h.y0<g.y1));
+      host.remove();return {inView,overlap,n:bs.length}}""")
+    assert box['inView'] and not box['overlap'] and box['n'] == 3, box
     segment = a.q('svg.donut-i .dh').first
     expect(segment).to_have_attribute('data-v', category)
     a.q('svg.donut-i').scroll_into_view_if_needed()
     def ring_point():
-        return a.page.evaluate("""()=>{const svg=document.querySelector('svg.donut-i'),r=svg.getBoundingClientRect(),k=r.width/160;
-      for(let d=0;d<360;d+=3){const t=(d-90)*Math.PI/180,x=r.left+(80+62*Math.cos(t))*k,y=r.top+(80+62*Math.sin(t))*k;
-        if(document.elementFromPoint(x,y)?.classList.contains('dh'))return [x,y]}}""")
-    point = a.page.evaluate("""()=>{const svg=document.querySelector('svg.donut-i'),r=svg.getBoundingClientRect(),k=r.width/160;
-      for(let d=0;d<360;d+=3){const t=(d-90)*Math.PI/180,x=r.left+(80+62*Math.cos(t))*k,y=r.top+(80+62*Math.sin(t))*k;
-        if(document.elementFromPoint(x,y)?.classList.contains('dh'))return [x,y]}}""")
+        return a.page.evaluate("""()=>{const svg=document.querySelector('svg.donut-i'),m=svg.getScreenCTM();
+      for(let d=0;d<360;d+=3){const t=(d-90)*Math.PI/180,pt=svg.createSVGPoint();pt.x=80+56*Math.cos(t);pt.y=80+56*Math.sin(t);const q=pt.matrixTransform(m);
+        if(document.elementFromPoint(q.x,q.y)?.classList.contains('dh'))return [q.x,q.y]}}""")
+    point = ring_point()
     assert point, '找不到可點擊的扇形'
     a.page.touchscreen.tap(*point)
     expect(a.q('#main h1')).to_have_text(category)
@@ -486,6 +521,7 @@ def stats_charts(a):
     assert a.q('svg.donut-i .dc').count()==0
     # 其他分組的項目頁（如商家）同樣沒有「返回全部」列，仍可用左上箭頭返回
     a.q('#st-dim').select_option('shop')
+    a.open_legend()
     a.tap('[data-act="stat-drill"]')
     expect(a.q('#main [data-act="back"]:has-text("返回全部")')).to_have_count(0)
     # 項目頁（商家）的圓心同樣不顯示文字，點圓心可返回
