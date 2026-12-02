@@ -246,7 +246,9 @@ details.adv[open] summary{margin-bottom:8px}
 .chart .ct{fill:var(--ink);font:600 17px var(--mono)}
 .chart .cs{fill:var(--muted);font:11px var(--sans)}
 .donut-i .dh{stroke:transparent;cursor:pointer;pointer-events:stroke;-webkit-tap-highlight-color:transparent;transition:stroke .12s}
-.donut-i .dh:hover,.donut-i .dh:active,.donut-i .dh.on{stroke:var(--seg);stroke-opacity:.4}
+@media (hover:hover){.donut-i .dh:hover{stroke:var(--seg);stroke-opacity:.4}.donut-i .dc:hover{fill:var(--paper2)}}
+.donut-i .dh.on{stroke:var(--seg);stroke-opacity:.4}
+.donut-i .dc{fill:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}.donut-i .dc:active{fill:var(--paper2)}.donut-i .dcl{fill:var(--accent);font-size:11px}.donut-i text{pointer-events:none}
 .mlw{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}
 .mlw .mlx,.mlw .mlh{visibility:hidden;pointer-events:none}.mlw.on .mlx,.mlw.on .mlh{visibility:visible}
 .mlw .mlx{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
@@ -845,7 +847,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.7';
+window.APP_VER='v4.0.8';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1826,7 +1828,7 @@ function lineChart(labels,vals){
   const li=vals.length-1;g+=`<circle class="dt" cx="${x(li)}" cy="${y(vals[li])}" r="4.5"/>`;
   return`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="折線圖">${g}</svg>`;
 }
-function donut(segs,total,label){
+function donut(segs,total,label,center){
   const R=62,C=2*Math.PI*R;let off=0,g='',hit='';const sum=segs.reduce((a,s)=>a+Math.max(0,s.v),0)||1;const parts=[];
   g+=`<circle cx="80" cy="80" r="${R}" fill="none" stroke="var(--paper2)" stroke-width="22"/>`;
   for(const s of segs){if(s.v<=0)continue;const len=C*s.v/sum;parts.push({s,len,off});g+=`<circle cx="80" cy="80" r="${R}" fill="none" stroke="${s.col}" stroke-width="22" stroke-dasharray="${Math.max(0,len-1.2)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"><title>${esc(s.n)} ${fmt(s.v)}</title></circle>`;off+=len}
@@ -1834,7 +1836,9 @@ function donut(segs,total,label){
   for(const{s,len,off:o}of parts.filter(p=>p.s.act).sort((a,b)=>b.len-a.len)){const hl=Math.min(C,Math.max(len,C*0.06)),ho=o-(hl-len)/2;
     hit+=`<circle class="dh" cx="80" cy="80" r="${R}" fill="none" stroke-width="36" stroke-dasharray="${hl} ${C}" stroke-dashoffset="${-ho}" transform="rotate(-90 80 80)" style="--seg:${s.col}" data-act="donut-seg" data-to="${s.act.to}"${s.act.dim?` data-dim="${esc(s.act.dim)}"`:''} data-v="${esc(s.act.v)}"><title>${esc(s.n)} ${fmt(s.v)}</title></circle>`}
   g+=`<text class="cs" x="80" y="72" text-anchor="middle">${esc(label)}</text><text class="ct" x="80" y="94" text-anchor="middle">${shortNum(total)}</text>`;
-  return`<svg class="chart${hit?' donut-i':''}" viewBox="0 0 160 160" style="max-width:170px" role="img" aria-label="分類圓餅圖">${g}${hit}</svg>`;
+  /* 點圓心＝返回上一層（下鑽頁才有） */
+  if(center)g+=`<circle class="dc" cx="80" cy="80" r="44" data-act="${center}"><title>返回上一層</title></circle><text class="cs dcl" x="80" y="114" text-anchor="middle">‹ 返回</text>`;
+  return`<svg class="chart${hit||center?' donut-i':''}" viewBox="0 0 160 160" style="max-width:170px" role="img" aria-label="分類圓餅圖">${g}${hit}</svg>`;
 }
 
 /* ================= pages ================= */
@@ -4476,7 +4480,7 @@ function pageEntity(dr){
   const pie=(m,kind,title)=>{const arr=[...m.entries()].sort((a,b)=>b[1].v-a[1].v);const tot=arr.reduce((x,[,g])=>x+g.v,0);if(!arr.length)return'';
     const col=(n,i)=>kind==='exp'?`var(--c${D.ci.get('exp:'+n)??10})`:`var(--c${(i+2)%11})`;
     const segs=arr.slice(0,9).map(([n,g],i)=>({n,v:g.v,col:col(n,i),act:{to:'stat-sub',v:kind+':'+n}}));if(arr.length>9)segs.push({n:'其他',v:arr.slice(9).reduce((s,x)=>s+x[1].v,0),col:'var(--c11)'});
-    return`<h3 style="margin:16px 0 0;font:600 14px var(--serif)">${title}</h3><div class="donutwrap mt">${donut(segs,Math.round(tot),kind==='exp'?'支出':'收入')}<div class="legend">${arr.map(([n,g],i)=>`<button class="lg lg2" data-act="stat-sub" data-v="${esc(kind+':'+n)}"><i style="background:${i<9?col(n,i):'var(--c11)'}"></i><span>${esc(n)}<small>${g.n} 筆</small></span><span class="p num">${tot?(g.v/tot*100).toFixed(1):0}%</span><span class="num">${fmt(Math.round(g.v))}</span></button>`).join('')}</div></div>`};
+    return`<h3 style="margin:16px 0 0;font:600 14px var(--serif)">${title}</h3><div class="donutwrap mt">${donut(segs,Math.round(tot),kind==='exp'?'支出':'收入','back')}<div class="legend">${arr.map(([n,g],i)=>`<button class="lg lg2" data-act="stat-sub" data-v="${esc(kind+':'+n)}"><i style="background:${i<9?col(n,i):'var(--c11)'}"></i><span>${esc(n)}<small>${g.n} 筆</small></span><span class="p num">${tot?(g.v/tot*100).toFixed(1):0}%</span><span class="num">${fmt(Math.round(g.v))}</span></button>`).join('')}</div></div>`};
   const SP=allTime&&f?{from:f,to:l}:null;const tb=SP?bucketsIn(SP,autoGran(SP)):trendBuckets(mode,st.anchor);const ts=sumBuckets(tb,pred);
   const tTitle=SP?'期間走勢（每'+{D:'日',W:'週',M:'月',Y:'年'}[tb[0]?.g||'M']+'）':{D:'近 14 天',W:'近 12 週',M:'近 12 個月',Q:'近 8 季',Y:'近 6 年',C:'期間走勢'}[mode];
   const nav=allTime?'':(mode==='C'?`<div class="grid2" style="flex:1;min-width:0"><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="st-from" data-stset="from" value="${R.from}" aria-label="起日"><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="st-to" data-stset="to" value="${R.to}" aria-label="迄日"></div>`
@@ -4559,18 +4563,20 @@ function pageStats(){
     ${dr?`<div class="note"><div class="grow">${DIML[dr.dim]||'分類'}：<b>${esc(dr.v)}</b></div><button class="btn sm" data-act="back">返回全部</button></div>`:''}
     <div class="toolbar sel2">${dr?'':`<label class="stsel"><span class="lbl">分組</span><select class="in" id="st-dim" aria-label="分組">${DIMS.map(([k,l])=>`<option value="${k}" ${dim===k?'selected':''}>${l}</option>`).join('')}</select></label>`}<label class="stsel"><span class="lbl">商家</span><select class="in" id="st-sh" data-stsh="1" aria-label="商家"><option value="">全部商家</option><option value="__none__" ${st.sh==='__none__'?'selected':''}>其他（未填商家）</option>${shopList().map(([n,c])=>`<option value="${esc(n)}" ${st.sh===n?'selected':''}>${esc(n)}（${c}）</option>`).join('')}</select></label></div></div>
     <div class="card"><div class="kv"><div><div class="lbl">${!dr&&dim==='proj'?'專案'+(st.kind==='exp'?'總支出':'總收入'):!dr&&omitMissing?'有填'+dimName+'的'+(st.kind==='exp'?'支出':'收入'):st.kind==='exp'?'總支出':'總收入'}</div><div class="v num" style="font-size:22px">${money(total)}</div></div>${allTime?(spanF?`<div><div class="lbl">期間</div><div class="v num" style="font-size:14px">${spanF.replace(/-/g,'/')}<br>– ${spanT.replace(/-/g,'/')}</div></div>`:''):mode!=='D'?`<div><div class="lbl">日平均</div><div class="v num">${money(Math.round(total/elapsed))}</div></div>`:''}${chg!=null?`<div><div class="lbl">比上一期</div><div class="v num ${chg>0===(st.kind==='exp')?'neg':'pos'}">${chg>0?'+':''}${(chg*100).toFixed(1)}%</div></div>`:''}<div><div class="lbl">筆數</div><div class="v num">${recs.length}</div></div>${!dr&&dim!=='cat'?`<div><div class="lbl">${dimName}數</div><div class="v num">${arr.filter(([n])=>!isNone(n)).length}</div></div>`:''}</div>
-    ${arr.length?`<h3 style="margin:14px 0 0;font:600 14px var(--serif)">${groupTitle}</h3><div class="donutwrap mt">${donut(segs,Math.round(gtotal),pieLabel)}<div class="legend">${legend}</div></div>`:`<div class="empty">${projScope&&!dr?'沒有設定專案的記錄。記帳時在「專案」欄填名稱即可，例如「202610 日本沖繩」。':'這段期間沒有資料'}</div>`}
+    ${arr.length?`<h3 style="margin:14px 0 0;font:600 14px var(--serif)">${groupTitle}</h3><div class="donutwrap mt">${donut(segs,Math.round(gtotal),pieLabel,dr?'back':'')}<div class="legend">${legend}</div></div>`:`<div class="empty">${projScope&&!dr?'沒有設定專案的記錄。記帳時在「專案」欄填名稱即可，例如「202610 日本沖繩」。':'這段期間沒有資料'}</div>`}
     ${none?`<div class="hint mt">${NONE[dim]}的記錄另有 <span class="num">${money(Math.round(none.v))}</span>（${none.n} 筆），未計入上方金額與圖表</div>`:''}${S.settings.excl.length?`<div class="hint mt">已排除：${S.settings.excl.map(esc).join('、')}（在「設定」調整）</div>`:''}</div>
     ${ptable}${tb.length?`<div class="card"><h3>${trendTitle}${dr?' · '+esc(dr.v):''}<small>${dr?'':'<span class="lgd se"></span>支出 <span class="lgd si"></span>收入'}</small></h3>${multiLine(tb.map(b=>b.short),series,tb.map(bucketTip))}</div>`:''}
     ${table}${showList?dayGroups(recs,'home',300):''}${dr?'':nw}`};
 }
-let STAT_SUB={};
+let STAT_SUB={},DONUT_T=0;
 function statSubSheet(key){const o=STAT_SUB[key];if(!o||!o.l.length)return toast('沒有明細');
   const n=o.l.length,v=Math.round(o.v);
   openSheet(o.t,`<div class="card" style="margin-top:0"><div class="kv"><div><div class="lbl">${o.kind==='exp'?'支出':'收入'}合計</div><div class="v num" style="font-size:20px">${money(v)}</div></div><div><div class="lbl">筆數</div><div class="v num">${n}</div></div><div><div class="lbl">平均</div><div class="v num">${money(Math.round(v/n))}</div></div></div><div class="hint">${esc(o.lbl||'')}・點任一筆可修改</div></div>${dayGroups(o.l,'home',1000)}`)}
 Object.assign(ACT,{
   'stat-sub':el=>statSubSheet(el.dataset.v),
-  'donut-seg':el=>{const to=ACT[el.dataset.to];if(!to||el.classList.contains('on'))return;el.classList.add('on');setTimeout(()=>to(el),140)},
+  /* 同一時間只有一個扇形是選中狀態：點新的先清掉舊的；開明細視窗（頁面不重繪）後也立即還原 */
+  'donut-seg':el=>{const to=ACT[el.dataset.to];if(!to||DONUT_T)return;document.querySelectorAll('.donut-i .dh.on').forEach(x=>x.classList.remove('on'));el.classList.add('on');
+    DONUT_T=setTimeout(()=>{DONUT_T=0;el.classList.remove('on');to(el)},140)},
   'stat-kind':el=>{S.stat.kind=el.dataset.k;S.stat.drill=null;render(true)},
   'stat-dim':el=>{S.stat.dim=el.dataset.k;S.stat.showAll=0;render(true)},
   'stat-all':()=>{S.stat.showAll=1;render(true)},
