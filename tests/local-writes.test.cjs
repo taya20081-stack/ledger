@@ -386,6 +386,24 @@ test('ChatGPT 收據分項共享一組、同步後維持同組、完成憑證可
 });
 
 
+test('大項、商家及專案留白的多品項收件匣交易仍合併入帳',async()=>{
+  const f=fixture();
+  const lines=[{c:'生活',s:'舊分類',n:'品項甲',amt:15,p:'測試專案'},{c:'生活',s:'舊分類',n:'品項乙',amt:10,p:''}];
+  const data={spv:1,kind:'exp',a:'cash',cu:'TWD',dt:'2026-01-01',tm:'12:00',amt:25,n:'',p:'',sh:'',sp:JSON.stringify(lines)};
+  const doc=command(data,'chatgpt_'+'a'.repeat(36));
+  await process(f,doc);
+  await process(f,doc);
+  assert.equal(doc.data()._ledgerInbox.state,'completed');
+  assert.equal(f.Cloud.writes.length,2);
+  const records=[...f.rec.values()];
+  assert.equal(new Set(records.map(r=>r.g)).size,1);
+  assert.deepEqual(records.map(r=>[r.n,r.m,r.sh,r.p,r.gn||'']),[['品項甲',-15,'','測試專案',''],['品項乙',-10,'','','']]);
+  const invalid=command({...data,sp:JSON.stringify([{...lines[0],n:''},lines[1]])},'chatgpt_'+'b'.repeat(36));
+  await process(f,invalid);
+  assert.equal(invalid.data()._ledgerInbox.state,'invalid');
+  assert.equal(f.Cloud.writes.length,2);
+});
+
 test('多品項退件在通知保留原因，完成後清除', () => {
   const f=fixture();
   vm.runInContext(section('function inboxSplitSummary(', 'function refreshInboxUI('), f.context);
