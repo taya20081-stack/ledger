@@ -1085,7 +1085,7 @@ test('精確修改只更新合成測試帳本的唯一原記錄，兩台裝置�
   assert.equal(commits,1);
   assert.equal(fixtureDocs.get(commandPath)._ledgerInbox.state,'completed');
   const confirmed=JSON.parse(fixtureDocs.get(monthPath).r[row.id]);
-  assert.deepEqual({...confirmed,u:row.u},{...row,dt:'2026-01-08'});
+  assert.deepEqual({...confirmed,u:row.u},{...row,dt:'2026-01-08',ae:'chatgpt'});
   for(const device of [fixture(),fixture()]){
     device.context.incoming=[structuredClone(confirmed)];
     vm.runInContext(section('function applyRemoteRecs(', 'let rT;'),device.context);
@@ -1165,6 +1165,44 @@ test('通知面板列出最近五筆：只列 AI、多品項合併一筆、週�
   const html = f.run('recentActivityHTML()');
   assert.match(html, /最近修改的五筆紀錄/);
   assert.equal((html.match(/data-act-log=/g) || []).length, 5);
+});
+
+test('通知面板：別台裝置經雲端同步收到的 AI 新增／修改／刪除也列入，手動修改 AI 記錄不列入', async () => {
+  const f = fixture();
+  f.context.esc = String;
+  f.context.money = (v) => '$' + v;
+  f.context.hasSplitRecords = () => false;
+  f.context.ensureCats = () => {};
+  f.context.DB.putRecs = async () => {};
+  f.context.recompute = () => {};
+  f.context.scheduleRender = () => {};
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  const i = html.indexOf('function applyRemoteRecs('), j = html.indexOf('let rT;function scheduleRender');
+  f.run(html.slice(i, j));
+  f.S.actlog = [];
+  const now = Date.now();
+  const rec = {id: 'ib_r1', a: 'cash', t: '收入', c: '薪資', s: '薪資', f: 0, d: 0, n: '協助處理事務', dt: '2026-12-02', tm: '16:33', m: 1500, tg: 'claude', ae: 'claude', u: now};
+  // 別台處理的 Claude 新增
+  f.run('applyRemoteRecs(' + JSON.stringify([rec]) + ')');
+  let list = f.run('recentActivity(5)');
+  assert.equal(list.length, 1);
+  assert.deepEqual([list[0].src, list[0].act, list[0].m], ['claude', 'add', 1500]);
+  // 別台 Claude 修改金額
+  f.run('applyRemoteRecs(' + JSON.stringify([{...rec, m: 1200, u: now + 5}]) + ')');
+  list = f.run('recentActivity(5)');
+  assert.deepEqual([list.length, list[0].act, list[0].m], [2, 'edit', 1200]);
+  // 手動修改（mutate 無 actSource）：清掉 ae，不列入
+  await f.run("mutate([{...S.byId.get('ib_r1'),m:1100}])");
+  assert.equal(f.S.byId.get('ib_r1').ae, undefined);
+  assert.equal(f.run('recentActivity(5)').length, 2);
+  // 別台 Claude 刪除（刪除標記帶 ae）
+  f.run('applyRemoteRecs(' + JSON.stringify([{id: 'ib_r1', x: 1, dt: '2026-12-02', ae: 'claude', u: Date.now() + 100}]) + ')');
+  list = f.run('recentActivity(5)');
+  assert.deepEqual([list.length, list[0].act], [3, 'del']);
+  // 沒有 ae（別台手動）或整批初次同步：不列入
+  f.run('applyRemoteRecs(' + JSON.stringify([{...rec, id: 'm1', ae: undefined, tg: '', u: now + 9}]) + ')');
+  f.run('applyRemoteRecs(' + JSON.stringify([{...rec, id: 'b1', u: now + 9}]) + ',true)');
+  assert.equal(f.run('recentActivity(5)').length, 3);
 });
 
 test('通知面板顯示尚未完成的 ChatGPT 多品項指令狀態', () => {
