@@ -45,7 +45,7 @@ python3 -c "import re;s=open('index.html',encoding='utf-8').read();open('/tmp/ap
 
 ## Claude 收件匣（`users/{uid}/inbox/{id}`）
 
-Claude 修改帳務時，只能把「指令」寫成一份 Firestore 文件到收件匣（收件匣本身只寫不讀）；Claude Code 環境另可用唯讀查帳腳本讀**使用者在 App 授權的那一個月份**（見下方「機器人讀取範圍」），餘額仍讀不到；App 會在本機寫入完成且雲端同步確認後，嘗試刪除已處理的文件。欄位用 `stringValue`／`doubleValue`。
+Claude 修改帳務時，只能把「指令」寫成一份 Firestore 文件到收件匣（收件匣本身只寫不讀）；Claude Code 環境另可用唯讀查帳腳本讀**台灣時間當月 M 前後 3 個月（M-3 ~ M+3）**（見下方「機器人讀取範圍」），餘額仍讀不到；App 會在本機寫入完成且雲端同步確認後，嘗試刪除已處理的文件。欄位用 `stringValue`／`doubleValue`。
 
 ### 共同欄位
 `kind` 決定指令種類；其餘欄位視 `kind` 而定，詳見下表。
@@ -80,7 +80,7 @@ Claude 修改帳務時，只能把「指令」寫成一份 Firestore 文件到�
 同一次消費的多筆紀錄必須合併成單一多類別項目（`sp` 單一指令，或多份指令帶相同 `gid`，App 以共用 `g` 合併顯示）。完整規則見 [ai-rules.md](ai-rules.md)，網址 https://taya20081-stack.github.io/ledger/ai-rules.md 。`exp`／`inc` 的選填欄位另有 `gid`。
 
 ### 給 Claude 的注意事項
-- 收件匣對機器人是只寫不讀，無法回讀指令狀態；是否成功以 HTTP 200 與使用者 App 畫面為準。要核對記錄，先請使用者在 App「通知」面板的「AI 讀取授權」授權該月份，再用查帳工具讀；沒有授權時查帳工具回 `grant_required`，不要硬讀。
+- 收件匣對機器人是只寫不讀，無法回讀指令狀態；是否成功以 HTTP 200 與使用者 App 畫面為準。要核對記錄，可直接用查帳工具讀（限當月前後 3 個月，不需授權）；範圍外回 `date_out_of_window`，請使用者在 App 確認。
 - 新增記錄由文件 ID 衍生，分期各期使用 `ib_<docId>_i<期數>`。每筆新指令使用新文件 ID。
 - 執行前先用 Firestore 交易將指令標為 `processing`。確認雲端同步後標為 `completed`，再嘗試刪除。已知無效的指令標為 `invalid`，寫入結果不明的指令標為 `review` 或保留 `processing`。
 - 若 App 在結果確認前中斷，其他裝置會保留原指令供核對。核對時先確認雲端與原裝置有哪些資料已寫入，再處理缺漏部分。原指令的保護標記應保留到核對完成。
@@ -127,11 +127,9 @@ Claude 與 ChatGPT 使用各自的 Firebase 機器人帳號，範圍如下（正
 | 路徑 | 機器人可做的事 |
 |---|---|
 | `kv/botinfo` | 讀（帳戶、分類清單） |
-| `mon/{YYYY-MM}` | **平時一律不可讀**；只有使用者在 App 授權該機器人讀某一個月份、且未過期（15／30／60 分鐘，上限 2 小時）時才可 get 該月；不可列舉、不可刪除。ChatGPT 另可建立或更新月份文件的 `r` 欄位 |
-| `ai_grants/{claude\|chatgpt}` | 只能 get 自己的授權文件（`month`、`expiresAt`）；只有使用者本人可授權、撤銷 |
-| `ai_reads/{id}` | 授權有效時可新增讀取紀錄 `{bot, month, at}`（不可讀回），App 通知面板顯示最近 5 筆 |
+| `mon/{YYYY-MM}` | 不需授權，可隨時 get 台灣時間（伺服器時間＋8 小時）**當月 M 前後 3 個月（M-3 ~ M+3，共 7 個月）**；範圍外拒絕；不可列舉、不可刪除。ChatGPT 另可建立或更新月份文件的 `r` 欄位 |
 | `inbox/{id}` | 新增指令（不可自帶 `_ledgerInbox` 標記）；ChatGPT 可讀回自己 `chatgpt_` 開頭的指令 |
 | `direct_receipts/{id}` | 只有 ChatGPT 可 get／create |
 | 其餘（`kv/settings`、`budgets`、`rules` 等） | 不可讀寫 |
 
-查帳腳本 `scripts/claude-ledger-search.cjs` 一次只查一個月，先讀 `ai_grants/claude`；沒有授權、月份不符或已過期時回傳 `grant_required`（含 `month` 與提示文字），不會讀帳本。讀完後寫一筆 `ai_reads`（`read_logged` 表示是否成功）。ChatGPT 的直接記帳、修改與刪除需要先讀月份文件，所以也要先授權該月，否則請改走收件匣。
+查帳腳本 `scripts/claude-ledger-search.cjs` 一次最多查 7 個月，且只能在當月前後 3 個月（M-3 ~ M+3，台灣時間）內；超出範圍回 `date_out_of_window`（含 `allowed_months` 起迄），不會讀帳本。不需 App 授權。
