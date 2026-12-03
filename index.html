@@ -4313,7 +4313,7 @@ function showInvoiceReview(inv){
   openSheet(inv.no?'發票 '+inv.no.slice(0,2)+'-'+inv.no.slice(2):'明細表','',{});renderInvoiceReview();
 }
 function invSuggest(){const shop=INV.shop;INV.lines.forEach(l=>{const g=suggestCat(l.n,INV.kind==='inc'?'':shop,INV.kind);Object.assign(l,{c:g.c,s:g.s,conf:g.conf,exact:g.exact})});
-  const cats=new Set(INV.lines.filter(l=>l.on).map(l=>l.c+'/'+l.s));INV.mode=cats.size>1||INV.ocr&&INV.lines.filter(l=>l.on).length>1?'split':'merge';
+  const cats=new Set(INV.lines.filter(l=>l.on).map(l=>l.c+'/'+l.s));INV.mode=INV.lines.filter(l=>l.on).length>1?'split':'merge';
   const w=new Map();INV.lines.forEach(l=>{if(l.on)w.set(l.c+'\u0001'+l.s,(w.get(l.c+'\u0001'+l.s)||0)+Math.abs(l.amt))});
   const top=[...w.entries()].sort((a,b)=>b[1]-a[1])[0];[INV.mc,INV.ms]=top?top[0].split('\u0001'):[INV.lines[0]?.c,INV.lines[0]?.s];
   INV.mn=INV.lines.filter(l=>l.on&&l.n).map(l=>l.n).join('、').slice(0,40);
