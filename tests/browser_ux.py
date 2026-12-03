@@ -597,6 +597,70 @@ def stats_charts(a):
     a.mark('按住折線圖顯示收支與淨資產，放開後隱藏')
 
 
+def distribution_and_periods(a):
+    a.page.evaluate("""()=>{
+      const sample=S.byId.get('單筆');
+      const names=['日常商家','年度服務','測試超市','Seven-Eleven','BookingSample','長名稱的測試店家','便利商店','測試商場','測試市集','小型商家','附加商家'];
+      names.forEach((sh,i)=>{
+        const r={...sample,id:'chart'+i,n:'測試圖表',sh,dt:TODAY(),m:i===0?-8543210:-((12-i)*13231),o:i};
+        S.recs.push(r);S.byId.set(r.id,r);
+      });
+      recompute();render();
+    }""")
+    a.view('stats')
+    a.q('#st-dim').select_option('shop')
+    labels = a.q('.distribution-key .distribution-label')
+    expect(labels).to_have_count(10)
+    expect(labels.filter(has_text='Seven-Eleven')).to_be_visible()
+    expect(labels.filter(has_text='BookingSample')).to_be_visible()
+    expect(a.q('svg.donut-i .dll')).to_have_count(0)
+    vb = a.q('svg.donut-i').get_attribute('viewBox').split()
+    assert vb[-2:]==['164','164'],vb
+    bounds=a.q('.distribution-body').evaluate("""(el)=>({ring:el.querySelector('svg').getBoundingClientRect().height,scroll:el.scrollWidth,width:el.clientWidth})""")
+    assert 190<=bounds['ring']<=230 and bounds['scroll']<=bounds['width'],bounds
+    if os.getenv('LEDGER_CHART_SCREENSHOT'):
+        a.q('.stat-distribution').screenshot(path=os.environ['LEDGER_CHART_SCREENSHOT'])
+    a.tap('.distribution-key [data-act="stat-expand-breakdown"]')
+    expect(a.q('.lgdet').first).to_have_attribute('open','')
+    expect(a.q('.lgdet .legend').first).to_contain_text('附加商家')
+    a.tap('.distribution-key [data-v="日常商家"]')
+    expect(a.q('#main h1')).to_have_text('日常商家')
+    a.tap('.distribution-key [data-act="stat-sub"]')
+    a.visible('#sheet.stat-detail-sheet')
+    a.close()
+    for mode in ('D','W','M','Q','Y'):
+        a.tap(f'[data-act="stat-mode"][data-k="{mode}"]')
+        a.tap('[data-act="stat-nav"][data-d="-1"]')
+        assert a.page.evaluate("S.stat.anchor!==TODAY()")
+        a.tap('[data-act="stat-today"]')
+        assert a.page.evaluate("S.stat.anchor===TODAY()&&S.stat.drill.v==='日常商家'")
+        assert a.page.evaluate('S.stat.mode')==mode
+    a.tap('#main .top [data-act="back"]')
+    a.q('#st-dim').select_option('cat')
+    a.tap('[data-act="stat-mode"][data-k="W"]')
+    a.tap('[data-act="stat-nav"][data-d="-1"]')
+    a.tap('[data-act="stat-today"]')
+    assert a.page.evaluate("S.stat.anchor===TODAY()&&S.stat.drill===null&&S.stat.mode==='W'")
+    table=a.q('#main .tbl').first
+    a.visible('#main .tbl button.tr')
+    aligned=table.evaluate("""t=>{
+      const lines=[...t.querySelectorAll('.tr')].slice(0,5).map(r=>[...r.children].map(c=>c.getBoundingClientRect().right));
+      return lines.every(line=>line.every((edge,i)=>Math.abs(edge-lines[0][i])<1))&&t.scrollWidth<=t.clientWidth;
+    }""")
+    assert aligned
+    a.tap('#main .tbl button.tr')
+    assert a.page.evaluate("S.stat.mode==='D'")
+    trend=a.q('.mlw').first
+    trend.press('End')
+    expect(trend.locator('.mltip')).to_be_visible()
+    assert int(trend.get_attribute('data-i'))>0
+    trend.press('Home')
+    assert trend.get_attribute('data-i')=='0'
+    trend.press('Escape')
+    expect(trend.locator('.mltip')).to_be_hidden()
+    a.mark('密集圓環、圖例點選、五種期間回當期、表格列與趨勢鍵盤互動')
+
+
 def all_pages(a):
     routes = {
         'home':'', 'accts':'', 'stats':'', 'more':'', 'acct':'a', 'inst':'plan',
@@ -619,10 +683,20 @@ def stats_editor_return(a):
     a.open_legend()
     a.tap('[data-act="stat-drill"]')
     a.open_legend()
+    # 避免其他入口殘留的搜尋多選狀態吞掉明細的輕點。
+    a.page.evaluate("S.search.selMode=true;S.search.sel.add('單筆')")
     a.tap('[data-act="stat-sub"]')
     title = a.q('#sheet h2').inner_text()
     row = '#sheet [data-id="單筆"]'
+    expect(a.q(row)).to_have_attribute('data-act','edit-rec')
     a.tap(row)
+    a.visible('#sheet.ed')
+    a.q('#f-n').fill('不應儲存的草稿')
+    a.tap('#sheet.ed [data-act="close-sheet"]')
+    expect(a.q('#sheet h2')).to_have_text(title)
+    expect(a.q(row)).not_to_contain_text('不應儲存的草稿')
+    a.tap(row)
+    a.visible('#sheet.ed')
     a.q('#f-n').fill('修改後的測試記錄')
     a.q('#f-amt').fill('321')
     a.dismiss_calculator()
@@ -633,7 +707,24 @@ def stats_editor_return(a):
     expect(a.q('#main h1')).to_have_text(category)
     assert a.page.evaluate("S.stat.drill.v===S.cats.exp[0].n&&S.stat.mode==='M'")
     a.close()
-    a.mark('統計點明細編輯，儲存回原明細並顯示新金額')
+    a.mark('統計輕點編輯；取消保留原值，儲存回原明細顯示新金額')
+    # 統計明細 → 多類別摘要 → 單項編輯，取消逐層返回。
+    a.page.evaluate("""()=>{
+      for (const id of ['分項甲','分項乙'])S.byId.get(id).rv=1;
+      recompute();render();
+    }""")
+    a.open_legend()
+    a.tap('[data-act="stat-sub"]')
+    a.tap('#sheet.stat-detail-sheet [data-act="grp-toggle"]')
+    a.visible('#sheet.group-summary')
+    a.tap('#sheet.group-summary [data-id="分項甲"]')
+    a.visible('#sheet.ed')
+    a.tap('#sheet.ed [data-act="close-sheet"]')
+    a.visible('#sheet.group-summary')
+    a.tap('#sheet.group-summary .summary-tools [data-act="close-sheet"]')
+    expect(a.q('#sheet h2')).to_have_text(title)
+    a.close()
+    a.mark('統計多類別摘要與單項編輯逐層返回')
 
 
 def stats_multi_select(a):
@@ -780,7 +871,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,all_pages,split_item_menu,stats_editor_return,stats_multi_select]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
