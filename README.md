@@ -133,3 +133,4 @@ Claude 與 ChatGPT 使用各自的 Firebase 機器人帳號，範圍如下（正
 | 其餘（`kv/settings`、`budgets`、`rules` 等） | 不可讀寫 |
 
 查帳腳本 `scripts/claude-ledger-search.cjs` 一次最多查 5 個月，且只能在當月前 1 個月到後 3 個月（M-1 ~ M+3，台灣時間）內；超出範圍回 `date_out_of_window`（含 `allowed_months` 起迄），不會讀帳本。不需 App 授權。
+取分類清單：`echo '{"catalog":true}' | node scripts/claude-ledger-search.cjs`，回傳 `catalog.expense`／`catalog.income`（每個主分類含 `subs` 子類別）與 `catalog.accounts`，讀 `kv/botinfo`，不需日期、不受月份視窗限制。記帳前先取清單，分類與子類別只能從中選。
