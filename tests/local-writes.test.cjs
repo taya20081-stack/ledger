@@ -1602,3 +1602,150 @@ test('月度彙總只在雲端寫入時呼叫，mutate 會標記變動月份（�
   await f.run("mutate([{id:'r1',dt:'2026-02-01'}])");
   assert.deepEqual(marked, ['2026-01-31', '2026-01-31', '2026-02-01']);
 });
+
+/* ================= 自動加值只限電子支付、存款利息（v5.0.1；守恆：利息＝資產增加＝收入增加） ================= */
+function withInterest(accounts) {
+  const f = ledger(accounts);
+  vm.runInContext([
+    "var p2=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());",
+    section('function daysIn(', 'function addMonths('),
+    section('function addDays(', 'function dayDiff('),
+    'var onActionError=e=>{throw e},render=()=>{};',
+    section('/* ================= 自動加值', '/* ---------- 記錄收回')
+  ].join('\n'), f.context);
+  f.D.acct = new Map(f.S.accts.map(a => [a.id, a]));
+  f.today = d => f.run(`TODAY=()=>'${d}'`);
+  f.interest = () => f.S.recs.filter(r => !r.x && r.tg === 'interest');
+  f.income = () => f.S.recs.filter(r => !r.x && r.t === '收入').reduce((s, r) => s + r.m, 0);
+  f.total = () => [...f.balances().values()].reduce((s, v) => s + v, 0);
+  return f;
+}
+// 獨立參考算法：逐日餘額 × 利率 ÷ 365，期末四捨五入並計入下一期本金
+function refInterest({init, rate, from, to, isEnd, flows = {}, places = 0}) {
+  const out = [];let bal = init, acc = 0;
+  for (let t = Date.parse(from + 'T00:00:00Z'); t <= Date.parse(to + 'T00:00:00Z'); t += 864e5) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    bal += flows[d] || 0;
+    if (bal > 0) acc += bal * rate / 100 / 365;
+    if (isEnd(d)) {const k = 10 ** places, m = Math.round(acc * k) / k;acc = 0;if (m > 0) {out.push([d, m]);bal += m}}
+  }
+  return out;
+}
+const monthEnd = d => {const [y, m, dd] = d.split('-').map(Number);return dd === new Date(Date.UTC(y, m, 0)).getUTCDate()};
+
+test('利息：每月入帳為收入・利息，總資產增加＝收入增加＝利息合計，重跑不重複', async () => {
+  const f = withInterest([['bank','TWD',100000],['cash','TWD',5000]]);
+  f.S.accts[0].grp = '銀行';f.S.accts[0].int = {p:'M', h:[['2026-01-01', 1.5, 'M']]};
+  f.today('2026-04-02');
+  const total0 = f.total(), inc0 = f.income();
+  assert.equal(await f.run('runInterest()'), 3);
+  const got = f.interest().map(r => [r.dt, r.m]);
+  assert.deepEqual(got, refInterest({init:100000, rate:1.5, from:'2026-01-01', to:'2026-04-01', isEnd:monthEnd}));
+  assert.deepEqual(got, [['2026-01-31',127],['2026-02-28',115],['2026-03-31',128]]);
+  const sumInt = got.reduce((s, [, m]) => s + m, 0);
+  assert.equal(f.total() - total0, sumInt, '總資產增加＝利息合計');
+  assert.equal(f.income() - inc0, sumInt, '收入增加＝利息合計');
+  assert.ok(f.interest().every(r => r.a === 'bank' && r.c === '收入' && r.s === '利息' && r.tm === '23:59'));
+  assertIntegers(f.S.recs);
+  assert.equal(await f.run('runInterest()'), 0, '重跑不重複');
+  // 使用者刪掉 2 月利息 → 不補回；改 3 月金額 → 不覆寫
+  await f.run("mutate([{...S.byId.get('int_bank_2026-03-31'),m:200}],['int_bank_2026-02-28'])");
+  assert.equal(await f.run('runInterest()'), 0);
+  assert.equal(f.S.byId.get('int_bank_2026-03-31').m, 200);
+  assert.equal(f.S.byId.get('int_bank_2026-02-28').x, 1);
+});
+
+test('利息：每季、期中改利率與存提款，按期複利且期中未結束不入帳', async () => {
+  const f = withInterest([['bank','TWD',50000],['cash','TWD',0]]);
+  const a = f.S.accts[0];a.grp = '銀行';a.int = {p:'Q', h:[['2026-01-15', 2, 'Q'], ['2026-05-01', 1, 'Q']]};
+  await f.run(`mutate([{id:'w',a:'bank',t:'轉出',c:'轉帳',s:'轉帳',m:-20000,k:'k1',dt:'2026-02-10',tm:'10:00'},
+    {id:'w2',a:'cash',t:'轉入',c:'轉帳',s:'轉帳',m:20000,k:'k1',dt:'2026-02-10',tm:'10:00'}])`);
+  f.today('2026-09-30');   // 9/30 尚未結束 → Q3 不入帳
+  const total0 = f.total();
+  assert.equal(await f.run('runInterest()'), 2);
+  const qEnd = d => monthEnd(d) && +d.slice(5, 7) % 3 === 0;
+  // 參考值：兩段利率分開算
+  let bal = 50000, acc = 0;const exp = [];
+  for (let t = Date.parse('2026-01-15T00:00:00Z'); t <= Date.parse('2026-09-29T00:00:00Z'); t += 864e5) {
+    const d = new Date(t).toISOString().slice(0, 10);if (d === '2026-02-10') bal -= 20000;
+    acc += bal * (d >= '2026-05-01' ? 1 : 2) / 100 / 365;
+    if (qEnd(d)) {const m = Math.round(acc);acc = 0;exp.push([d, m]);bal += m}
+  }
+  assert.deepEqual(f.interest().map(r => [r.dt, r.m]), exp);
+  assert.equal(f.total() - total0, exp.reduce((s, [, m]) => s + m, 0));
+  f.today('2026-10-01');
+  assert.equal(await f.run('runInterest()'), 1, '季末過後才入帳');
+  assert.equal(f.interest().at(-1).dt, '2026-09-30');
+});
+
+test('利息：外幣依幣別小數（USD 2 位、JPY 整數），負餘額、封存、利率 0 不計息', async () => {
+  const f = withInterest([['usd','USD',1000],['jpy','JPY',1000000],['neg','TWD',-5000],['arch','TWD',100000],['zero','TWD',100000],['card','TWD',100000]]);
+  const [usd, jpy, neg, arch, zero, card] = f.S.accts;
+  usd.grp = jpy.grp = '外幣';neg.grp = arch.grp = zero.grp = '銀行';card.grp = '信用卡';arch.arch = 1;
+  usd.int = {p:'Y', h:[['2026-01-01', 4.2, 'Y']]};jpy.int = {p:'M', h:[['2026-01-01', 0.3, 'M']]};
+  for (const a of [neg, arch, card]) a.int = {p:'M', h:[['2026-01-01', 2, 'M']]};
+  zero.int = {p:'M', h:[['2026-01-01', 2, 'M'], ['2026-01-01', 0, 'M']]};
+  f.today('2027-01-01');
+  await f.run('runInterest()');
+  const by = id => f.interest().filter(r => r.a === id).map(r => [r.dt, r.m]);
+  assert.deepEqual(by('usd'), [['2026-12-31', 42]]);
+  assert.deepEqual(by('usd'), refInterest({init:1000, rate:4.2, from:'2026-01-01', to:'2026-12-31', isEnd:d => d.endsWith('12-31'), places:2}));
+  assert.deepEqual(by('jpy'), refInterest({init:1000000, rate:0.3, from:'2026-01-01', to:'2026-12-31', isEnd:monthEnd}));
+  assert.equal(by('jpy')[0][1], 255);
+  assert.deepEqual([by('neg'), by('arch'), by('zero'), by('card')], [[], [], [], []], '負餘額、封存、利率 0、信用卡不計息');
+  const usd2 = withInterest([['u','USD',1234.56]]);
+  usd2.S.accts[0].grp = '外幣';usd2.S.accts[0].int = {p:'M', h:[['2026-03-01', 1.75, 'M']]};usd2.today('2026-04-01');
+  await usd2.run('runInterest()');
+  const m = usd2.interest()[0].m;
+  assert.equal(m, Math.round(1234.56 * 1.75 / 100 / 365 * 31 * 100) / 100);
+  assert.equal(m, 1.83);
+});
+
+test('利息設定：改利率追加生效日、同日覆蓋、封存或改類型追加 0，未設定不建立', () => {
+  const f = withInterest([['bank','TWD',0]]);
+  const a = f.S.accts[0];a.grp = '銀行';
+  const form = {'#int-rate': {value: ''}, '#int-p': {value: 'M'}};
+  f.context.$ = s => form[s] || null;f.context.evalAmt = v => Number(v);
+  f.today('2026-01-10');
+  assert.equal(f.run("intRead(S.accts[0],'銀行',false)"), undefined);assert.equal(a.int, undefined);
+  form['#int-rate'].value = '1.2';f.run("intRead(S.accts[0],'銀行',false)");
+  assert.deepEqual(JSON.parse(JSON.stringify(a.int)), {p:'M', h:[['2026-01-10', 1.2, 'M']]});
+  form['#int-rate'].value = '1.5';form['#int-p'].value = 'Q';f.run("intRead(S.accts[0],'銀行',false)");
+  assert.deepEqual(JSON.parse(JSON.stringify(a.int)), {p:'Q', h:[['2026-01-10', 1.5, 'Q']]}, '同一天改＝覆蓋');
+  f.today('2026-03-01');form['#int-rate'].value = '1.7';f.run("intRead(S.accts[0],'銀行',false)");
+  assert.deepEqual([...a.int.h.at(-1)], ['2026-03-01', 1.7, 'Q']);
+  f.today('2026-04-01');f.run("intRead(S.accts[0],'銀行',true)");
+  assert.deepEqual([...a.int.h.at(-1)], ['2026-04-01', 0, 'Q'], '封存＝利率 0');
+  form['#int-rate'].value = '-1';
+  assert.match(f.run("intRead(S.accts[0],'銀行',false)"), /年利率/);
+});
+
+test('自動加值：銀行、信用卡等即使舊設定啟用也不再加值且不動舊轉帳，電子支付照常且總資產守恆', async () => {
+  const f = withInterest([['bank','TWD',10000],['easy','TWD',50],['cc','TWD',0]]);
+  const [bank, easy, cc] = f.S.accts;bank.grp = '銀行';easy.grp = '電子支付';cc.grp = '信用卡';
+  cc.al = {on:true, thr:100, amt:500, from:'bank', since:'2026-01-01'};
+  // 舊版已替信用卡產生的兩筆重複自動加值（mergeAutoload 以前會合併）→ 必須原樣保留
+  const old = [
+    {id:'al_cc_x_0_o',a:'bank',t:'轉出',c:'轉帳',s:'信用卡繳款',m:-500,k:'alk_cc_x_0',tg:'autoload',dt:'2026-01-02'},
+    {id:'al_cc_x_0',a:'cc',t:'轉入',c:'轉帳',s:'信用卡繳款',m:500,k:'alk_cc_x_0',tg:'autoload',dt:'2026-01-02'},
+    {id:'al_cc_x_1_o',a:'bank',t:'轉出',c:'轉帳',s:'信用卡繳款',m:-500,k:'alk_cc_x_1',tg:'autoload',dt:'2026-01-02'},
+    {id:'al_cc_x_1',a:'cc',t:'轉入',c:'轉帳',s:'信用卡繳款',m:500,k:'alk_cc_x_1',tg:'autoload',dt:'2026-01-02'}];
+  await f.run('mutate(' + JSON.stringify(old) + ')');
+  const snap = JSON.stringify(old.map(r => f.S.byId.get(r.id)));
+  f.today('2026-01-05');
+  await f.run(`mutate([{id:'c1',a:'cc',t:'支出',c:'飲食',s:'午餐',m:-300,dt:'2026-01-03',tm:'12:00'}])`);
+  assert.equal(await f.run('runAutoload()'), 0, '信用卡不再自動加值');
+  assert.equal(JSON.stringify(old.map(r => f.S.byId.get(r.id))), snap, '既有轉帳原樣保留');
+  // 電子支付照常
+  easy.al = {on:true, thr:100, amt:500, from:'bank', since:'2026-01-01'};
+  await f.run(`mutate([{id:'e1',a:'easy',t:'支出',c:'交通',s:'捷運',m:-30,dt:'2026-01-04',tm:'08:00'}])`);
+  const total0 = f.total();
+  assert.equal(await f.run('runAutoload()'), 1);
+  assert.equal(f.total(), total0, '自動加值是轉帳，總資產守恆');
+  assert.equal(f.balances().get('easy'), 50 - 30 + 500);
+  // 編輯帳戶時非電子支付會被關閉，改回電子支付不會從舊 since 補算
+  f.context.$ = () => ({checked:true, value:'500'});f.context.evalAmt = Number;
+  f.run("alRead(S.accts[2],'信用卡')");
+  assert.equal(cc.al.on, false);
+  assert.equal(f.run('alActive(S.accts[2])'), false);
+});

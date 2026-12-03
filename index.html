@@ -865,7 +865,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.0';
+window.APP_VER='v5.0.1';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2603,15 +2603,18 @@ function openAcctEditor(a){
   <label class="field"><span>初始金額（信用卡欠款請填負數）</span><input class="in num" id="ac-init" inputmode="decimal" value="${a.init||0}"></label>
   <div class="grid3"><label class="field"><span>結帳日</span><input class="in num" id="ac-stmt" inputmode="numeric" value="${a.stmt||''}" placeholder="信用卡"></label><label class="field"><span>繳款日</span><input class="in num" id="ac-due" inputmode="numeric" value="${a.due||''}"></label><label class="field"><span>信用額度</span><input class="in num" id="ac-limit" inputmode="decimal" value="${a.limit||''}"></label></div>
   ${typeof alFields==='function'?alFields(a):''}
+  ${typeof intFields==='function'?intFields(a):''}
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ac-arch" ${a.arch?'checked':''}> 封存（不再顯示於記帳選單，餘額仍保留）</label>
   ${isNew?'':used?'<div class="hint">此帳戶已有記錄，無法刪除；不再使用可改為封存。</div>':'<button class="btn danger" id="ac-del">刪除帳戶</button>'}`,{focus:isNew?'#ac-name':null,footer:'<button type="button" class="btn pri" id="ac-save">儲存</button>'});
   const sheet=$('#sheet');
   $('#ac-save').onclick=asyncAction(async()=>{const name=$('#ac-name').value.trim();if(!name)return toast('請輸入帳戶名稱');
     if(S.accts.some(x=>x.name===name&&x.id!==a.id))return toast('已有同名帳戶');
-    const alErr=typeof alRead==='function'?alRead(a):null;if(alErr)return toast(alErr);
+    const grp=$('#ac-grp').value;const alErr=typeof alRead==='function'?alRead(a,grp):null;if(alErr)return toast(alErr);
+    const intErr=typeof intRead==='function'?intRead(a,grp,$('#ac-arch').checked):null;if(intErr)return toast(intErr);
     Object.assign(a,{name,grp:$('#ac-grp').value,cur:$('#ac-cur').value,init:evalAmt($('#ac-init').value)||0,stmt:parseInt($('#ac-stmt').value)||'',due:parseInt($('#ac-due').value)||'',limit:evalAmt($('#ac-limit').value)||'',arch:$('#ac-arch').checked?1:0,u:Date.now()});
     if(isNew)S.accts.push(a);if(a.cur!=='TWD'&&!S.rates.r[a.cur]){S.rates.r[a.cur]=DEFAULT_RATES[a.cur]||1;saveKV('rates')}
-    await saveKV('accts');recompute();if(sheet.isConnected)closeSheet();render(true);toast(isNew?'已新增帳戶':'已更新帳戶');if(a.al&&a.al.on)runAutoload().then(n=>{if(n)render(true)}).catch(onActionError)});
+    await saveKV('accts');recompute();if(sheet.isConnected)closeSheet();render(true);toast(isNew?'已新增帳戶':'已更新帳戶');if(alActive(a))runAutoload().then(n=>{if(n)render(true)}).catch(onActionError);if(intOn(a))runInterest().then(n=>{if(n)render(true)}).catch(onActionError)});
+  const grpSel=$('#ac-grp');if(grpSel)grpSel.onchange=()=>{const g=grpSel.value;const al=$('#al-card'),it=$('#int-card');if(al)al.style.display=g==='電子支付'?'':'none';if(it)it.style.display=INT_GRPS.has(g)?'':'none'};
   const del=$('#ac-del');if(del)del.onclick=asyncAction(async()=>{S.accts=S.accts.filter(x=>x.id!==a.id);await saveKV('accts');recompute();closeSheet();S.stack=S.stack.filter(s=>!(s.p==='acct'&&s.id===a.id));render();toast('已刪除帳戶')});
 }
 
@@ -3021,11 +3024,11 @@ async function boot(){
   try{const{recs,kv}=await DB.load();S.recs=recs;for(const k of['accts','cats','budgets','rules','tpls','rates','sellers'])if(kv[k])S[k]=kv[k];if(kv.settings)S.settings={...S.settings,...kv.settings};S.kvu=kv.kvu||{};S.cloudCfg=kv.cloudCfg||null;S.actlog=Array.isArray(kv.actlog)?kv.actlog:[]}catch(e){DB.mem=true}
   if(!S.cats)S.cats=defaultCats();S.rates.r={...DEFAULT_RATES,...S.rates.r};
   S.byId=new Map(S.recs.map(r=>[r.id,r]));ensureCats();applyTheme();recompute();S.ready=true;render();holdSyncSoon();setTimeout(()=>fixOsGroups().catch(()=>{}),1500);
-  try{await runRules();await runAutoload();render(true)}catch(e){}
+  try{await runRules();await runAutoload();await runInterest();render(true)}catch(e){}
   botRates().then(ok=>{if(ok)render(true)});
   if(window.Cloud)Cloud.init().then(()=>render(true));
   try{if(navigator.storage&&navigator.storage.persist){S.persisted=await navigator.storage.persisted()||await navigator.storage.persist()}}catch(e){}
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.ready){runRules().catch(onActionError);recompute();render(true)}});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.ready){runRules().catch(onActionError);runInterest().then(n=>{if(n)render(true)}).catch(onActionError);recompute();render(true)}});
 }
 window.__ledger={S,D,mozeToData,toMozeCSV,evalAmt,amortize,val,cardCycle};
 
@@ -5400,12 +5403,15 @@ document.addEventListener('touchcancel',daySwipeEnd,{passive:true});
 /* ================= 自動加值（悠遊卡、一卡通等） =================
    帳戶設定 a.al = {on, thr, amt, from, since}
    從 since 起依時間順序計算餘額；某筆扣款後餘額低於 thr，就在同一時間補一筆「from → 卡片」的轉帳 amt 元。
-   ID 固定為 al_<帳戶>_<觸發記錄>_<n>，多台裝置同時執行也不會重複；使用者刪掉的加值不會再補回。 */
+   ID 固定為 al_<帳戶>_<觸發記錄>_<n>，多台裝置同時執行也不會重複；使用者刪掉的加值不會再補回。
+   只限「電子支付」類型（v5.0.1 起）；現金、銀行、信用卡、外幣即使舊資料 al.on 仍為 true 也不再產生或合併，已產生的轉帳記錄原樣保留。 */
 let alBusy=false,alTimer=null;
+const alAllowed=a=>!!a&&a.grp==='電子支付';
+const alActive=a=>alAllowed(a)&&!!(a.al&&a.al.on);
 function alSort(a,b){return a.dt<b.dt?-1:a.dt>b.dt?1:(a.tm||'')<(b.tm||'')?-1:(a.tm||'')>(b.tm||'')?1:(a.o||0)-(b.o||0)}
 async function mergeAutoload(){
   const grp=new Map();
-  for(const r of S.recs){if(r.x||r.tg!=='autoload'||r.t!=='轉入')continue;const m=/^(al_.+)_(\d+)$/.exec(r.id);if(!m)continue;(grp.get(m[1])||grp.set(m[1],[]).get(m[1])).push({r,n:+m[2]})}
+  for(const r of S.recs){if(r.x||r.tg!=='autoload'||r.t!=='轉入'||!alAllowed(D.acct.get(r.a)))continue;const m=/^(al_.+)_(\d+)$/.exec(r.id);if(!m)continue;(grp.get(m[1])||grp.set(m[1],[]).get(m[1])).push({r,n:+m[2]})}
   const up=[],rm=[];
   for(const [,l] of grp){if(l.length<2)continue;l.sort((x,y)=>x.n-y.n);const keep=l[0].r;const kout=S.byId.get(keep.id+'_o');if(!kout||kout.x)continue;
     let tot=0;for(const {r} of l)tot+=r.m;
@@ -5415,7 +5421,7 @@ async function mergeAutoload(){
 }
 async function runAutoload(){
   if(alBusy)return 0;await mergeAutoload();const td=TODAY();const add=[];
-  for(const a of S.accts){const al=a.al;if(!al||!al.on||a.arch||!(al.amt>0)||!al.from||!D.acct.has(al.from)||al.from===a.id)continue;
+  for(const a of S.accts){const al=a.al;if(!alActive(a)||a.arch||!(al.amt>0)||!al.from||!D.acct.has(al.from)||al.from===a.id)continue;
     const since=al.since||td;let bal=a.init||0;const mine=[];const exist=new Map();
     for(const r of S.recs){if(r.a!==a.id||r.dt>td)continue;
       if(r.tg==='autoload'&&r.id.startsWith('al_'+a.id+'_')){const trg=r.id.slice(('al_'+a.id+'_').length).replace(/_\d+$/,'');(exist.get(trg)||exist.set(trg,[]).get(trg)).push(r);if(!r.x&&r.dt<since)bal+=val(r);continue}
@@ -5437,15 +5443,70 @@ async function runAutoload(){
   toast('已自動加值 '+add.length/2+' 次');return add.length/2;
 }
 const _mutateAL=mutate;
-mutate=async function(add=[],del=[]){await _mutateAL(add,del);if(!alBusy&&S.accts.some(a=>a.al&&a.al.on)){clearTimeout(alTimer);alTimer=setTimeout(()=>runAutoload().then(n=>{if(n)render(true)}).catch(onActionError),250)}};
-function alFields(a){const al=a.al||{};const opts=S.accts.filter(x=>x.id!==a.id&&!x.arch).map(x=>`<option value="${x.id}" ${al.from===x.id?'selected':''}>${esc(x.name)}</option>`).join('');
-  return`<div class="card stack" style="gap:8px;margin-top:0"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="al-on" ${al.on?'checked':''}> <b>自動加值</b><span class="hint">（悠遊卡、一卡通等）</span></label>
+mutate=async function(add=[],del=[]){await _mutateAL(add,del);if(!alBusy&&S.accts.some(alActive)){clearTimeout(alTimer);alTimer=setTimeout(()=>runAutoload().then(n=>{if(n)render(true)}).catch(onActionError),250)}};
+function alFields(a){const al=a.al||{};const on=alActive(a);const opts=S.accts.filter(x=>x.id!==a.id&&!x.arch).map(x=>`<option value="${x.id}" ${al.from===x.id?'selected':''}>${esc(x.name)}</option>`).join('');
+  return`<div class="card stack" id="al-card" style="gap:8px;margin-top:0${alAllowed(a)?'':';display:none'}"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="al-on" ${on?'checked':''}> <b>自動加值</b><span class="hint">（悠遊卡、一卡通等）</span></label>
   <div class="grid3"><label class="field"><span>餘額低於</span><input class="in num" id="al-thr" inputmode="decimal" value="${al.thr??100}"></label><label class="field"><span>自動加值</span><input class="in num" id="al-amt" inputmode="decimal" value="${al.amt??500}"></label><label class="field"><span>扣款帳戶</span><select class="in" id="al-from"><option value="">選擇</option>${opts}</select></label></div>
   <div class="hint">每次扣款後餘額低於門檻，就自動記一筆「扣款帳戶 → 本卡」的轉帳（可在明細中修改或刪除）。只會從啟用當天${al.since?'（'+al.since.replace(/-/g,'/')+'）':''}之後開始計算。</div></div>`}
-function alRead(a){const on=$('#al-on')?.checked;if(on==null)return;const thr=evalAmt($('#al-thr').value),amt=evalAmt($('#al-amt').value),from=$('#al-from').value;
+function alRead(a,grp=a.grp){if(grp!=='電子支付'){if(a.al&&a.al.on)a.al={...a.al,on:false};return}   // 非電子支付：關閉自動加值，已產生的轉帳不動
+  const on=$('#al-on')?.checked;if(on==null)return;const thr=evalAmt($('#al-thr').value),amt=evalAmt($('#al-amt').value),from=$('#al-from').value;
   if(on&&(!(amt>0)||!from))return'自動加值請填加值金額並選擇扣款帳戶';
-  const prev=a.al||{};const changed=!prev.on&&on||prev.thr!==thr||prev.amt!==amt||prev.from!==from;
+  const prev=a.al||{};const wasOn=!!prev.on&&alAllowed(a);const changed=!wasOn&&on||prev.thr!==thr||prev.amt!==amt||prev.from!==from;
   a.al={on:!!on,thr:isFinite(thr)?thr:100,amt:amt||500,from,since:on?(changed||!prev.since?TODAY():prev.since):prev.since||''}}
+
+/* ================= 存款利息（銀行、外幣） =================
+   帳戶設定 a.int = {p:'M'|'Q'|'Y', h:[[生效日, 年利率%, 週期], …]}（依生效日遞增；改利率或週期就追加一筆，舊期間仍用舊利率）
+   算法：從第一個生效日起，每天以「當天結束時餘額」×年利率÷365 累計（實際天數／365，負餘額不計息）；
+   每到週期最後一天（月底／季底 3、6、9、12 月底／年底 12/31）把累計金額依幣別四捨五入（TWD/JPY/KRW 整數，其他 2 位），
+   記一筆「收入・利息」，時間 23:59。上一期利息入帳後計入餘額，所以是按期複利。
+   只補「已結束」的期間（期末 < 今天）；App 多天沒開會一次補齊。ID 固定為 int_<帳戶>_<期末日>，多台裝置不會重複，
+   使用者修改或刪除的利息不會被覆寫或補回。計算當天餘額時不含當天的利息記錄本身，結果與執行次數無關。
+   封存或改成其他類型時追加利率 0，之後不再計息。 */
+const INT_GRPS=new Set(['銀行','外幣']);
+const INT_P={M:'每月',Q:'每季',Y:'每年'};
+function intHist(a){const h=a&&a.int&&Array.isArray(a.int.h)?a.int.h:[];return h.filter(e=>Array.isArray(e)&&/^\d{4}-\d{2}-\d{2}$/.test(e[0]))}
+function intRateNow(a){const h=intHist(a);return h.length?+h[h.length-1][1]||0:0}
+function intOn(a){return!!a&&INT_GRPS.has(a.grp)&&!a.arch&&intHist(a).length>0}
+function intPeriodEnd(d,p){const[y,m,dd]=d.split('-').map(Number);if(dd!==daysIn(y,m))return false;return p==='Y'?m===12:p==='Q'?m%3===0:true}
+/* 純計算：回傳應有的利息記錄（不含已存在或已刪除的）。recs 為該帳戶未刪除記錄 */
+function intCalc(a,recs,today,byId){
+  const h=intHist(a);if(!h.length)return[];
+  const end=addDays(today,-1);if(h[0][0]>end)return[];
+  const places=DEC[a.cur||'TWD']??2;
+  const rs=recs.filter(r=>r.a===a.id&&!r.x&&r.dt<=end).sort((x,y)=>x.dt<y.dt?-1:x.dt>y.dt?1:0);
+  let bal=a.init||0,i=0,hi=0,acc=0;const out=[];
+  while(i<rs.length&&rs[i].dt<h[0][0])bal+=val(rs[i++]);
+  for(let d=h[0][0];d<=end;d=addDays(d,1)){
+    let own=0;while(i<rs.length&&rs[i].dt===d){const r=rs[i++];if(r.tg==='interest'&&r.id==='int_'+a.id+'_'+d)own+=val(r);bal+=val(r)}
+    while(hi+1<h.length&&h[hi+1][0]<=d)hi++;
+    const rate=+h[hi][1]||0,p=h[hi][2]||a.int.p||'M';
+    const b=bal-own;if(b>0&&rate>0)acc+=b*rate/100/365;
+    if(intPeriodEnd(d,p)){const m=normAmt(acc,places);acc=0;const id='int_'+a.id+'_'+d;
+      if(m>0&&!byId.has(id)){bal+=m;out.push({id,a:a.id,t:'收入',c:'收入',s:'利息',m,f:0,d:0,n:'存款利息',sh:'',dt:d,tm:'23:59',p:'',ds:'年利率 '+rate+'%，'+INT_P[p]+'計息',tg:'interest',w:'',k:'',g:'',o:0})}}
+  }
+  return out;
+}
+let intBusy=false;
+async function runInterest(){
+  if(intBusy)return 0;const td=TODAY();const add=[];
+  for(const a of S.accts){if(!intOn(a))continue;add.push(...intCalc(a,D.live,td,S.byId))}
+  if(!add.length)return 0;
+  intBusy=true;try{await mutate(add)}finally{intBusy=false}
+  toast('已記入存款利息 '+add.length+' 筆');return add.length;
+}
+function intFields(a){const r=intRateNow(a),p=(a.int&&a.int.p)||'M';
+  return`<div class="card stack" id="int-card" style="gap:8px;margin-top:0${INT_GRPS.has(a.grp)?'':';display:none'}"><b>存款利息</b>
+  <div class="grid2"><label class="field"><span>年利率（%）</span><input class="in num" id="int-rate" inputmode="decimal" value="${r||''}" placeholder="0"></label><label class="field"><span>入帳週期</span><select class="in" id="int-p">${Object.entries(INT_P).map(([k,v])=>`<option value="${k}" ${k===p?'selected':''}>${v}</option>`).join('')}</select></label></div>
+  <div class="hint">依每日餘額 × 年利率 ÷ 365 計算，每期最後一天自動記一筆「收入・利息」（可在明細中修改或刪除）。從設定當天開始計算，改利率不影響之前的期間。</div></div>`}
+function intRead(a,grp,arch){const prev=intHist(a),td=TODAY();const cur=prev.length?+prev[prev.length-1][1]||0:0,curP=(a.int&&a.int.p)||'M';
+  let rate=0,p=curP;
+  if(INT_GRPS.has(grp)&&!arch&&$('#int-rate')){const raw=$('#int-rate').value.trim();rate=raw?evalAmt(raw):0;p=$('#int-p').value||'M';
+    if(!isFinite(rate)||rate<0||rate>100)return'年利率請填 0～100 之間的數字';rate=Math.round(rate*1000)/1000}
+  if(!prev.length&&!rate)return;   // 從未設定過利率 → 不建立設定
+  if(rate===cur&&p===curP)return;
+  const h=prev.slice();if(h.length&&h[h.length-1][0]===td)h.pop();
+  if(!h.length&&!rate){delete a.int;return}
+  h.push([td,rate,p]);a.int={p,h}}
 
 /* ---------- 記錄收回／還款後，若只剩零頭或多收 → 問要不要繼續追蹤 ---------- */
 const _mutateDK=mutate;
