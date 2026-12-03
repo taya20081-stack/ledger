@@ -56,6 +56,25 @@ class Ledger:
     def tap(self, selector):
         self.q(selector).first.tap(timeout=2500)
 
+    def hold(self, target, result):
+        control = self.q(target).first
+        control.scroll_into_view_if_needed()
+        spot = control.bounding_box()
+        assert spot
+        x, y = spot['x'] + spot['width']/2, spot['y'] + spot['height']/2
+        if self.page.context.browser.browser_type.name == 'chromium':
+            cdp = self.page.context.new_cdp_session(self.page)
+            cdp.send('Input.dispatchTouchEvent', {'type':'touchStart', 'touchPoints':[{'x':x,'y':y}]})
+            self.visible(result)
+            cdp.send('Input.dispatchTouchEvent', {'type':'touchEnd', 'touchPoints':[]})
+            cdp.detach()
+        else:
+            self.page.mouse.move(x,y)
+            self.page.mouse.down()
+            self.visible(result)
+            self.page.mouse.up()
+        self.visible(result)
+
     def action(self, name, **data):
         """Use the rendered control where available, including for gestures in the desktop engine."""
         selector = f'[data-act="{name}"]' + ''.join(f'[data-{key}="{value}"]' for key, value in data.items())
@@ -374,18 +393,32 @@ def navigation_and_budget(a):
 
 def dates(a):
     def calendar(field):
-        a.tap(field)
+        if field == "#day-pick":
+            a.hold(field, "#date-picker")
+        else:
+            a.tap(field)
         a.visible('#date-picker [role="dialog"]')
         expect(a.q('#date-picker .cal-wd span')).to_have_count(7)
         expect(a.q('#date-picker .cal-grid .cd')).to_have_count(42)
         assert not a.q('#date-picker .cal-grid .hp,#date-picker .cal-grid .hn').count()
     a.view('home')
+    expect(a.q('.dpick')).to_have_count(0)
+    a.page.evaluate('setDay(addDays(TODAY(),-10))')
+    selected = a.q('#day-pick').get_attribute('value')
     calendar('#day-pick')
+    expect(a.q('#date-picker .cal-grid .cd.on')).to_have_attribute('data-pick-date', selected)
     old_month=a.q('#date-picker [data-month-title]').inner_text()
     a.tap('#date-picker [data-month="-1"]')
     expect(a.q('#date-picker [data-month-title]')).not_to_have_text(old_month)
     a.page.keyboard.press('Escape')
     expect(a.q('#date-picker')).to_have_count(0)
+    expect(a.q('#day-pick')).to_be_focused()
+    a.tap('#day-pick')
+    expect(a.q('#day-pick')).to_have_attribute('value', a.page.evaluate('TODAY()'))
+    expect(a.q('#date-picker')).to_have_count(0)
+    a.q('#day-pick').press('Enter')
+    a.visible('#date-picker')
+    a.tap('#date-picker .date-close')
     a.view('search')
     calendar('#s-from')
     a.tap('#date-picker .cal-grid .cd.h')
@@ -564,6 +597,70 @@ def stats_charts(a):
     a.mark('按住折線圖顯示收支與淨資產，放開後隱藏')
 
 
+def distribution_and_periods(a):
+    a.page.evaluate("""()=>{
+      const sample=S.byId.get('單筆');
+      const names=['日常商家','年度服務','測試超市','Seven-Eleven','BookingSample','長名稱的測試店家','便利商店','測試商場','測試市集','小型商家','附加商家'];
+      names.forEach((sh,i)=>{
+        const r={...sample,id:'chart'+i,n:'測試圖表',sh,dt:TODAY(),m:i===0?-8543210:-((12-i)*13231),o:i};
+        S.recs.push(r);S.byId.set(r.id,r);
+      });
+      recompute();render();
+    }""")
+    a.view('stats')
+    a.q('#st-dim').select_option('shop')
+    labels = a.q('.distribution-key .distribution-label')
+    expect(labels).to_have_count(10)
+    expect(labels.filter(has_text='Seven-Eleven')).to_be_visible()
+    expect(labels.filter(has_text='BookingSample')).to_be_visible()
+    expect(a.q('svg.donut-i .dll')).to_have_count(0)
+    vb = a.q('svg.donut-i').get_attribute('viewBox').split()
+    assert vb[-2:]==['164','164'],vb
+    bounds=a.q('.distribution-body').evaluate("""(el)=>({ring:el.querySelector('svg').getBoundingClientRect().height,scroll:el.scrollWidth,width:el.clientWidth})""")
+    assert 190<=bounds['ring']<=230 and bounds['scroll']<=bounds['width'],bounds
+    if os.getenv('LEDGER_CHART_SCREENSHOT'):
+        a.q('.stat-distribution').screenshot(path=os.environ['LEDGER_CHART_SCREENSHOT'])
+    a.tap('.distribution-key [data-act="stat-expand-breakdown"]')
+    expect(a.q('.lgdet').first).to_have_attribute('open','')
+    expect(a.q('.lgdet .legend').first).to_contain_text('附加商家')
+    a.tap('.distribution-key [data-v="日常商家"]')
+    expect(a.q('#main h1')).to_have_text('日常商家')
+    a.tap('.distribution-key [data-act="stat-sub"]')
+    a.visible('#sheet.stat-detail-sheet')
+    a.close()
+    for mode in ('D','W','M','Q','Y'):
+        a.tap(f'[data-act="stat-mode"][data-k="{mode}"]')
+        a.tap('[data-act="stat-nav"][data-d="-1"]')
+        assert a.page.evaluate("S.stat.anchor!==TODAY()")
+        a.tap('[data-act="stat-today"]')
+        assert a.page.evaluate("S.stat.anchor===TODAY()&&S.stat.drill.v==='日常商家'")
+        assert a.page.evaluate('S.stat.mode')==mode
+    a.tap('#main .top [data-act="back"]')
+    a.q('#st-dim').select_option('cat')
+    a.tap('[data-act="stat-mode"][data-k="W"]')
+    a.tap('[data-act="stat-nav"][data-d="-1"]')
+    a.tap('[data-act="stat-today"]')
+    assert a.page.evaluate("S.stat.anchor===TODAY()&&S.stat.drill===null&&S.stat.mode==='W'")
+    table=a.q('#main .tbl').first
+    a.visible('#main .tbl button.tr')
+    aligned=table.evaluate("""t=>{
+      const lines=[...t.querySelectorAll('.tr')].slice(0,5).map(r=>[...r.children].map(c=>c.getBoundingClientRect().right));
+      return lines.every(line=>line.every((edge,i)=>Math.abs(edge-lines[0][i])<1))&&t.scrollWidth<=t.clientWidth;
+    }""")
+    assert aligned
+    a.tap('#main .tbl button.tr')
+    assert a.page.evaluate("S.stat.mode==='D'")
+    trend=a.q('.mlw').first
+    trend.press('End')
+    expect(trend.locator('.mltip')).to_be_visible()
+    assert int(trend.get_attribute('data-i'))>0
+    trend.press('Home')
+    assert trend.get_attribute('data-i')=='0'
+    trend.press('Escape')
+    expect(trend.locator('.mltip')).to_be_hidden()
+    a.mark('密集圓環、圖例點選、五種期間回當期、表格列與趨勢鍵盤互動')
+
+
 def all_pages(a):
     routes = {
         'home':'', 'accts':'', 'stats':'', 'more':'', 'acct':'a', 'inst':'plan',
@@ -580,6 +677,191 @@ def all_pages(a):
         a.mark(f'功能頁：{name}')
 
 
+def stats_editor_return(a):
+    a.view('stats')
+    category = a.page.evaluate("S.cats.exp[0].n")
+    a.open_legend()
+    a.tap('[data-act="stat-drill"]')
+    a.open_legend()
+    # 避免其他入口殘留的搜尋多選狀態吞掉明細的輕點。
+    a.page.evaluate("S.search.selMode=true;S.search.sel.add('單筆')")
+    a.tap('[data-act="stat-sub"]')
+    title = a.q('#sheet h2').inner_text()
+    row = '#sheet [data-id="單筆"]'
+    expect(a.q(row)).to_have_attribute('data-act','edit-rec')
+    a.tap(row)
+    a.visible('#sheet.ed')
+    a.q('#f-n').fill('不應儲存的草稿')
+    a.tap('#sheet.ed [data-act="close-sheet"]')
+    expect(a.q('#sheet h2')).to_have_text(title)
+    expect(a.q(row)).not_to_contain_text('不應儲存的草稿')
+    a.tap(row)
+    a.visible('#sheet.ed')
+    a.q('#f-n').fill('修改後的測試記錄')
+    a.q('#f-amt').fill('321')
+    a.dismiss_calculator()
+    a.tap('#sheet.ed [data-act="ef-save"]:not([data-again])')
+    expect(a.q('#sheet h2')).to_have_text(title)
+    expect(a.q(row)).to_contain_text('修改後的測試記錄')
+    expect(a.q(row)).to_contain_text('321')
+    expect(a.q('#main h1')).to_have_text(category)
+    assert a.page.evaluate("S.stat.drill.v===S.cats.exp[0].n&&S.stat.mode==='M'")
+    a.close()
+    a.mark('統計輕點編輯；取消保留原值，儲存回原明細顯示新金額')
+    # 統計明細 → 多類別摘要 → 單項編輯，取消逐層返回。
+    a.page.evaluate("""()=>{
+      for (const id of ['分項甲','分項乙'])S.byId.get(id).rv=1;
+      recompute();render();
+    }""")
+    a.open_legend()
+    a.tap('[data-act="stat-sub"]')
+    a.tap('#sheet.stat-detail-sheet [data-act="grp-toggle"]')
+    a.visible('#sheet.group-summary')
+    a.tap('#sheet.group-summary [data-id="分項甲"]')
+    a.visible('#sheet.ed')
+    a.tap('#sheet.ed [data-act="close-sheet"]')
+    a.visible('#sheet.group-summary')
+    a.tap('#sheet.group-summary .summary-tools [data-act="close-sheet"]')
+    expect(a.q('#sheet h2')).to_have_text(title)
+    a.close()
+    a.mark('統計多類別摘要與單項編輯逐層返回')
+
+
+def stats_multi_select(a):
+    a.page.evaluate("""()=>{
+      const origin=S.byId.get('單筆');
+      S.byId.get('分項甲').s=origin.s;
+      S.byId.get('分項乙').s=origin.s;
+      recompute();render();
+    }""")
+    a.view('stats')
+    a.open_legend()
+    a.tap('[data-act="stat-drill"]')
+    a.open_legend()
+    a.tap('[data-act="stat-sub"]')
+    detail='#sheet.stat-detail-sheet'
+    bar='.stat-select-bar'
+    dialog='.stat-batch-menu[open]'
+    row1=f'{detail} [data-id="單筆"]'
+    row2=f'{detail} [data-id="分項甲"]'
+    def select_two():
+        a.hold(row1,bar)
+        a.tap(row2)
+        expect(a.q(bar+' [role="status"]')).to_have_text('已選 2 筆')
+        expect(a.q(row1)).to_have_attribute('aria-pressed','true')
+        expect(a.q(row2)).to_have_attribute('aria-pressed','true')
+    def batch(op):
+        a.tap(bar+f' [data-stat-batch="{op}"]')
+        a.visible(dialog)
+    def submit():
+        a.tap(dialog+' [type="submit"]')
+        expect(a.q(dialog)).to_have_count(0)
+        a.visible(detail)
+        expect(a.q(bar)).to_be_hidden()
+    select_two()
+    batch('delete')
+    a.page.keyboard.press('Escape')
+    expect(a.q(dialog)).to_have_count(0)
+    expect(a.q(bar+' [role="status"]')).to_have_text('已選 2 筆')
+    a.tap(bar+' [data-stat-batch="done"]')
+    expect(a.q(bar)).to_be_hidden()
+
+    for op, name, col in [('shop','測試批次商家','sh'),('project','測試批次專案','p')]:
+        select_two()
+        batch(op)
+        a.q(dialog+' #stat-batch-value').fill(name)
+        submit()
+        assert a.page.evaluate("([key,value])=>S.byId.get('單筆')[key]===value&&S.byId.get('分項甲')[key]===value&&S.byId.get('分項乙')[key]!==value",[col,name])
+    select_two()
+    batch('account')
+    a.q(dialog+' #stat-batch-value').select_option('c')
+    expect(a.q(dialog+' [data-stat-fx="TWD"]')).to_be_visible()
+    a.q(dialog+' [data-stat-fx="TWD"]').fill('0.032')
+    submit()
+    assert a.page.evaluate("['單筆','分項甲'].every(id=>{const r=S.byId.get(id);return r.a==='c'&&r.cu==='TWD'&&r.xr===0.032})")
+    assert a.page.evaluate("S.byId.get('分項乙').a==='a'")
+
+    select_two()
+    batch('copy')
+    submit()
+    assert a.page.evaluate("""()=>D.live.filter(r=>!['單筆','分項甲'].includes(r.id)&&
+        r.sh==='測試批次商家'&&r.p==='測試批次專案'&&r.a==='c').length===2""")
+    select_two()
+    batch('cat')
+    new_cat,new_sub = a.page.evaluate("(()=>{const c=S.cats.exp.find(x=>x.n!==S.stat.drill.v);return [c.n,c.subs[0]||'']})()")
+    a.q(dialog+' #stat-batch-value').select_option(new_cat+'\x01'+new_sub)
+    submit()
+    expect(a.q(row1)).to_have_count(0)
+    assert a.page.evaluate("([c,s])=>['單筆','分項甲'].every(id=>{const r=S.byId.get(id);return r.c===c&&r.s===s})",[new_cat,new_sub])
+    a.hold(f'{detail} [data-id="分項乙"]',bar)
+    batch('delete')
+    submit()
+    assert a.page.evaluate("S.byId.get('分項乙').x===1")
+    a.close()
+    a.mark('統計明細多選、改四欄、複製與確認刪除')
+
+
+def split_item_menu(a):
+    menu = '.sp-item-menu[open]'
+    def tile(index):
+        return f'[data-sp-item][data-i="{index}"]'
+    def hold(index):
+        a.hold(tile(index) + ' .cbd', menu)
+
+    a.view('home')
+    record = '#main [data-id="單筆"]'
+    a.q(record).click(delay=560)
+    expect(a.q('.sel-bar')).to_have_count(0)
+    expect(a.q('#sheet')).to_be_visible()
+    a.close()
+    a.tap(record)
+    a.visible('#sheet')
+    a.close()
+    a.mark('首頁不再因長按進入多選，點按仍可開啟記錄')
+
+    a.tap('#main [data-act="grp-toggle"][data-g$="test-group"]')
+    a.tap('[data-act="summary-action"][data-op="copy"]')
+    expect(a.q('#sheet h2').first).to_have_text('記一筆（複製）')
+    a.tap(tile(1))
+    hold(0)
+    expect(a.q(menu+' h2')).to_have_text('測試分項甲')
+    a.page.keyboard.press('Escape')
+    expect(a.q(menu)).to_have_count(0)
+    expect(a.q('#f-n')).to_have_value('測試分項乙')
+
+    hold(1)
+    a.tap(menu+' [data-sp-choice="copy"]')
+    expect(a.q('[data-sp-item]')).to_have_count(3)
+    expect(a.q('#sp-tot')).to_have_text('$110')
+    expect(a.q('#f-n')).to_have_value('測試分項乙')
+    hold(2)
+    a.tap(menu+' [data-sp-choice="delete"]')
+    expect(a.q('[data-sp-item]')).to_have_count(2)
+
+    hold(0)
+    a.tap(menu+' [data-sp-choice="delete"]')
+    expect(a.q('#f-n')).to_have_value('測試分項乙')
+    expect(a.q('#f-amt')).to_have_value('40')
+    assert a.page.evaluate("S.byId.get('分項甲').m===-30 && S.byId.get('分項乙').m===-40")
+    a.tap('#sheet [data-act="ef-save"]:not([data-again])')
+    if a.q('#ef-dup').is_visible():
+        a.tap('#sheet [data-act="ef-save"]:not([data-again])')
+    expect(a.q('#sheet')).to_have_count(0)
+    assert a.page.evaluate("""()=>S.byId.get('分項甲').m===-30 &&
+      S.byId.get('分項乙').m===-40 &&
+      D.live.some(r=>r.id!=='分項乙' && r.n==='測試分項乙' && r.m===-40 && !r.g)""")
+    a.mark('整筆複製後刪除分項，單獨儲存並保留來源')
+
+    a.tap('#main [data-act="grp-toggle"][data-g$="test-group"]')
+    a.tap('[data-act="summary-action"][data-op="edit"]')
+    hold(0)
+    a.tap(menu+' [data-sp-choice="delete"]')
+    a.tap('#sheet [data-act="ef-save"]:visible')
+    expect(a.q('#sheet')).to_have_count(0)
+    assert a.page.evaluate("S.byId.get('分項甲').x && !S.byId.get('分項乙').x && S.byId.get('分項乙').n==='測試分項乙'")
+    a.mark('編輯刪除只動指定分項，保留另一項原 ID')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -589,7 +871,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,all_pages]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
