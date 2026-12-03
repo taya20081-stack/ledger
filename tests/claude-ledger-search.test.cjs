@@ -70,3 +70,23 @@ test('Claude reads the category catalog without a date and only touches kv/botin
   assert.equal(result.catalog.accounts[0].id,'a1');
   assert.equal((await readLedger({catalog:true,name:'x'},env,()=>assert.fail('no request'))).status,'date_range_required');
 });
+
+test('Claude 可用發票號碼查詢既有記錄（預覽前重複提醒），格式不符直接拒絕',async()=>{
+  const now=Date.parse('2026-12-03T12:00:00+08:00');
+  const request=async url=>{
+    if (url.endsWith('/kv/botinfo')) return Response.json({fields:{accts:{stringValue:'[]'}}});
+    const rows=[
+      {id:'a',dt:'2026-12-01',tm:'10:00',n:'牛奶',sh:'全家',m:-60,tg:'inv:AB12345678',g:'g1'},
+      {id:'b',dt:'2026-12-01',tm:'10:00',n:'麵包',sh:'全家',m:-40,tg:'inv:AB12345678',g:'g1'},
+      {id:'c',dt:'2026-12-02',tm:'11:00',n:'藥',sh:'藥局',m:-350,inv:'CD87654321'},
+      {id:'d',dt:'2026-12-02',tm:'12:00',n:'午餐',sh:'餐廳',m:-120}];
+    return Response.json({fields:{r:{mapValue:{fields:Object.fromEntries(rows.map(r=>[r.id,{stringValue:JSON.stringify(r)}]))}}}});
+  };
+  const qr=await readLedger({month:'2026-12',invoice:'AB-12345678'},env,request,now);
+  assert.equal(qr.total,2);
+  assert.deepEqual(qr.rows.map(r=>[r.date,r.amount,r.invoice,r.group]),[['2026-12-01',60,'AB12345678','g1'],['2026-12-01',40,'AB12345678','g1']]);
+  const chatgpt=await readLedger({month:'2026-12',invoice:'cd87654321'},env,request,now);
+  assert.equal(chatgpt.total,1);
+  assert.equal((await readLedger({month:'2026-12',invoice:'ZZ00000000'},env,request,now)).total,0);
+  assert.equal((await readLedger({month:'2026-12',invoice:'12345678'},env,request,now)).status,'invalid_search');
+});

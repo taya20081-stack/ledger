@@ -134,3 +134,8 @@ Claude 與 ChatGPT 使用各自的 Firebase 機器人帳號，範圍如下（正
 
 查帳腳本 `scripts/claude-ledger-search.cjs` 一次最多查 5 個月，且只能在當月前 1 個月到後 3 個月（M-1 ~ M+3，台灣時間）內；超出範圍回 `date_out_of_window`（含 `allowed_months` 起迄），不會讀帳本。不需 App 授權。
 取分類清單：`echo '{"catalog":true}' | node scripts/claude-ledger-search.cjs`，回傳 `catalog.expense`／`catalog.income`（每個主分類含 `subs` 子類別）、`catalog.accounts` 與 `catalog.projects`（App 專案清單，`done` 為已結束；App v4.0.18 起同步，舊版 App 尚未同步前為空陣列），讀 `kv/botinfo`，不需日期、不受月份視窗限制。記帳前先取清單，分類與子類別只能從中選。
+
+## 發票重複提醒（v4.0.24 起）
+
+- App 掃 QR 發票與「掃明細」（OCR 文字中讀到 `AB-12345678` 格式）時，比對既有記錄的 `tg:'inv:號碼'` 與 `inv` 欄位，重複就在預覽顯示既有那筆的日期、商家與同組合計；只提醒，不阻擋儲存。
+- `scripts/claude-ledger-search.cjs` 新增 `invoice` 條件（兩碼英文＋8 碼數字，可含連字號），仍受 M-1～M+3 視窗限制，例：`{"month":"2026-12","invoice":"AB-12345678"}`。結果列會帶 `invoice` 與 `group`。

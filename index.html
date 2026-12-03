@@ -855,7 +855,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.19';
+window.APP_VER='v4.0.24';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4301,13 +4301,25 @@ async function scanFromPhoto(){
     showInvoiceReview(parseInvoice(left,right))}catch(e){hideBusy();toast('辨識失敗：'+(e.message||e))}
 }
 let INV=null;
+/* 發票重複提醒：比對 App 掃 QR 的 tg「inv:號碼」與 ChatGPT／Claude 寫入的 inv 欄位，回傳既有那筆（同組合計）的日期與金額；只提醒，不阻擋儲存 */
+const invKey=no=>String(no||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function invNoFromText(text){const m=/(?:^|[^A-Z0-9])([A-Z]{2})[\s-]?(\d{8})(?![0-9])/.exec(String(text||'').toUpperCase());return m?m[1]+m[2]:''}
+function invoiceDup(no){
+  const k=invKey(no);if(!/^[A-Z]{2}\d{8}$/.test(k))return null;
+  const hit=D.live.filter(r=>invKey(r.inv)===k||(typeof r.tg==='string'&&r.tg.startsWith('inv:')&&invKey(r.tg.slice(4))===k));
+  if(!hit.length)return null;
+  const first=hit.slice().sort((a,b)=>a.dt<b.dt?-1:a.dt>b.dt?1:0)[0];
+  const same=first.g?hit.filter(r=>r.g===first.g&&r.dt===first.dt):[first];
+  return{dt:first.dt,amt:Math.abs(same.reduce((s,r)=>s+val(r),0)),cur:first.cu||D.acct.get(first.a)?.cur||'TWD',n:first.sh||first.n||'',cnt:hit.length};
+}
+function invoiceDupText(d){return'這張發票<b>已經記錄過</b>：'+esc(d.dt.replace(/-/g,'/'))+(d.n?' '+esc(d.n):'')+' <span class="num">'+money(d.amt,d.cur)+'</span>。仍可儲存，但會重複入帳。'}
 function showInvoiceReview(inv){
-  const dup=inv.no?D.live.find(r=>r.tg==='inv:'+inv.no):null;
+  const dup=invoiceDup(inv.no||inv.ocrInv);
   const shop=(S.sellers||{})[inv.seller]||inv.shopGuess||'';
   const items=inv.items.length?inv.items:[{n:'',q:1,p:inv.total,amt:inv.total}];
   const kind=inv.kind||'exp';
   INV={...inv,kind,shop,a:(kind==='inc'?acctForIncome():acctForShop(shop))||S.settings.lastA||S.accts.find(a=>!a.arch)?.id,p:'',tm:inv.tm||(inv.dt===TODAY()?NOWTM():'12:00'),
-    lines:items.map(it=>({...it,on:it.amt!==0})),mode:'',dup:!!dup};
+    lines:items.map(it=>({...it,on:it.amt!==0})),mode:'',dup};
   invSuggest();
   openSheet(inv.no?'發票 '+inv.no.slice(0,2)+'-'+inv.no.slice(2):'明細表','',{});renderInvoiceReview();
 }
@@ -4322,7 +4334,7 @@ function renderInvoiceReview(){
   const v=INV;const sb=$('#sb');if(!sb||!v)return;const on=v.lines.filter(l=>l.on);const sum=r2(on.reduce((s,l)=>s+l.amt,0));
   const diff=r2(v.total-sum);const cur=D.acct.get(v.a)?.cur||'TWD';
   const K=v.kind||'exp';
-  sb.innerHTML=`${v.ocr?`<div class="note" style="flex-wrap:wrap"><div class="grow">已從照片辨識出 <b>${v.lines.length}</b> 項，請逐項確認品名、金額與分類；不對的可以直接改，不要的取消勾選。</div><div class="btns" style="width:100%;margin-top:6px"><button class="btn sm" data-act="rc-cam">重拍</button><button class="btn sm" data-act="rc-lib">改選相簿照片</button><button class="btn sm" data-act="rc-text-open">看辨識文字</button></div></div>`:''}${v.no?'':`<div class="seg"><button class="${K==='exp'?'on':''}" data-act="inv-kind" data-k="exp">支出</button><button class="${K==='inc'?'on':''}" data-act="inv-kind" data-k="inc">收入</button></div>`}${v.dup?'<div class="note alert"><div class="grow">這張發票<b>已經記錄過</b>，再存一次會重複。</div></div>':''}
+  sb.innerHTML=`${v.ocr?`<div class="note" style="flex-wrap:wrap"><div class="grow">已從照片辨識出 <b>${v.lines.length}</b> 項，請逐項確認品名、金額與分類；不對的可以直接改，不要的取消勾選。</div><div class="btns" style="width:100%;margin-top:6px"><button class="btn sm" data-act="rc-cam">重拍</button><button class="btn sm" data-act="rc-lib">改選相簿照片</button><button class="btn sm" data-act="rc-text-open">看辨識文字</button></div></div>`:''}${v.no?'':`<div class="seg"><button class="${K==='exp'?'on':''}" data-act="inv-kind" data-k="exp">支出</button><button class="${K==='inc'?'on':''}" data-act="inv-kind" data-k="inc">收入</button></div>`}${v.dup?'<div class="note alert" role="status"><div class="grow">'+invoiceDupText(v.dup)+'</div></div>':''}
   <div class="kv">${v.no?`<div><div class="lbl">發票日期</div><div class="v num">${v.dt.replace(/-/g,'/')}</div></div>`:''}<div><div class="lbl">總計</div><div class="v num">${money(v.total)}</div></div>${v.seller?`<div><div class="lbl">賣方統編</div><div class="v num">${esc(v.seller)}</div></div>`:''}<div><div class="lbl">品項</div><div class="v num">${v.lines.length}${v.cnt>v.lines.length?' / '+v.cnt:''}</div></div></div>
   ${v.cnt>v.lines.length?`<div class="hint">QR 只記載 ${v.lines.length} 項（共 ${v.cnt} 項），未讀到的品項以差額處理。</div>`:''}
   <div class="grid2"><label class="field"><span>日期</span><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="iv-dt" data-iv="dt" value="${v.dt}"></label><div class="field"><span>時間</span>${twButton(v.tm,'in num','invoice')}</div></div>
@@ -5434,7 +5446,7 @@ async function runReceiptOCR(file){
   try{stopScan()}catch(e){}
   openSheet('辨識明細中',`<div class="prog" id="ocr-msg">準備中…</div><div class="pbar" style="margin:14px 0"><i id="ocr-bar" style="width:2%"></i></div><div class="hint">辨識在你的手機上進行，照片不會上傳。一般約 5～20 秒。</div>`,{noClose:1});
   const prog=(m,p)=>{const a=$('#ocr-msg'),b=$('#ocr-bar');if(a)a.textContent=m;if(b)b.style.width=Math.round(Math.max(2,Math.min(100,p*100)))+'%'};
-  try{const r=await ocrReceipt(file,prog);OCR_LAST=r;const v=parseReceiptText(r.text);const d=ocrDate(r.text);if(d&&d<=TODAY()&&d>=addDays(TODAY(),-400))v.dt=d;const tmm=/(?:^|[^\d:])([01]?\d|2[0-3])[:：]([0-5]\d)(?![\d])/.exec(r.text);if(v.dt===d&&d&&tmm)v.tm=p2(+tmm[1])+':'+tmm[2];v.ocr=1;v.ocrText=r.text;v.ocrConf=r.conf;
+  try{const r=await ocrReceipt(file,prog);OCR_LAST=r;const v=parseReceiptText(r.text);const d=ocrDate(r.text);if(d&&d<=TODAY()&&d>=addDays(TODAY(),-400))v.dt=d;const tmm=/(?:^|[^\d:])([01]?\d|2[0-3])[:：]([0-5]\d)(?![\d])/.exec(r.text);if(v.dt===d&&d&&tmm)v.tm=p2(+tmm[1])+':'+tmm[2];v.ocr=1;v.ocrText=r.text;v.ocrConf=r.conf;v.ocrInv=invNoFromText(r.text);
     if(v.items.length)showInvoiceReview(v);else openReceiptText(r.text,'照片裡沒有找到「品名＋金額」的行，可以直接在下面修改辨識結果，或重拍一張。')}
   catch(e){openReceiptText('',(e&&e.message)||'辨識失敗，請再試一次')}}
 Object.assign(ACT,{
