@@ -855,7 +855,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.17';
+window.APP_VER='v4.0.18';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1020,7 +1020,7 @@ function recompute(){
   live.sort((a,b)=>a.dt<b.dt?1:a.dt>b.dt?-1:a.tm<b.tm?1:a.tm>b.tm?-1:(b.o||0)-(a.o||0));
   D.live=live;D.bal=bal;D.pairs=pairs;D.groups=groups;
   D.whos=[...whos.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
-  D.projs=[...projs.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
+  D.projs=[...projs.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]);try{projSyncSoon()}catch(e){}
   D.ci=new Map();for(const k of['exp','inc'])S.cats[k].forEach(c=>D.ci.set(k+':'+c.n,c.ci));
 }
 function partner(r){const p=r.k&&D.pairs.get(r.k);return p?p.find(x=>x.id!==r.id):null}
@@ -4168,8 +4168,11 @@ async function deleteInboxDoc(ref){
 ACT['copy-uid']=el=>{const v=Cloud.user?.uid||'';(navigator.clipboard?.writeText(v)||Promise.reject()).then(()=>toast('已複製 UID'),()=>toast('請長按 UID 文字手動複製'))};
 
 /* 給 Claude 專用帳號讀的精簡清單：只有分類與帳戶名稱，不含金額 */
-function botInfo(){return{cats:JSON.stringify({exp:S.cats.exp.map(c=>({n:c.n,subs:c.subs})),inc:S.cats.inc.map(c=>({n:c.n,subs:c.subs}))}),accts:JSON.stringify(S.accts.filter(a=>!a.arch).map(a=>({id:a.id,name:a.name,cur:a.cur,grp:a.grp}))),lastA:D.acct.get(S.settings.lastA)?.name||'',us:usCodes(),os:JSON.stringify(osShops()),u:Date.now()}}
+function botInfo(){return{cats:JSON.stringify({exp:S.cats.exp.map(c=>({n:c.n,subs:c.subs})),inc:S.cats.inc.map(c=>({n:c.n,subs:c.subs}))}),accts:JSON.stringify(S.accts.filter(a=>!a.arch).map(a=>({id:a.id,name:a.name,cur:a.cur,grp:a.grp}))),lastA:D.acct.get(S.settings.lastA)?.name||'',projs:projsJson(),us:usCodes(),os:JSON.stringify(osShops()),u:Date.now()}}
 function usCodes(){return JSON.stringify([...new Set((S.settings.hold||[]).map(h=>String(h.code||'').toUpperCase()).filter(c=>/^[A-Z][A-Z.\-]{0,9}$/.test(c)))].sort())}
+function projsJson(){return JSON.stringify(D.projs.slice(0,200).map(p=>({n:p,done:!!projDoneAt(p)})))}
+let _projLast=null;
+function projSyncSoon(){if(!S.ready||window.__ARTIFACT__||!Cloud.user||Cloud.state!=='ok')return;const j=projsJson();if(_projLast===null){_projLast=j;return}if(j===_projLast)return;_projLast=j;Cloud.track([Cloud.base().collection('kv').doc('botinfo').set(botInfo(),{merge:true})])}
 let _usLast=null;
 
 /* ================= 電子發票 QR（紙本證明聯）＋依歷史自動分類 =================
