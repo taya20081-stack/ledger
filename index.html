@@ -872,7 +872,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.4';
+window.APP_VER='v5.0.5';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1703,6 +1703,129 @@ async function importJSON(mode){
   if(mode==='replace')toast('已還原 '+D.live.length+' 筆記錄');
   render();
 }
+/* ================= 雲端單份備份 =================
+   users/{uid}/backup/c0…c{n-1}：{b:Bytes,i,u}，備份 JSON 經 gzip 後切成每塊 ≤900KB（Firestore 單一文件上限 1MiB）。
+   users/{uid}/kv/bkmeta：{u,n,enc,sz,gz,h,sig,live,recs,ver}（約 300 bytes，隨 kv 監聽同步，各裝置看到同一個「上次備份」時間）。
+   一次 batch 同時寫入所有塊、刪除多出來的舊塊、更新 bkmeta：全部成功才換新，失敗時雲端仍是上一份完整備份，永遠只有一份。
+   機器人規則只開放 kv 的 botinfo／notify，讀不到 bkmeta 與 backup 集合。
+   還原：下載→比對 SHA-256→先把目前資料壓縮存到本機 kv「prerestore」→以備份取代→核對總資產與筆數，不一致就自動退回。 */
+const BK_COL='backup',BK_META='bkmeta',BK_PRE='prerestore',BK_CHUNK=900000,BK_AUTO_MS=20*3600e3;
+const BK={busy:false,err:null,warn:'',pre:undefined,t:0};
+const bkWhen=u=>new Date(u).toLocaleString('zh-TW',{hour12:false});
+async function sha256Hex(str){const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+async function gzipPipe(u8,zip){const cs=zip?new CompressionStream('gzip'):new DecompressionStream('gzip');return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(cs)).arrayBuffer())}
+function bkConcat(parts){const n=parts.reduce((a,p)=>a+p.length,0),out=new Uint8Array(n);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out}
+async function packBackup(json,chunk=BK_CHUNK){
+  const raw=new TextEncoder().encode(json);const zip=typeof CompressionStream==='function';
+  const body=zip?await gzipPipe(raw,true):raw;const parts=[];
+  for(let i=0;i<body.length;i+=chunk)parts.push(body.slice(i,i+chunk));
+  return{enc:zip?'gzip':'raw',sz:raw.length,gz:body.length,h:await sha256Hex(json),parts};
+}
+async function unpackBackup(meta,parts){
+  if(!meta||parts.length!==meta.n)throw new Error('備份不完整');
+  let body=bkConcat(parts);if(meta.gz&&body.length!==meta.gz)throw new Error('備份不完整');
+  if(meta.enc==='gzip')body=await gzipPipe(body,false);
+  const json=new TextDecoder().decode(body);
+  if(await sha256Hex(json)!==meta.h)throw new Error('備份內容校驗失敗');
+  const o=JSON.parse(json);
+  if(!o||!Array.isArray(o.recs)||!Array.isArray(o.accts))throw new Error('這不是本 App 的備份');
+  return o;
+}
+/* 各幣別總資產：與 recompute() 相同算法（帳戶初始金額＋日期 ≤ 今天、未刪除記錄的 val）。還原前後用它核對守恆。 */
+function assetTotals(accts,recs,td=TODAY()){
+  const cur=new Map(accts.map(a=>[a.id,a.cur||'TWD'])),t={};
+  for(const a of accts){const c=a.cur||'TWD';t[c]=(t[c]||0)+(a.init||0)}
+  for(const r of recs){if(r.x||!(r.dt<=td)||!cur.has(r.a))continue;const c=cur.get(r.a);t[c]=(t[c]||0)+val(r)}
+  for(const c in t)t[c]=Math.round(t[c]*100)/100;return t;
+}
+function sameTotals(a,b){for(const k of new Set([...Object.keys(a),...Object.keys(b)]))if(Math.abs((a[k]||0)-(b[k]||0))>0.005)return false;return true}
+/* 以備份取代目前全部資料（純函式）。雲端同步中：內容完全相同的記錄不動；不同的換成備份版本並把 u 調到最新；備份裡沒有的記錄變成刪除標記。
+   回傳新的狀態與需要寫入／上傳的記錄 push。LOCAL_SETTINGS（主題、上次備份等）保留這台裝置的值。 */
+function backupReplaceState(cur,o,now,sy){
+  const keep={};for(const k of LOCAL_SETTINGS)if(cur.settings&&k in cur.settings)keep[k]=cur.settings[k];
+  const st={accts:o.accts,cats:o.cats||{exp:[],inc:[],u:0},budgets:o.budgets||cur.budgets,rules:o.rules||[],tpls:o.tpls||[],rates:o.rates||cur.rates,sellers:o.sellers||cur.sellers||{},settings:{...cur.settings,...(o.settings||{}),...keep}};
+  if(!sy){st.recs=o.recs.map(r=>({...r}));st.push=st.recs;return st}
+  const old=new Map(cur.recs.map(r=>[r.id,r])),inc=new Set(),recs=[],push=[];
+  for(const r of o.recs){inc.add(r.id);const e=old.get(r.id);if(e&&JSON.stringify(e)===JSON.stringify(r)){recs.push(e);continue}
+    const n={...r,u:Math.max(now+1,(e?.u||0)+1)};recs.push(n);push.push(n)}
+  for(const r of cur.recs){if(inc.has(r.id))continue;if(r.x){recs.push(r);continue}const t={id:r.id,x:1,u:Math.max(now,(r.u||0)+1),dt:r.dt};recs.push(t);push.push(t)}
+  st.recs=recs;st.push=push;return st;
+}
+const BK_KEYS=['accts','cats','budgets','rules','tpls','rates','sellers','settings'];
+async function applyBackupReplace(o){
+  const sy=synced();const st=backupReplaceState(S,o,Date.now(),sy);
+  if(!sy)await DB.run(['rec'],t=>t.objectStore('rec').clear());
+  S.recs=st.recs;S.byId=new Map(S.recs.map(r=>[r.id,r]));for(const k of BK_KEYS)S[k]=st[k];
+  ensureCats();recompute();
+  await DB.putRecs(st.push);for(const k of BK_KEYS)await saveKV(k);
+  if(sy&&st.push.length){Cloud.pushRecs(st.push);Cloud.markSum?.(st.push.map(r=>r.dt))}
+  return st.push.length;
+}
+async function snapshotNow(){const pk=await packBackup(JSON.stringify(backupObj()));return{at:Date.now(),enc:pk.enc,sz:pk.sz,gz:pk.gz,h:pk.h,n:1,live:D.live.length,b:bkConcat(pk.parts)}}
+/* 還原（雲端備份或「回到還原前」共用）：savePre 時先保留目前狀態；套用後核對總資產與筆數，不一致就退回保留的狀態。 */
+async function restoreFrom(o,savePre){
+  const want=assetTotals(o.accts,o.recs),wantN=o.recs.filter(r=>!r.x).length;
+  let pre=null;
+  if(savePre){pre=await snapshotNow();BK.pre=pre;await DB.putKV(BK_PRE,pre)}
+  await applyBackupReplace(o);
+  if(sameTotals(want,assetTotals(S.accts,S.recs))&&D.live.length===wantN)return true;
+  if(pre){await applyBackupReplace(await unpackBackup(pre,[pre.b]))}
+  throw new Error(pre?'還原後總資產與備份不一致，已退回還原前的資料':'還原後總資產與備份不一致');
+}
+function bkErrMsg(e){const c=e&&e.code||'';return c==='permission-denied'?'沒有權限':c==='unavailable'?'無法連線到雲端':c==='resource-exhausted'?'已達 Firestore 用量上限':c==='deadline-exceeded'||c==='timeout'?'上傳逾時':String(e&&e.message||e)}
+function bkRefresh(){const top=S.stack[S.stack.length-1];if(top&&top.p==='backup'||S.view==='more'&&!top||S.view==='home'&&!top)scheduleRender()}
+function bkSub(){if(BK.busy)return'雲端備份中…';if(synced()&&BK.err)return'雲端備份失敗：'+BK.err.msg;const m=synced()&&Cloud.bkMeta;return'上次備份：'+(m&&m.u?bkWhen(m.u):S.settings.lastBackup?bkWhen(S.settings.lastBackup):'從未備份')}
+const bkTimeout=(p,ms)=>{let t;return Promise.race([p,new Promise((_,rej)=>{t=setTimeout(()=>rej({code:'timeout'}),ms)})]).finally(()=>clearTimeout(t))};
+async function cloudBackup(auto){
+  if(BK.busy)return false;
+  if(!synced()){if(!auto)toast('登入雲端同步後才能備份到雲端');return false}
+  if(!Cloud.online||Cloud.state!=='ok'){if(!auto){BK.err={at:Date.now(),msg:'目前離線'};toast('雲端備份失敗：目前離線');bkRefresh()}return false}
+  BK.busy=true;bkRefresh();
+  try{
+    const kv=Cloud.base().collection('kv'),col=Cloud.base().collection(BK_COL);
+    const ms=await bkTimeout(kv.doc(BK_META).get({source:'server'}),20000);const old=ms.exists?ms.data():null;
+    const o=backupObj(),live=D.live.length;const sig=await sha256Hex(JSON.stringify({...o,exported:0,settings:{...o.settings,lastBackup:0}}));
+    if(auto&&old&&old.sig===sig){BK.err=null;Cloud.bkMeta=old;return true}
+    if(auto&&old&&old.live>=50&&live<old.live*0.8){BK.warn=`目前 ${live.toLocaleString()} 筆，比上次備份少 ${(old.live-live).toLocaleString()} 筆，未自動覆蓋。確認無誤請按「立即備份」。`;return false}
+    const pk=await packBackup(JSON.stringify(o)),u=Date.now();
+    const meta={u,n:pk.parts.length,enc:pk.enc,sz:pk.sz,gz:pk.gz,h:pk.h,sig,live,recs:o.recs.length,ver:window.APP_VER||''};
+    const b=Cloud.db.batch();
+    pk.parts.forEach((p,i)=>b.set(col.doc('c'+i),{b:firebase.firestore.Blob.fromUint8Array(p),i,u}));
+    for(let i=pk.parts.length;i<(old?.n||0);i++)b.delete(col.doc('c'+i));
+    b.set(kv.doc(BK_META),meta);
+    await bkTimeout(b.commit(),90000);
+    Cloud.bkMeta=meta;BK.err=null;BK.warn='';
+    if(!auto)toast(`已備份到雲端（${(pk.gz/1024).toFixed(0)} KB，${live.toLocaleString()} 筆）`);
+    return true;
+  }catch(e){BK.err={at:Date.now(),msg:bkErrMsg(e)};toast('雲端備份失敗：'+BK.err.msg);return false}
+  finally{BK.busy=false;bkRefresh()}
+}
+function bkAutoSoon(){clearTimeout(BK.t);BK.t=setTimeout(()=>{const m=Cloud.bkMeta;if(document.visibilityState!=='visible'||!synced()||Cloud.state!=='ok'||!Cloud.online)return;if(m&&m.u&&Date.now()-m.u<BK_AUTO_MS&&!BK.err)return;cloudBackup(true)},20000)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.ready)bkAutoSoon()});
+async function bkLoadPre(){if(BK.pre!==undefined)return;try{BK.pre=DB.mem?null:(await DB.getKV(BK_PRE))||null}catch(e){BK.pre=null}bkRefresh()}
+async function cloudRestore(){
+  if(!synced()||!Cloud.online)return toast('需要連上網路並登入雲端同步才能還原');
+  let meta;showBusy('讀取雲端備份…');
+  try{const ms=await bkTimeout(Cloud.base().collection('kv').doc(BK_META).get({source:'server'}),20000);meta=ms.exists?ms.data():null}
+  catch(e){hideBusy();return toast('讀取雲端備份失敗：'+bkErrMsg(e))}
+  hideBusy();
+  if(!meta||!meta.n)return toast('雲端還沒有備份');
+  if(!await askConfirm(`以雲端備份（${esc(bkWhen(meta.u))}，<b class="num">${(meta.live||0).toLocaleString()}</b> 筆記錄）取代目前全部資料（<b class="num">${D.live.length.toLocaleString()}</b> 筆）？<br><span class="hint">還原前的資料會先保留在這台裝置，之後可按「回到還原前」復原。</span>`,'還原'))return;
+  let o;showBusy('下載雲端備份…');
+  try{const parts=[];for(let i=0;i<meta.n;i++){const d=await bkTimeout(Cloud.base().collection(BK_COL).doc('c'+i).get({source:'server'}),30000);const x=d.exists?d.data():null;if(!x||x.u!==meta.u)throw new Error('備份不完整，請稍後再試');parts.push(x.b.toUint8Array())}
+    o=await unpackBackup(meta,parts)}
+  catch(e){hideBusy();return toast('還原失敗：'+bkErrMsg(e)+'。資料未變更')}
+  try{showBusy('還原中…');await restoreFrom(o,true);hideBusy();toast('已還原 '+D.live.length.toLocaleString()+' 筆記錄，總資產與備份一致')}
+  catch(e){hideBusy();toast('還原失敗：'+bkErrMsg(e))}
+  render();
+}
+async function bkUndo(){
+  await bkLoadPre();const pre=BK.pre;if(!pre)return toast('沒有還原前的資料');
+  if(!await askConfirm(`回到 ${esc(bkWhen(pre.at))} 還原前的資料（<b class="num">${(pre.live||0).toLocaleString()}</b> 筆）？目前資料會被取代。`,'回到還原前'))return;
+  try{showBusy('復原中…');await restoreFrom(await unpackBackup(pre,[pre.b]),false);BK.pre=null;await DB.putKV(BK_PRE,null);hideBusy();toast('已回到還原前，共 '+D.live.length.toLocaleString()+' 筆')}
+  catch(e){hideBusy();toast('復原失敗：'+bkErrMsg(e))}
+  render();
+}
 async function importMoze(mode){
   const f=await pickFile('.csv,text/csv');if(!f)return;
   showBusy('讀取 '+f.name+' …');
@@ -1960,6 +2083,7 @@ function reminders(){
     if(dd<=7&&dd>=-20)out.push(`<div class="note${dd<=2?' alert':''}"><div class="grow"><b>${esc(a.name)}</b> ${dd<0?'已逾期 '+(-dd)+' 天':dd===0?'今天到期':dd+' 天後到期'}（${c.due.slice(5).replace('-','/')}）待繳 <span class="num">${money(c.remain)}</span></div><button class="btn sm" data-act="pay-card" data-id="${a.id}">繳款</button></div>`)}
   if(!S.settings.sample&&D.live.length&&!synced()){const days=S.settings.lastBackup?Math.floor((Date.now()-S.settings.lastBackup)/864e5):null;
     if(days===null||days>=7)out.push(`<div class="note"><div class="grow">${days===null?'尚未備份過資料':'上次備份是 '+days+' 天前'}。資料只存在這台裝置，建議定期匯出。</div><button class="btn sm" data-act="export-json">備份</button></div>`)}
+  if(synced()&&(BK.err||BK.warn))out.push(`<div class="note alert"><div class="grow">${BK.err?'雲端備份失敗：'+esc(BK.err.msg)+'。雲端仍保留上一份備份。':esc(BK.warn)}</div><button class="btn sm" data-act="bk-now">${BK.err?'重試':'立即備份'}</button></div>`)
   return out.join('');
 }
 function budgetBlock(ym,compact){
@@ -2110,7 +2234,7 @@ function pageMore(){
   const it=(p,t,s)=>`<button class="li" data-act="push" data-p="${p}"><div class="grow"><div>${t}</div><small>${s}</small></div><span class="chev">${IC.chev}</span></button>`;
   const debtN=debtSummary().filter(x=>Math.abs(x.v)>0.004&&!debtStopped(x)).length;
   const bk=S.settings.lastBackup?new Date(S.settings.lastBackup).toLocaleString('zh-TW',{hour12:false}):'從未備份';
-  return{head:`<h1>更多</h1>`,body:`${!window.__ARTIFACT__?`<div class="grp" style="margin-top:0"><div class="list">${it('cloud','雲端同步','<span id="cloud-label">'+esc(Cloud.label())+'</span>')}${it('backup','備份與同步','上次備份：'+bk)}</div></div>`:`<div class="grp" style="margin-top:0"><div class="list">${it('backup','備份與同步','上次備份：'+bk)}</div></div>`}<div class="grp"><div class="list">${it('cats','分類管理',S.cats.exp.length+' 個支出主類別 · '+S.cats.inc.length+' 個收入主類別')}</div></div><div class="grp"><div class="list">${it('debts','應收應付',debtN+' 筆未結清')}${it('rules','週期與分期',S.rules.filter(r=>r.fq!=='I'&&r.on).length+' 個週期 · '+S.rules.filter(r=>r.fq==='I').length+' 個分期')}${it('budget','預算',S.budgets.total?'每月 '+money(S.budgets.total):'尚未設定')}${it('projects','專案',D.projs.length+' 個專案')}${it('search','搜尋與批次編輯','名稱、商家、描述、專案、金額')}</div></div>
+  return{head:`<h1>更多</h1>`,body:`${!window.__ARTIFACT__?`<div class="grp" style="margin-top:0"><div class="list">${it('cloud','雲端同步','<span id="cloud-label">'+esc(Cloud.label())+'</span>')}${it('backup','備份與同步',bkSub())}</div></div>`:`<div class="grp" style="margin-top:0"><div class="list">${it('backup','備份與同步',bkSub())}</div></div>`}<div class="grp"><div class="list">${it('cats','分類管理',S.cats.exp.length+' 個支出主類別 · '+S.cats.inc.length+' 個收入主類別')}</div></div><div class="grp"><div class="list">${it('debts','應收應付',debtN+' 筆未結清')}${it('rules','週期與分期',S.rules.filter(r=>r.fq!=='I'&&r.on).length+' 個週期 · '+S.rules.filter(r=>r.fq==='I').length+' 個分期')}${it('budget','預算',S.budgets.total?'每月 '+money(S.budgets.total):'尚未設定')}${it('projects','專案',D.projs.length+' 個專案')}${it('search','搜尋與批次編輯','名稱、商家、描述、專案、金額')}</div></div>
   <div class="grp"><div class="list">${it('rates','匯率','更新：'+(S.rates.at||'—'))}${it('settings','設定','推播提醒、主題、統計排除分類、清除資料')}</div></div>
   <div class="hint mt">共 ${D.live.length.toLocaleString()} 筆記錄 · ${S.accts.length} 個帳戶${DB.mem?' · <b class="neg">此環境無法永久儲存</b>':''}</div><div class="appver">存摺記帳 ${window.APP_VER||''}</div>`};
 }
@@ -2198,9 +2322,14 @@ function pageRates(){
 }
 function pageBackup(){
   const bk=S.settings.lastBackup?new Date(S.settings.lastBackup).toLocaleString('zh-TW',{hour12:false}):'從未備份';
-  return{back:1,head:`<h1>備份與同步</h1>`,body:`<div class="card stack" style="margin-top:0"><h3 style="margin:0">完整備份（JSON）<small>上次：${bk}</small></h3><div class="hint">包含所有記錄、帳戶、分類、預算、週期、範本與匯率。手機與公司電腦之間用這個檔案同步。</div>
-  <div class="btns fill"><button class="btn pri" data-act="export-json">匯出備份</button><button class="btn" data-act="import-json" data-m="merge">合併匯入</button></div><button class="btn danger" data-act="import-json" data-m="replace">以備份檔取代全部資料</button>
-  <div class="lbl">手機與電腦同步步驟</div><ol class="steps"><li>在記帳較多的那台按「匯出備份」，iPhone 會跳出分享選單，可存到「檔案」、OneDrive，或傳到 LINE Keep / Email。</li><li>在另一台開啟 App，按「合併匯入」並選擇該檔案。</li><li>合併以每筆記錄的最後修改時間為準，兩邊各自新增的記錄都會保留，刪除也會同步。</li></ol></div>
+  bkLoadPre();const m=synced()&&Cloud.bkMeta;const pre=BK.pre;
+  const cloudCard=window.__ARTIFACT__?'':`<div class="card stack" style="margin-top:0"><h3 style="margin:0">雲端備份<small>${m&&m.u?'上次：'+bkWhen(m.u)+' · '+(m.live||0).toLocaleString()+' 筆 · '+Math.max(1,Math.round((m.gz||0)/1024)).toLocaleString()+' KB':'尚未備份'}</small></h3>
+  <div class="hint">${synced()?'每天自動備份一次（資料有變動才上傳），雲端永遠只保留最新一份，新的覆蓋舊的，手機上不會產生檔案。':'登入雲端同步後會自動備份到雲端。'}</div>
+  ${synced()&&BK.err?`<div class="note alert"><div class="grow">雲端備份失敗：${esc(BK.err.msg)}（${esc(bkWhen(BK.err.at))}）。雲端仍保留上一份備份。</div></div>`:''}${synced()&&BK.warn?`<div class="note alert"><div class="grow">${esc(BK.warn)}</div></div>`:''}
+  ${synced()?`<div class="btns fill"><button class="btn pri" data-act="bk-now"${BK.busy?' disabled':''}>${BK.busy?'備份中…':'立即備份'}</button><button class="btn" data-act="bk-restore"${BK.busy||!(m&&m.n)?' disabled':''}>從雲端還原</button></div>`:''}${pre&&pre.at?`<button class="btn" data-act="bk-undo">回到還原前（${esc(bkWhen(pre.at))}）</button>`:''}</div>`;
+  return{back:1,head:`<h1>備份與同步</h1>`,body:`${cloudCard}${window.__ARTIFACT__?`<div class="card stack" style="margin-top:0"><h3 style="margin:0">備份檔（JSON）<small>上次：${bk}</small></h3><div class="hint">包含所有記錄、帳戶、分類、預算、週期、範本與匯率。手機與公司電腦之間用這個檔案同步。</div>
+  <div class="btns fill"><button class="btn${synced()?'':' pri'}" data-act="export-json">匯出備份</button><button class="btn" data-act="import-json" data-m="merge">合併匯入</button></div><button class="btn danger" data-act="import-json" data-m="replace">以備份檔取代全部資料</button>
+  <div class="lbl">手機與電腦同步步驟</div><ol class="steps"><li>在記帳較多的那台按「匯出備份」，iPhone 會跳出分享選單，可存到「檔案」、OneDrive，或傳到 LINE Keep / Email。</li><li>在另一台開啟 App，按「合併匯入」並選擇該檔案。</li><li>合併以每筆記錄的最後修改時間為準，兩邊各自新增的記錄都會保留，刪除也會同步。</li></ol></div>`:''}
   <div class="card stack"><h3 style="margin:0">CSV<small>16 欄格式</small></h3><div class="hint">匯入會保留帳戶、初始金額、主/子類別、手續費與折扣、專案、對象、描述；轉帳會依日期時間自動配對。</div>
   <div class="btns fill"><button class="btn" data-act="import-moze" data-m="append">附加匯入（略過重複）</button><button class="btn danger" data-act="import-moze" data-m="replace">取代全部</button></div><button class="btn" data-act="export-csv">匯出 CSV（Excel 可開）</button></div>`};
 }
@@ -2908,6 +3037,7 @@ const ACT={
   'rates-save':async()=>{document.querySelectorAll('[data-rate]').forEach(i=>{const v=parseFloat(i.value);if(v>0)S.rates.r[i.dataset.rate]=v});S.rates.src='手動輸入';S.rates.at=TODAY();S.rates.u=Date.now();await saveKV('rates');render(true);toast('已儲存匯率')},
   'rates-fetch':async()=>{if(await botRates(true)){render(true);toast('已更新：'+S.rates.src);return}try{const res=await fetch('https://open.er-api.com/v6/latest/TWD');const j=await res.json();if(j.result!=='success')throw 0;for(const c of Object.keys(S.rates.r).concat(S.accts.map(a=>a.cur))){if(c!=='TWD'&&j.rates[c])S.rates.r[c]=+(1/j.rates[c]).toPrecision(5)}S.rates.src='open.er-api.com';S.rates.at=(j.time_last_update_utc||'').slice(5,16)||TODAY();S.rates.u=Date.now();await saveKV('rates');render(true);toast('匯率已更新')}catch(e){toast('無法連線取得匯率，請手動輸入')}},
   'export-json':()=>exportJSON(),
+  'bk-now':()=>cloudBackup(false),'bk-restore':()=>cloudRestore(),'bk-undo':()=>bkUndo(),
   'import-json':el=>importJSON(el.dataset.m),
   'import-moze':el=>importMoze(el.dataset.m),
   'export-csv':()=>saveFile('記帳-'+stamp()+'.csv','text/csv',toMozeCSV()),
@@ -3097,6 +3227,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     this.unsub.push(this.base().collection('kv').onSnapshot(snap=>{
       const changed=[];
       snap.docChanges().forEach(ch=>{if(ch.type==='removed'||ch.doc.metadata.hasPendingWrites)return;const d=ch.doc.data();this.remoteKV[ch.doc.id]=d.u||0;
+        if(ch.doc.id===BK_META){this.bkMeta=d;bkRefresh();return}
         if(!SYNC_KV.includes(ch.doc.id))return;
         if((S.kvu[ch.doc.id]||0)<(d.u||0)){applyKV(ch.doc.id,d);changed.push(ch.doc.id)}});
       if(!this.firstK){this.firstK=true;this.maybeReconcile()}
@@ -3154,7 +3285,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     if(mode!=='cloud'&&push.length)this.pushRecs(push);
     if(mode!=='cloud')for(const k of SYNC_KV){if((S.kvu[k]||0)>(this.remoteKV[k]||0)||!(k in this.remoteKV))this.pushKV(k)}
     if(mode!=='cloud')this.track([this.base().collection('kv').doc('botinfo').set(botInfo(),{merge:true})]);
-    this.state='ok';recompute();render(true);refreshCloudUI();this.backfillSum();
+    this.state='ok';recompute();render(true);bkAutoSoon();refreshCloudUI();this.backfillSum();
     if(push.length&&mode!=='cloud')toast('已排入雲端上傳 '+push.length.toLocaleString()+' 筆');
     this.pollInbox();
   },
@@ -3305,7 +3436,7 @@ Object.assign(ACT,{
     const u=Cloud.user;try{msg('驗證密碼…');await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,pw))}
     catch(e){if(btn)btn.disabled=false;return msg(AUTH_ERR[e.code]||e.message)}
     Cloud.deleting=true;Cloud.stop();Cloud.q.clear&&Cloud.q.clear();
-    try{let n=0;for(const c of[MCOL,'months','kv','inbox',SUM_COL]){const snap=await Cloud.base().collection(c).get({source:'server'});const ds=snap.docs;
+    try{let n=0;for(const c of[MCOL,'months','kv','inbox',SUM_COL,BK_COL]){const snap=await Cloud.base().collection(c).get({source:'server'});const ds=snap.docs;
         for(let i=0;i<ds.length;i+=400){const b=Cloud.db.batch();ds.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit();n+=Math.min(400,ds.length-i);msg('刪除雲端資料… '+n)}}
       try{await Cloud.base().delete()}catch(e){}
       msg('刪除登入帳號…');await u.delete()}
@@ -6253,7 +6384,7 @@ PAGES.more=function(){
   const bk=S.settings.lastBackup?new Date(S.settings.lastBackup).toLocaleString('zh-TW',{hour12:false}):'從未備份';
   const G=S.settings.goals||[];const n=(S.settings.pushSubs||[]).length;const mt=typeof mktTotal==='function'?mktTotal():0;
   return{head:`<h1>更多</h1>`,body:
-    grp('備份',it('backup','💾','備份與匯出','上次備份：'+bk))
+    grp('備份',it('backup','💾','備份與匯出',bkSub()))
     +grp('資產',it('market','📈','投資市值',`更新日期 ${esc(mktDate())}<br>總計 ${money(Math.round(mt))}`)+it('goals','🎯','存錢目標',G.length?G.length+' 個目標':'設定目標金額與期限')+it('debts','🤝','應收應付',debtN+' 筆未結清'))
     +grp('記帳設定',it('cats','🗂️','分類管理',S.cats.exp.length+' 個支出主類別 · '+S.cats.inc.length+' 個收入主類別')+it('rules','🔁','週期與分期',S.rules.filter(r=>r.fq!=='I'&&r.on).length+' 個週期 · '+S.rules.filter(r=>r.fq==='I').length+' 個分期')+it('budget','💰','預算',S.budgets.total?'每月 '+money(S.budgets.total):'尚未設定')+it('projects','📁','專案',D.projs.length+' 個專案'))
     +grp('自動化',it('notify','🔔','推播提醒',n?'已開啟 · '+n+' 台裝置':'繳款日、扣款前一天提醒'))
