@@ -613,6 +613,103 @@ def all_pages(a):
         a.mark(f'功能頁：{name}')
 
 
+def stats_editor_return(a):
+    a.view('stats')
+    category = a.page.evaluate("S.cats.exp[0].n")
+    a.open_legend()
+    a.tap('[data-act="stat-drill"]')
+    a.open_legend()
+    a.tap('[data-act="stat-sub"]')
+    title = a.q('#sheet h2').inner_text()
+    row = '#sheet [data-id="單筆"]'
+    a.tap(row)
+    a.q('#f-n').fill('修改後的測試記錄')
+    a.q('#f-amt').fill('321')
+    a.dismiss_calculator()
+    a.tap('#sheet.ed [data-act="ef-save"]:not([data-again])')
+    expect(a.q('#sheet h2')).to_have_text(title)
+    expect(a.q(row)).to_contain_text('修改後的測試記錄')
+    expect(a.q(row)).to_contain_text('321')
+    expect(a.q('#main h1')).to_have_text(category)
+    assert a.page.evaluate("S.stat.drill.v===S.cats.exp[0].n&&S.stat.mode==='M'")
+    a.close()
+    a.mark('統計點明細編輯，儲存回原明細並顯示新金額')
+
+
+def stats_multi_select(a):
+    a.page.evaluate("""()=>{
+      const origin=S.byId.get('單筆');
+      S.byId.get('分項甲').s=origin.s;
+      S.byId.get('分項乙').s=origin.s;
+      recompute();render();
+    }""")
+    a.view('stats')
+    a.open_legend()
+    a.tap('[data-act="stat-drill"]')
+    a.open_legend()
+    a.tap('[data-act="stat-sub"]')
+    detail='#sheet.stat-detail-sheet'
+    bar='.stat-select-bar'
+    dialog='.stat-batch-menu[open]'
+    row1=f'{detail} [data-id="單筆"]'
+    row2=f'{detail} [data-id="分項甲"]'
+    def select_two():
+        a.hold(row1,bar)
+        a.tap(row2)
+        expect(a.q(bar+' [role="status"]')).to_have_text('已選 2 筆')
+        expect(a.q(row1)).to_have_attribute('aria-pressed','true')
+        expect(a.q(row2)).to_have_attribute('aria-pressed','true')
+    def batch(op):
+        a.tap(bar+f' [data-stat-batch="{op}"]')
+        a.visible(dialog)
+    def submit():
+        a.tap(dialog+' [type="submit"]')
+        expect(a.q(dialog)).to_have_count(0)
+        a.visible(detail)
+        expect(a.q(bar)).to_be_hidden()
+    select_two()
+    batch('delete')
+    a.page.keyboard.press('Escape')
+    expect(a.q(dialog)).to_have_count(0)
+    expect(a.q(bar+' [role="status"]')).to_have_text('已選 2 筆')
+    a.tap(bar+' [data-stat-batch="done"]')
+    expect(a.q(bar)).to_be_hidden()
+
+    for op, name, col in [('shop','測試批次商家','sh'),('project','測試批次專案','p')]:
+        select_two()
+        batch(op)
+        a.q(dialog+' #stat-batch-value').fill(name)
+        submit()
+        assert a.page.evaluate("([key,value])=>S.byId.get('單筆')[key]===value&&S.byId.get('分項甲')[key]===value&&S.byId.get('分項乙')[key]!==value",[col,name])
+    select_two()
+    batch('account')
+    a.q(dialog+' #stat-batch-value').select_option('c')
+    expect(a.q(dialog+' [data-stat-fx="TWD"]')).to_be_visible()
+    a.q(dialog+' [data-stat-fx="TWD"]').fill('0.032')
+    submit()
+    assert a.page.evaluate("['單筆','分項甲'].every(id=>{const r=S.byId.get(id);return r.a==='c'&&r.cu==='TWD'&&r.xr===0.032})")
+    assert a.page.evaluate("S.byId.get('分項乙').a==='a'")
+
+    select_two()
+    batch('copy')
+    submit()
+    assert a.page.evaluate("""()=>D.live.filter(r=>!['單筆','分項甲'].includes(r.id)&&
+        r.sh==='測試批次商家'&&r.p==='測試批次專案'&&r.a==='c').length===2""")
+    select_two()
+    batch('cat')
+    new_cat,new_sub = a.page.evaluate("(()=>{const c=S.cats.exp.find(x=>x.n!==S.stat.drill.v);return [c.n,c.subs[0]||'']})()")
+    a.q(dialog+' #stat-batch-value').select_option(new_cat+'\x01'+new_sub)
+    submit()
+    expect(a.q(row1)).to_have_count(0)
+    assert a.page.evaluate("([c,s])=>['單筆','分項甲'].every(id=>{const r=S.byId.get(id);return r.c===c&&r.s===s})",[new_cat,new_sub])
+    a.hold(f'{detail} [data-id="分項乙"]',bar)
+    batch('delete')
+    submit()
+    assert a.page.evaluate("S.byId.get('分項乙').x===1")
+    a.close()
+    a.mark('統計明細多選、改四欄、複製與確認刪除')
+
+
 def split_item_menu(a):
     menu = '.sp-item-menu[open]'
     def tile(index):
@@ -683,7 +780,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,all_pages,split_item_menu]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,all_pages,split_item_menu,stats_editor_return,stats_multi_select]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
