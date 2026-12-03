@@ -1481,3 +1481,21 @@ test('雲端分批：同一次寫入不拆到兩批，大量同步照舊每批 4
   assert.equal(f.context.takeBatch(entries.slice(0, 10), 400, () => 1, () => 10).length, 10);
 });
 
+test('發票重複提醒：同時比對 QR 標記與 inv 欄位，回傳既有那筆的日期與同組合計，不同號碼不誤報', () => {
+  const f = fixture();
+  vm.runInContext(section('let INV=null;', 'function invoiceDupText('), f.context);
+  f.D.live = [
+    {id:'q1', a:'cash', dt:'2026-11-30', m:-120, f:0, d:0, tg:'inv:AB12345678', g:'g1', sh:'全家'},
+    {id:'q2', a:'cash', dt:'2026-11-30', m:-80, f:0, d:0, tg:'inv:AB12345678', g:'g1', sh:'全家'},
+    {id:'c1', a:'cash', dt:'2026-12-01', m:-350, f:0, d:0, inv:'CD-87654321', rv:1, g:'g2', sh:'藥局'},
+    {id:'n1', a:'cash', dt:'2026-12-01', m:-99, f:0, d:0, tg:'rcpt'}];
+  const qr = f.run("invoiceDup('AB12345678')");
+  assert.equal(qr.dt, '2026-11-30');
+  assert.equal(qr.amt, 200, '多品項以同組合計顯示');
+  assert.equal(f.run("invoiceDup('cd87654321').amt"), 350, 'ChatGPT／Claude 的 inv 欄位也算，忽略大小寫與連字號');
+  assert.equal(f.run("invoiceDup('ZZ00000000')"), null);
+  assert.equal(f.run("invoiceDup('')"), null);
+  assert.equal(f.run("invoiceDup('rcpt')"), null);
+  assert.equal(f.run("invNoFromText('電子發票證明聯\\n2026年11-12月\\nAB-12345678\\n隨機碼 1234')"), 'AB12345678');
+  assert.equal(f.run("invNoFromText('統編 12345678 總計 200')"), '', '只有數字不視為發票號碼');
+});
