@@ -4313,7 +4313,7 @@ function showInvoiceReview(inv){
   openSheet(inv.no?'發票 '+inv.no.slice(0,2)+'-'+inv.no.slice(2):'明細表','',{});renderInvoiceReview();
 }
 function invSuggest(){const shop=INV.shop;INV.lines.forEach(l=>{const g=suggestCat(l.n,INV.kind==='inc'?'':shop,INV.kind);Object.assign(l,{c:g.c,s:g.s,conf:g.conf,exact:g.exact})});
-  const cats=new Set(INV.lines.filter(l=>l.on).map(l=>l.c+'/'+l.s));INV.mode=INV.lines.filter(l=>l.on).length>1?'split':'merge';
+  const cats=new Set(INV.lines.filter(l=>l.on).map(l=>l.c+'/'+l.s));INV.mode='split';
   const w=new Map();INV.lines.forEach(l=>{if(l.on)w.set(l.c+'\u0001'+l.s,(w.get(l.c+'\u0001'+l.s)||0)+Math.abs(l.amt))});
   const top=[...w.entries()].sort((a,b)=>b[1]-a[1])[0];[INV.mc,INV.ms]=top?top[0].split('\u0001'):[INV.lines[0]?.c,INV.lines[0]?.s];
   INV.mn=INV.lines.filter(l=>l.on&&l.n).map(l=>l.n).join('、').slice(0,40);
@@ -4330,7 +4330,7 @@ function renderInvoiceReview(){
   <label class="field"><span>${K==='inc'?'來源／商家':'商家'}${v.shop||!v.no?'':'（第一次掃這家，填一次之後會記住）'}</span><input class="in" id="iv-sh" data-iv="shop" list="dl-shops" value="${esc(v.shop)}" placeholder="${K==='inc'?'例如：公司名稱（選填）':'例如：全聯、7-ELEVEN'}"></label>
   <label class="field"><span>帳戶</span><select class="in" id="iv-a" data-iv="a">${acctOptions(v.a)}</select></label>
   <label class="field"><span>專案</span><input class="in" id="iv-p" data-iv="p" list="dl-proj" value="${esc(v.p)}" placeholder="選填"></label>
-  <div class="seg"><button class="${v.mode==='merge'?'on':''}" data-act="inv-mode" data-k="merge">合併成一筆</button><button class="${v.mode==='split'?'on':''}" data-act="inv-mode" data-k="split">逐項記錄</button></div>
+  
   ${v.mode==='merge'?`<div class="card stack" style="margin-top:0"><label class="field"><span>大項目 / 小項目</span><select class="in" id="iv-mc" data-iv="mcs">${catOptions(K,v.mc,v.ms)}</select></label><label class="field"><span>名稱</span><input class="in" id="iv-mn" data-iv="mn" value="${esc(v.mn)}"></label><div class="toolbar"><span class="lbl">金額（${v.no?'發票總計':'總計'}）</span><span class="num" style="font-size:18px;font-weight:600">${money(v.total,cur)}</span></div></div>`:''}
   <div class="list">${v.lines.map((l,i)=>`<div class="li" style="cursor:default;align-items:flex-start"><input type="checkbox" ${l.on?'checked':''} data-ivl="${i}" data-ivf="on" aria-label="包含此品項" style="margin-top:12px"><div class="grow stack" style="gap:6px"><input class="in" value="${esc(l.n)}" data-ivl="${i}" data-ivf="n" id="ivl-n-${i}" aria-label="品名">${v.mode==='split'?`<select class="in" data-ivl="${i}" data-ivf="cs" id="ivl-c-${i}">${catOptions(K,l.c,l.s)}</select>`:''}<small>${l.q!==1?esc(l.q)+' × '+esc(l.p)+' · ':''}${confPill(l)} ${esc(l.c)}・${esc(l.s)}</small></div><input class="in num" style="width:96px;text-align:right" inputmode="decimal" value="${l.amt}" data-ivl="${i}" data-ivf="amt" id="ivl-a-${i}" aria-label="金額"></div>`).join('')}</div>
   <div class="hint num">品項合計 ${fmt(sum)}${diff?` · 與總計差 <b class="${diff<0?'pos':'neg'}">${fmt(diff,'TWD',true)}</b>（折扣或未列品項${v.mode==='split'?'，儲存時另記一筆「差額」':''}）`:' · 與總計相符'}</div>
@@ -4357,7 +4357,7 @@ Object.assign(ACT,{
     const fl=document.createElement('div');fl.className='camflash';document.body.appendChild(fl);setTimeout(()=>fl.remove(),300);
     c.toBlob(b=>{stopScan();if(b)runReceiptOCR(b);else toast('拍照失敗')},'image/jpeg',0.92)},
   'inv-photo':()=>scanFromPhoto(),
-  'inv-mode':el=>{INV.mode=el.dataset.k;renderInvoiceReview()},
+  
   'inv-kind':el=>{INV.kind=el.dataset.k;INV.a=(INV.kind==='inc'?acctForIncome():acctForShop(INV.shop))||INV.a;invSuggest();renderInvoiceReview()},
   'inv-save':async()=>{const v=INV,sheet=$('#sheet');if(!v.a||!D.acct.has(v.a))return toast('請選擇帳戶');if(!/^\d{4}-\d{2}-\d{2}$/.test(v.dt))return toast('請選擇日期');
     const shop=(v.shop||'').trim();const K=v.kind||'exp',sg=K==='inc'?1:-1;const base={a:v.a,t:K==='inc'?'收入':'支出',f:0,d:0,sh:shop,dt:v.dt,tm:v.tm||'12:00',p:(v.p||'').trim(),ds:'',tg:v.no?'inv:'+v.no:'rcpt',w:'',k:'',o:Date.now()};
