@@ -63,7 +63,7 @@ service cloud.firestore {
         && request.resource.data.r is map;
     }
 
-    // 月度彙總（App v4.0.26 起）：每月一份，App 由本機明細重算後整份覆寫；機器人只能 get 視窗內月份。
+    // 月度彙總（App v4.0.27 起）：每月一份，App 由本機明細重算後整份覆寫；機器人只能 get 視窗內月份。
     match /users/{uid}/sum/{month} {
       allow get, list: if owner(uid);
       allow delete: if owner(uid);
