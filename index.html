@@ -855,7 +855,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.24';
+window.APP_VER='v4.0.25';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1100,6 +1100,34 @@ function mutate(add=[],del=[],ruleUpdate){
    讓別台裝置經雲端同步收到時（applyRemoteRecs）也能列入；手動修改會清掉 ae。 */
 const ACT_MAX=30;
 let actSource='';
+/* 記錄附加欄位（對應 invoice_number／reconcile_status／source_type／raw_ocr_text／is_deleted）。月文件有 1 MB 上限，所以用短鍵、有值才存：
+   inv 發票號碼（兩碼英文＋8 碼數字，或空）、rs 對帳狀態 pending／verified／manual、so 來源 screenshot／csv_import／manual、
+   ot 截圖辨識原文（最多 2,000 字，同組只存第一筆）。是否刪除沿用 x（軟刪除標記）。舊資料沒有欄位時一律用 recMeta() 推算預設值。 */
+const REC_RS=['pending','verified','manual'],REC_SO=['screenshot','csv_import','manual'],OCR_MAX=2000;
+const invNorm=no=>{const k=String(no||'').toUpperCase().replace(/[^A-Z0-9]/g,'');return/^[A-Z]{2}\d{8}$/.test(k)?k:''};
+function recMeta(r){
+  const tgInv=typeof r.tg==='string'&&r.tg.startsWith('inv:')?invNorm(r.tg.slice(4)):'';
+  const so=REC_SO.includes(r.so)?r.so:(tgInv||r.tg==='rcpt')?'screenshot':'manual';
+  const rs=REC_RS.includes(r.rs)?r.rs:tgInv?'verified':so==='manual'?'manual':'pending';
+  return{invoice_number:invNorm(r.inv)||tgInv||null,reconcile_status:rs,source_type:so,raw_ocr_text:typeof r.ot==='string'?r.ot:null,is_deleted:!!r.x};
+}
+/* 新記錄的附加欄位：fields 可含 inv、ocr（原文）、so、rs；不合法的值直接略過 */
+function metaFields({inv,ocr,so,rs}={}){
+  const o={},k=invNorm(inv);
+  if(k)o.inv=k;
+  if(typeof ocr==='string'&&ocr.trim())o.ot=ocr.slice(0,OCR_MAX);
+  if(REC_SO.includes(so))o.so=so;
+  if(REC_RS.includes(rs))o.rs=rs;
+  return o;
+}
+const withoutOcr=r=>{const{ot,...o}=r;return o};
+/* App 內編輯存檔時保留附加欄位；使用者親自改過待對帳（pending）的記錄視為已核對 */
+function carryMeta(old,r){
+  for(const k of['inv','so','ot'])if(old[k]!==undefined&&r[k]===undefined)r[k]=old[k];
+  const rs=old.rs||(recMeta(old).reconcile_status==='pending'?'pending':'');
+  if(rs&&r.rs===undefined)r.rs=rs==='pending'?'verified':rs;
+  return r;
+}
 const ACT_SRC={claude:'Claude',chatgpt:'ChatGPT',ap:'Apple Pay 捷徑','':'手動'};
 const ACT_NAME={add:'新增',edit:'修改',del:'刪除'};
 const ACT_STATE={processing:'處理中',completed:'已完成',invalid:'無效',review:'待核對'};
@@ -1634,7 +1662,7 @@ async function importMoze(mode){
   try{
     const text=await readText(f);
     const res=mozeToData(text,mode==='replace'?[]:S.accts);
-    let recs=res.recs;let skipped=0;
+    let recs=res.recs;recs.forEach(r=>{r.so='csv_import'});let skipped=0;
     if(mode==='replace'){await clearRecords();S.cats={exp:[],inc:[],u:Date.now()};S.rules=[];S.tpls=[];S.budgets={total:0,cats:{},u:Date.now()};S.settings.sample=0}
     else{const sig=r=>[r.a,r.t,r.m,r.dt,r.tm,r.n].join('|');const have=new Set(S.recs.filter(r=>!r.x).map(sig));const n0=recs.length;recs=recs.filter(r=>!have.has(sig(r)));skipped=n0-recs.length}
     for(const[a,v]of res.inits)if(mode==='replace'||!S.accts.find(x=>x.id===a.id))a.init=v;
@@ -2472,7 +2500,7 @@ async function saveEditor(again){
   if(!f._edit&&!(f.mode||f.rep)&&(f.kind==='exp'||f.kind==='inc')&&!f.splits&&recs.filter(r=>r.n!=='海外交易手續費').length===1){const dp=dupOf(recs[0]);const sig=recs[0].a+'|'+recs[0].m+'|'+recs[0].dt+'|'+recs[0].tm;
     if(dp&&f._dupSig!==sig){f._dupSig=sig;f._dupMsg=dupText(dp);renderEditor();setTimeout(()=>{const e=$('#ef-dup');e&&e.scrollIntoView({block:'center'})},50);return toast('可能重複，再按一次儲存仍會記錄')}}
   const del=[];
-  if(f._edit){const old=f.ids.map(id=>S.byId.get(id)).filter(Boolean);recs.forEach((r,i)=>{if(old[i]){r.id=old[i].id;r.o=old[i].o;if(old[i].k&&r.k){/*keep pair id*/r.k=old[0].k||r.k}if(old[i].g&&f.kind==='exp'&&!f.splits)r.g=old[i].g;if(old[i].hsc&&holdCodeOf(r)===old[i].hsc){r.hsc=old[i].hsc;r.hsq=old[i].hsq;r.hsa=old[i].hsa}}});
+  if(f._edit){const old=f.ids.map(id=>S.byId.get(id)).filter(Boolean);recs.forEach((r,i)=>{if(old[i]){r.id=old[i].id;r.o=old[i].o;carryMeta(old[i],r);if(old[i].k&&r.k){/*keep pair id*/r.k=old[0].k||r.k}if(old[i].g&&f.kind==='exp'&&!f.splits)r.g=old[i].g;if(old[i].hsc&&holdCodeOf(r)===old[i].hsc){r.hsc=old[i].hsc;r.hsq=old[i].hsq;r.hsa=old[i].hsa}}});
     if(f.kind==='tr'){const k=old[0]?.k||recs[0].k;recs.forEach(r=>r.k=k)}
     for(let i=recs.length;i<old.length;i++)del.push(old[i].id)}
   const md=!f._edit?(f.mode||(f.rep?'rep':'')):'';
@@ -3454,6 +3482,7 @@ function inboxInvalidReason(x){
 // 原交易、收件匣狀態和加密執行結果在同一筆 Firestore 交易中提交。
 // ChatGPT attach_to_split：將唯一符合的既有支出加入 target 群組，保留原帳戶與時間。
 // ChatGPT split_recover：target 是待核對的原多品項指令，補登沿用原分項 ID。
+// exp／inc 選填 inv（發票號碼）與 ocr（截圖辨識原文，只存前 2,000 字）：寫進記錄的 inv、ot，並標記 so:'screenshot'、rs:'pending'（見 recMeta）。舊版忽略。
 // transfer（Claude 與 ChatGPT 共用）：a 為轉出帳戶 ID，a2 為轉入帳戶 ID，amt、cu、dt、tm 必填。
 // 兩側必須同幣別，保留完成指令避免重送。
 function processInbox(docs){
@@ -3775,6 +3804,7 @@ async function executeInbox(docs){
         const r={id,a:acct.id,t:kind==='inc'?'收入':'支出',c,s:s||'',m:kind==='inc'?amt:-amt,f:-(Math.abs(+x.fee)||0),d:0,n:String(x.n||'').slice(0,80),sh:String(x.sh||'').slice(0,60),dt,tm,p:String(x.p||'').slice(0,60),ds:'',tg:inboxCommandSource(d.id,x),w:'',k:'',g:'',o:Date.now()};
         if(x.kind==='stock_buy'){r.hsc=holdCodeOf(r);r.hsq=x.hsq;r.hsa=amt}
         if(x.cu&&x.cu!==acct.cur){r.cu=x.cu;r.xr=+(fxOn(x.cu,dt)/fxOn(acct.cur,dt)).toPrecision(6)}
+        Object.assign(r,metaFields({inv:x.inv,ocr:x.ocr,so:typeof x.ocr==='string'&&x.ocr.trim()?'screenshot':x.so,rs:typeof x.ocr==='string'&&x.ocr.trim()?'pending':undefined}));
         if(/^[DWMY]$/.test(x.rep||'')){
           if(!S.rules.some(q=>q.id===id)){
             let sp=null;try{const aa=typeof x.sp==='string'?JSON.parse(x.sp):x.sp;if(Array.isArray(aa)&&aa.length)sp=aa.map(q=>({c:q.c||c,s:q.s||'',amt:String(Math.abs(+q.amt)||0),n:String(q.n||'').slice(0,80),...(q.p!=null?{p:String(q.p).slice(0,80)}:{}),...(q.a?{a:String(q.a)}:{})}))}catch(e){}
@@ -3784,7 +3814,7 @@ async function executeInbox(docs){
             newRules.push(rule)}
         }else{let sp=null;try{const aa=typeof x.sp==='string'?JSON.parse(x.sp):x.sp;if(Array.isArray(aa)&&aa.length>1)sp=aa}catch(e){}
           if(sp){const g=id+'_split',ck=kind==='inc'?'inc':'exp';sp.forEach((q,i)=>{const v=Math.abs(+q.amt)||0;if(!(v>0)||S.byId.has(id+'_'+i))return;let qc=q.c||c,qs=q.s||'';const qm=S.cats[ck].find(z=>z.n===qc);if(!qm){qc=c;qs=s||''}else if(!qm.subs.includes(qs))qs=qm.subs[0]||'';
-            add.push({...r,id:id+'_'+i,c:qc,s:qs,m:kind==='inc'?v:-v,n:String(q.n||'').slice(0,80),...(q.p!=null?{p:q.p}:{}),...((q.a&&(S.accts.find(z=>z.id===q.a||z.name===q.a)))?{a:S.accts.find(z=>z.id===q.a||z.name===q.a).id}:{}),g,f:i===0?r.f:0})})}
+            add.push({...(i?withoutOcr(r):r),id:id+'_'+i,c:qc,s:qs,m:kind==='inc'?v:-v,n:String(q.n||'').slice(0,80),...(q.p!=null?{p:q.p}:{}),...((q.a&&(S.accts.find(z=>z.id===q.a||z.name===q.a)))?{a:S.accts.find(z=>z.id===q.a||z.name===q.a).id}:{}),g,f:i===0?r.f:0})})}
           else{add.push(r);if(!x.stock&&x.kind!=='stock_buy')plainIb.push({r,gid:String(x.gid||'').slice(0,60)})}
           if(kind==='exp'&&x.os!=='0'&&x.os!==false&&x.os!==0){const explicit=x.os===true||x.os==='1'||x.os===1;const fr=osFeeRec(add.filter(q=>q.id===id||q.id.startsWith(id+'_')),!explicit);if(fr&&!S.byId.has(id+'_os')){fr.id=id+'_os';fr.tg=r.tg;add.push(fr)}}}}}}
     dels.push(d.ref)}
@@ -4371,11 +4401,12 @@ Object.assign(ACT,{
   'inv-mode':el=>{INV.mode=el.dataset.k;renderInvoiceReview()},
   'inv-kind':el=>{INV.kind=el.dataset.k;INV.a=(INV.kind==='inc'?acctForIncome():acctForShop(INV.shop))||INV.a;invSuggest();renderInvoiceReview()},
   'inv-save':async()=>{const v=INV,sheet=$('#sheet');if(!v.a||!D.acct.has(v.a))return toast('請選擇帳戶');if(!/^\d{4}-\d{2}-\d{2}$/.test(v.dt))return toast('請選擇日期');
-    const shop=(v.shop||'').trim();const K=v.kind||'exp',sg=K==='inc'?1:-1;const base={a:v.a,t:K==='inc'?'收入':'支出',f:0,d:0,sh:shop,dt:v.dt,tm:v.tm||'12:00',p:(v.p||'').trim(),ds:'',tg:v.no?'inv:'+v.no:'rcpt',w:'',k:'',o:Date.now()};
+    const shop=(v.shop||'').trim();const K=v.kind||'exp',sg=K==='inc'?1:-1;const base={a:v.a,t:K==='inc'?'收入':'支出',f:0,d:0,sh:shop,dt:v.dt,tm:v.tm||'12:00',p:(v.p||'').trim(),ds:'',tg:v.no?'inv:'+v.no:'rcpt',w:'',k:'',o:Date.now(),...metaFields({inv:v.no||invNoFromText(v.ocrText),so:'screenshot',rs:v.no?'verified':'pending'})};const ocrMeta=v.ocr?metaFields({ocr:v.ocrText}):{};
     const on=v.lines.filter(l=>l.on&&l.amt);const recs=[];
     if(v.mode==='merge'){if(!v.mc)return toast('請選擇分類');recs.push({...base,id:uid(),c:v.mc,s:v.ms,m:sg*v.total,n:(v.mn||'').trim()||shop||(v.no?'發票 '+v.no:'明細表'),g:''})}
     else{if(!on.length)return toast('沒有要記錄的品項');const g=uid();on.forEach((l,i)=>recs.push({...base,id:uid(),c:l.c,s:l.s,m:sg*l.amt,n:l.n||('品項 '+(i+1)),g,o:base.o+i}));
       const diff=r2(v.total-on.reduce((s,l)=>s+l.amt,0));if(diff){const top=on.slice().sort((a,b)=>b.amt-a.amt)[0];recs.push({...base,id:uid(),c:top.c,s:top.s,m:sg*diff,n:v.no?'發票差額':'差額',g,o:base.o+on.length})}}
+    if(recs[0])Object.assign(recs[0],ocrMeta);
     if(shop&&v.seller){S.sellers={...(S.sellers||{}),[v.seller]:shop};saveKV('sellers')}
     S.settings.lastA=v.a;saveKV('settings');
     await mutate(recs);if(INV===v)INV=null;if(sheet?.isConnected)closeSheet();
