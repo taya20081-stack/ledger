@@ -937,14 +937,11 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 .home-cash-totals strong{font-size:var(--fs-xl);overflow-wrap:anywhere}
 .shell.home>.home-recon{flex:0 0 auto;overflow:visible;border:1px solid var(--rule);border-radius:var(--r-lg);background:var(--paper);padding:12px 10px 3px;margin:10px 0 0}
 .home-recon h2{font-size:var(--fs-md);margin:0}
-.home-add-label{display:none}
-body:has(#main.home) .tabbar{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:6px}
-body:has(#main.home) .tab.add{grid-row:1;grid-column:1/-1;margin:0 auto;width:min(100%,748px);min-height:46px;display:flex;flex-direction:row;justify-content:center;align-items:center;gap:4px;padding:0;border-radius:var(--r-md);background:var(--accent);color:var(--accent-ink)}
-body:has(#main.home) .tab.add .plus{width:24px;height:24px;border:0;border-radius:0;margin:0;background:none;box-shadow:none}
-body:has(#main.home) .tab.add svg{width:20px;height:20px;stroke:currentColor}
-body:has(#main.home) .home-add-label{display:block;font-weight:750;font-size:var(--fs-md)}
-body:has(#main.home) .tab[data-v]{grid-row:2}
-.shell.home{padding-bottom:calc(125px + env(safe-area-inset-bottom,0px))}
+@media (max-width:959px){
+  #main.home~.tabbar .tab.add{justify-content:center}
+  #main.home~.tabbar .tab.add .plus{width:50px;height:50px;margin-top:0;border-width:2px;box-shadow:none}
+  #main.home~.tabbar .tab.add svg{width:24px;height:24px}
+}
 @media (min-width:720px){.shell.home>.home-recon{min-width:0}}
 </style>
 </head>
@@ -952,7 +949,7 @@ body:has(#main.home) .tab[data-v]{grid-row:2}
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.11';
+window.APP_VER='v5.0.12';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3316,7 +3313,7 @@ document.addEventListener('input',e=>{const t=e.target;
 async function boot(){
   const shell=$('#app');
   shell.innerHTML=`<main class="shell" id="main"><header class="top"><span class="seal">帳</span><h1>存摺記帳</h1></header><div class="empty">載入中…</div></main>
-  <nav class="tabbar" aria-label="主選單"><button class="tab" data-act="tab" data-v="home" aria-label="記錄">${IC.list}<span class="tl">記錄</span></button><button class="tab" data-act="tab" data-v="accts" aria-label="帳戶">${IC.wallet}<span class="tl">帳戶</span></button><button class="tab add" data-act="add" aria-label="記一筆"><span class="plus">${IC.plus}</span><span class="home-add-label">記一筆</span></button><button class="tab" data-act="tab" data-v="stats" aria-label="統計">${IC.chart}<span class="tl">統計</span></button><button class="tab" data-act="tab" data-v="more" aria-label="更多">${IC.more}<span class="tl">更多</span></button></nav>`;
+  <nav class="tabbar" aria-label="主選單"><button class="tab" data-act="tab" data-v="home" aria-label="記錄">${IC.list}<span class="tl">記錄</span></button><button class="tab" data-act="tab" data-v="accts" aria-label="帳戶">${IC.wallet}<span class="tl">帳戶</span></button><button class="tab add" data-act="add" aria-label="記一筆"><span class="plus">${IC.plus}</span></button><button class="tab" data-act="tab" data-v="stats" aria-label="統計">${IC.chart}<span class="tl">統計</span></button><button class="tab" data-act="tab" data-v="more" aria-label="更多">${IC.more}<span class="tl">更多</span></button></nav>`;
   await DB.open();
   try{const{recs,kv}=await DB.load();S.recs=recs;for(const k of['accts','cats','budgets','rules','tpls','rates','sellers'])if(kv[k])S[k]=kv[k];if(kv.settings)S.settings={...S.settings,...kv.settings};S.kvu=kv.kvu||{};S.cloudCfg=kv.cloudCfg||null;S.actlog=Array.isArray(kv.actlog)?kv.actlog:[]}catch(e){DB.mem=true}
   if(!S.cats)S.cats=defaultCats();S.rates.r={...DEFAULT_RATES,...S.rates.r};

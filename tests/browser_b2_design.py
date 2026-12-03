@@ -32,7 +32,22 @@ def run():
             a=Ledger(page)
             expect(a.q('.home-cash')).to_have_count(0)
             expect(a.q('.home-recon .chip')).to_have_count(0)
-            expect(a.q('.tab.add .home-add-label')).to_be_visible()
+            tabbar=a.q('.tabbar')
+            add=tabbar.locator('.tab.add')
+            expect(add).to_have_accessible_name('記一筆')
+            expect(add).to_have_text('')
+            expect(add.locator('.plus svg')).to_be_visible()
+            assert tabbar.evaluate("""nav=>{
+                const buttons=[...nav.querySelectorAll('button')],bars=buttons.map(b=>b.getBoundingClientRect());
+                const mid=r=>(r.left+r.right)/2,icon=buttons[2].querySelector('.plus').getBoundingClientRect(),box=nav.getBoundingClientRect();
+                return buttons.map(b=>b.getAttribute('aria-label')).join('|')==='記錄|帳戶|記一筆|統計|更多'&&
+                       Math.abs(mid(icon)-mid(box))<1&&bars.every(b=>Math.abs(b.top-bars[0].top)<1)&&
+                       icon.width>=44&&icon.top>=box.top&&icon.bottom<=box.bottom;
+            }""")
+            add.tap()
+            expect(a.q('#sheet.ed .sh h2')).to_have_text('記一筆')
+            a.close()
+            expect(a.q('#sheet')).to_have_count(0)
             # 上一版留下的快篩值不應悄悄隱藏資料。
             page.evaluate("S.homeAcctFilter='現金';S.settings.homeProj='其他專案';render()")
             expect(a.q('.home-recon [data-id="b2expense"]')).to_be_visible()
