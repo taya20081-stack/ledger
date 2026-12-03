@@ -1709,13 +1709,13 @@ test('利息設定：改利率追加生效日、同日覆蓋、封存或改類�
   f.today('2026-01-10');
   assert.equal(f.run("intRead(S.accts[0],'銀行',false)"), undefined);assert.equal(a.int, undefined);
   form['#int-rate'].value = '1.2';f.run("intRead(S.accts[0],'銀行',false)");
-  assert.deepEqual(JSON.parse(JSON.stringify(a.int)), {p:'M', h:[['2026-01-10', 1.2, 'M']]});
+  assert.deepEqual(JSON.parse(JSON.stringify(a.int)), {p:'M', day:0, h:[['2026-01-10', 1.2, 'M', 0]]});
   form['#int-rate'].value = '1.5';form['#int-p'].value = 'Q';f.run("intRead(S.accts[0],'銀行',false)");
-  assert.deepEqual(JSON.parse(JSON.stringify(a.int)), {p:'Q', h:[['2026-01-10', 1.5, 'Q']]}, '同一天改＝覆蓋');
+  assert.deepEqual(JSON.parse(JSON.stringify(a.int)), {p:'Q', day:0, h:[['2026-01-10', 1.5, 'Q', 0]]}, '同一天改＝覆蓋');
   f.today('2026-03-01');form['#int-rate'].value = '1.7';f.run("intRead(S.accts[0],'銀行',false)");
-  assert.deepEqual([...a.int.h.at(-1)], ['2026-03-01', 1.7, 'Q']);
+  assert.deepEqual([...a.int.h.at(-1)], ['2026-03-01', 1.7, 'Q', 0]);
   f.today('2026-04-01');f.run("intRead(S.accts[0],'銀行',true)");
-  assert.deepEqual([...a.int.h.at(-1)], ['2026-04-01', 0, 'Q'], '封存＝利率 0');
+  assert.deepEqual([...a.int.h.at(-1)], ['2026-04-01', 0, 'Q', 0], '封存＝利率 0');
   form['#int-rate'].value = '-1';
   assert.match(f.run("intRead(S.accts[0],'銀行',false)"), /年利率/);
 });
@@ -1748,4 +1748,50 @@ test('自動加值：銀行、信用卡等即使舊設定啟用也不再加值�
   f.run("alRead(S.accts[2],'信用卡')");
   assert.equal(cc.al.on, false);
   assert.equal(f.run('alActive(S.accts[2])'), false);
+});
+
+test('利息入帳日：每月 20 號、31 號遇 2 月取月底、每季 20 號，補算與守恆一致', async () => {
+  const day = n => d => {const [y, m, dd] = d.split('-').map(Number);const last = new Date(Date.UTC(y, m, 0)).getUTCDate();return dd === Math.min(n, last)};
+  const f = withInterest([['bank','TWD',100000],['b31','TWD',100000],['bq','TWD',100000]]);
+  const [bank, b31, bq] = f.S.accts;bank.grp = b31.grp = bq.grp = '銀行';
+  bank.int = {p:'M', day:20, h:[['2026-01-01', 1.5, 'M', 20]]};
+  b31.int = {p:'M', day:30, h:[['2026-01-01', 1.5, 'M', 30]]};
+  bq.int = {p:'Q', day:20, h:[['2026-01-01', 2, 'Q', 20]]};
+  f.today('2026-04-21');
+  const total0 = f.total(), inc0 = f.income();
+  await f.run('runInterest()');
+  const by = id => f.interest().filter(r => r.a === id).map(r => [r.dt, r.m]);
+  assert.deepEqual(by('bank'), refInterest({init:100000, rate:1.5, from:'2026-01-01', to:'2026-04-20', isEnd:day(20)}));
+  assert.deepEqual(by('bank').map(x => x[0]), ['2026-01-20','2026-02-20','2026-03-20','2026-04-20']);
+  assert.deepEqual(by('b31').map(x => x[0]), ['2026-01-30','2026-02-28','2026-03-30'], '30 號遇 2 月取 2/28');
+  assert.deepEqual(by('b31'), refInterest({init:100000, rate:1.5, from:'2026-01-01', to:'2026-04-20', isEnd:day(30)}));
+  assert.deepEqual(by('bq'), refInterest({init:100000, rate:2, from:'2026-01-01', to:'2026-04-20', isEnd:d => day(20)(d) && +d.slice(5, 7) % 3 === 0}));
+  assert.deepEqual(by('bq').map(x => x[0]), ['2026-03-20']);
+  const sumInt = f.interest().reduce((s, r) => s + r.m, 0);
+  assert.equal(f.total() - total0, sumInt, '總資產增加＝利息合計');
+  assert.equal(f.income() - inc0, sumInt, '收入增加＝利息合計');
+  // 期中把入帳日從 20 號改成月底：已入帳的不重複，新期間從上次入帳後接著算
+  bank.int = {p:'M', day:0, h:[...bank.int.h, ['2026-04-25', 1.5, 'M', 0]]};
+  f.today('2026-05-01');
+  assert.equal(await f.run('runInterest()'), 2, '本帳戶 4/30＋30 號帳戶 4/30');
+  assert.deepEqual(by('bank').map(x => x[0]).slice(-2), ['2026-04-20','2026-04-30']);
+  const exp = refInterest({init:100000, rate:1.5, from:'2026-01-01', to:'2026-04-30', isEnd:d => d < '2026-04-25' ? day(20)(d) : monthEnd(d)});
+  assert.deepEqual(by('bank'), exp, '改入帳日前後合計沒有重複或漏算');
+});
+
+test('入帳日設定：空白＝月底、31 視同月底、超出範圍提示，改入帳日追加生效日', () => {
+  const f = withInterest([['bank','TWD',0]]);
+  const a = f.S.accts[0];a.grp = '銀行';
+  const form = {'#int-rate': {value: '1'}, '#int-p': {value: 'M'}, '#int-day': {value: ''}};
+  f.context.$ = s => form[s] || null;f.context.evalAmt = v => Number(v);
+  f.today('2026-01-10');f.run("intRead(S.accts[0],'銀行',false)");
+  assert.deepEqual(JSON.parse(JSON.stringify(a.int)), {p:'M', day:0, h:[['2026-01-10', 1, 'M', 0]]});
+  f.today('2026-02-01');form['#int-day'].value = '20';f.run("intRead(S.accts[0],'銀行',false)");
+  assert.deepEqual([...a.int.h.at(-1)], ['2026-02-01', 1, 'M', 20]);
+  f.today('2026-03-01');form['#int-day'].value = '31';f.run("intRead(S.accts[0],'銀行',false)");
+  assert.deepEqual([...a.int.h.at(-1)], ['2026-03-01', 1, 'M', 0], '31 號＝月底');
+  form['#int-day'].value = '32';
+  assert.match(f.run("intRead(S.accts[0],'銀行',false)"), /入帳日/);
+  form['#int-day'].value = '2.5';
+  assert.match(f.run("intRead(S.accts[0],'銀行',false)"), /入帳日/);
 });
