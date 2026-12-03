@@ -86,6 +86,10 @@ function search(q,records,accounts){
  const norm=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu,'');
  const fields={name:r=>r.n,item:r=>r.n,merchant:r=>r.sh,account:r=>accounts.get(r.a)?.name,project:r=>r.p,category:r=>[r.c,r.s].join(' '),query:r=>[r.n,r.gn,r.sh,r.p,r.c,r.s,accounts.get(r.a)?.name].join(' ')};
  const filters=Object.entries(fields).filter(([k])=>q[k]);
+ // 發票號碼：比對 inv 欄位與 App 掃 QR 的 tg「inv:號碼」，忽略大小寫與連字號，完全相符才算
+ const invKey=v=>String(v??'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ const invOf=r=>invKey(r.inv)||(typeof r.tg==='string'&&r.tg.startsWith('inv:')?invKey(r.tg.slice(4)):'');
+ if(q.invoice)filters.push(['invoice',r=>invOf(r)===invKey(q.invoice)?q.invoice:'\u0000']);
  const latest=new Map();
  for(const value of records){
   const row=typeof value==='string'?JSON.parse(value):value;
@@ -95,6 +99,6 @@ function search(q,records,accounts){
  }
  const matches=[...latest.values()].filter(r=>!r.x&&day(r.dt)&&time(r.tm)&&(!q.date||r.dt===q.date)&&(!q.from||r.dt>=q.from)&&(!q.to||r.dt<=q.to)&&(!q.time||(q.end_time?r.tm>=q.time&&r.tm<=q.end_time:r.tm.startsWith(q.time)))&&(q.amount===undefined||Math.abs(r.m)===q.amount)&&filters.every(([k,get])=>norm(get(r)).includes(norm(q[k]))));
  matches.sort((a,b)=>(b.dt+' '+b.tm).localeCompare(a.dt+' '+a.tm)||a.id.localeCompare(b.id));
- return {total:matches.length,rows:matches.slice(0,5).map(r=>({record_id:r.id,date:r.dt,time:r.tm,name:r.n||'',merchant:r.sh||'',project:r.p||'',account:accounts.get(r.a)?.name||'',category:r.c,subcategory:r.s,amount:Math.abs(r.m),currency:r.cu||accounts.get(r.a)?.cur,type:r.t}))};
+ return {total:matches.length,rows:matches.slice(0,5).map(r=>({record_id:r.id,date:r.dt,time:r.tm,name:r.n||'',merchant:r.sh||'',project:r.p||'',account:accounts.get(r.a)?.name||'',category:r.c,subcategory:r.s,amount:Math.abs(r.m),currency:r.cu||accounts.get(r.a)?.cur,type:r.t,...(invOf(r)?{invoice:invOf(r)}:{}),...(r.g?{group:r.g}:{})}))};
 }
 module.exports={createPlan,execute,search};

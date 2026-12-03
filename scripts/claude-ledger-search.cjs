@@ -2,7 +2,7 @@
 
 const {search} = require('../connector/v4-direct-core.cjs');
 const project = 'money-app-54e0d';
-const filters = ['query', 'name', 'item', 'merchant', 'project', 'account', 'category', 'time', 'end_time', 'amount'];
+const filters = ['query', 'name', 'item', 'merchant', 'project', 'account', 'category', 'time', 'end_time', 'amount', 'invoice'];
 const formats = {
   month: /^\d{4}-(0[1-9]|1[0-2])$/,
   date: /^\d{4}-\d{2}-\d{2}$/,
@@ -60,6 +60,7 @@ async function readLedger(args, env, request = globalThis.fetch, now = Date.now(
     }
     query[key] = value;
   }
+  if (query.invoice !== undefined && !/^[A-Za-z]{2}-?\d{8}$/.test(query.invoice)) return {status:'invalid_search'};
   if ((query.time && !formats.time.test(query.time)) ||
       (query.end_time && (query.time?.length !== 5 || query.end_time.length !== 5 || !formats.time.test(query.end_time) || query.end_time < query.time))) {
     return {status:'invalid_search'};
