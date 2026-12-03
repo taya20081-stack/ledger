@@ -855,7 +855,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.19';
+window.APP_VER='v4.0.26';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1083,6 +1083,7 @@ function mutate(add=[],del=[],ruleUpdate){
       // 本機交易已完成。雲端上傳由 Cloud 的佇列另行處理。
       if(window.Cloud){
         Cloud.pushRecs(extra.concat(rows));
+        Cloud.markSum?.(extra.concat(rows).map(r=>r.dt));
         if(rules)Cloud.pushKV('rules',rules,ruleVersion);
       }
       if(confirmedShops.length)await storeOsShops([...osShops(),...confirmedShops]).catch(()=>toast('交易已儲存，海外商家未能加入清單'));
@@ -2970,7 +2971,7 @@ const FB_VER='10.12.2';
 const SYNC_KV=['accts','cats','budgets','rules','tpls','rates','settings','sellers'];
 const LOCAL_SETTINGS=['theme','lastA','lastBackup','sample'];
 const MCOL='mon';   // 每月一份文件，每筆記錄存成一個 JSON 字串欄位
-const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],firstM:false,firstK:false,cloudU:new Map(),srv:new Set(),q:new Map(),qBusy:false,kvPending:new Map(),remoteKV:{},lastSync:0,writing:0,wTot:0,wDone:0,online:navigator.onLine,decided:false,inboxConnectionError:false,inboxSplits:[],
+const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],firstM:false,firstK:false,cloudU:new Map(),srv:new Set(),q:new Map(),sumDirty:new Set(),sumHash:new Map(),sumOff:false,sumBusy:false,sumAll:0,qBusy:false,kvPending:new Map(),remoteKV:{},lastSync:0,writing:0,wTot:0,wDone:0,online:navigator.onLine,decided:false,inboxConnectionError:false,inboxSplits:[],
   available(){return!window.__ARTIFACT__},
   async init(){
     if(!this.available()){this.state='na';return}
@@ -3076,7 +3077,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     if(mode!=='cloud'&&push.length)this.pushRecs(push);
     if(mode!=='cloud')for(const k of SYNC_KV){if((S.kvu[k]||0)>(this.remoteKV[k]||0)||!(k in this.remoteKV))this.pushKV(k)}
     if(mode!=='cloud')this.track([this.base().collection('kv').doc('botinfo').set(botInfo(),{merge:true})]);
-    this.state='ok';recompute();render(true);refreshCloudUI();
+    this.state='ok';recompute();render(true);refreshCloudUI();this.backfillSum();
     if(push.length&&mode!=='cloud')toast('已排入雲端上傳 '+push.length.toLocaleString()+' 筆');
     this.pollInbox();
   },
@@ -3105,6 +3106,21 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
       }
     }finally{this.qBusy=false;this.writing--;if(!this.q.size){this.wTot=this.wDone=0;if(/上傳暫停/.test(this.err))this.err=''}refreshCloudUI()}
   },
+  // 月度彙總：標記變動月份，3 秒後合併成一個 batch 整份覆寫；內容與上次寫入相同就略過。規則尚未開放 sum 時安靜停用，不影響記帳。
+  markSum(dts){if(!this.user||this.sumOff)return;for(const dt of dts)if(/^\d{4}-\d{2}/.test(dt||''))this.sumDirty.add(dt.slice(0,7));
+    if(this.sumDirty.size){clearTimeout(this.sumT);this.sumT=setTimeout(()=>this.flushSum(),3000)}},
+  async flushSum(){
+    if(this.sumOff||!this.user||!this.decided||this.deleting||!this.sumDirty.size)return;
+    if(this.sumBusy){clearTimeout(this.sumT);this.sumT=setTimeout(()=>this.flushSum(),3000);return}
+    const months=[...this.sumDirty];this.sumDirty.clear();this.sumBusy=true;
+    const batch=this.db.batch(),col=this.base().collection(SUM_COL),done=[];
+    for(const ym of months){const s=monthSummary(S.recs,ym),h=JSON.stringify(s);if(this.sumHash.get(ym)===h)continue;batch.set(col.doc(ym),{...s,u:firebase.firestore.FieldValue.serverTimestamp()});done.push([ym,h])}
+    try{if(done.length)await batch.commit();for(const[ym,h]of done)this.sumHash.set(ym,h);if(this.sumAll&&months.length>=this.sumAll){try{localStorage.setItem('sumv',String(SUM_V))}catch(e){}this.sumAll=0}}
+    catch(e){if(e&&e.code==='permission-denied'){this.sumOff=true;return}months.forEach(m=>this.sumDirty.add(m));clearTimeout(this.sumT);this.sumT=setTimeout(()=>this.flushSum(),60000)}
+    finally{this.sumBusy=false}
+  },
+  // 第一次使用彙總（或彙總格式改版）時，補算所有有記錄的月份
+  backfillSum(){let v='';try{v=localStorage.getItem('sumv')||''}catch(e){}if(v===String(SUM_V))return;const ms=new Set(S.recs.map(r=>r.dt).filter(Boolean).map(d=>d.slice(0,7)));this.sumAll=ms.size;this.markSum([...ms].map(m=>m+'-01'))},
   pushKV(k,v=S[k],u=S.kvu[k]||Date.now()){if(!this.user||!this.decided)return;if(k==='settings'){v={...v};LOCAL_SETTINGS.forEach(x=>delete v[x])}
     const entry={value:v,u,failed:false};
     this.kvPending.set(k,entry);
@@ -3142,13 +3158,32 @@ function applyKV(k,d){let v;try{v=JSON.parse(d.j)}catch(e){return}
   if(k==='settings'){const keep={};LOCAL_SETTINGS.forEach(x=>keep[x]=S.settings[x]);S.settings={...S.settings,...v,...keep}}else S[k]=v;
   if(k==='rates')S.rates.r={...DEFAULT_RATES,...S.rates.r};
   S.kvu[k]=d.u||0;DB.putKV(k,S[k]);DB.putKV('kvu',S.kvu);if(k==='settings')applyTheme()}
+/* ================= 月度彙總（monthly_summaries） =================
+   users/{uid}/sum/{YYYY-MM}：每月收入、支出總額與各分類小計，未來報表只需讀 12 份小文件，不必掃描整個月份明細。
+   不用 FieldValue.increment：多台裝置離線補寫、ChatGPT 直接寫入、網路重試都會重複累加且無法自我修正。
+   改為每次由本機完整明細「重新計算後整份覆寫」，重跑結果相同（冪等），軟刪除（x）的記錄自動排除。
+   依帳戶幣別分開統計（cur.TWD、cur.USD…），外幣消費以 val() 換成帳戶幣別；報表再依匯率換算。含已預排的未來週期記錄。 */
+const SUM_COL='sum',SUM_V=1;
+function sumRound(x,places){const k=10**places,a=Math.round((Math.abs(x)+Number.EPSILON)*k)/k;return a===0?0:x<0?-a:a}
+function monthSummary(recs,ym){
+  const cur={};let n=0;
+  for(const r of recs){
+    if(r.x||typeof r.dt!=='string'||r.dt.slice(0,7)!==ym)continue;
+    const e=EXP_T.has(r.t),i=INC_T.has(r.t);if(!e&&!i)continue;
+    const c=D.acct.get(r.a)?.cur||'TWD',b=cur[c]||(cur[c]={exp:0,inc:0,n:0,ec:{},ic:{}}),v=val(r),k=r.c||'未分類';
+    b.n++;n++;
+    if(e){b.exp-=v;b.ec[k]=(b.ec[k]||0)-v}else{b.inc+=v;b.ic[k]=(b.ic[k]||0)+v}
+  }
+  for(const[c,b]of Object.entries(cur)){const q=x=>sumRound(x,DEC[c]??2);b.exp=q(b.exp);b.inc=q(b.inc);for(const g of['ec','ic'])for(const k in b[g])b[g][k]=q(b[g][k])}
+  return{ym,v:SUM_V,n,cur};
+}
 function applyRemoteRecs(list,bulk){
   const put=[],logRows=[];
   for(const x of list){const l=S.byId.get(x.id);if(l&&(l.u||0)>=(x.u||0))continue;
     /* 別台裝置（或 AI 在別處執行）寫入的變更：帶 ae 標記且為近 3 天內才列入通知 */
     if(!bulk&&x.ae&&(x.u||0)>Date.now()-3*864e5)logRows.push({old:l?{...l}:null,r:{...x}});
     if(l){Object.keys(l).forEach(k=>delete l[k]);Object.assign(l,x);put.push(l)}else{S.recs.push(x);S.byId.set(x.id,x);put.push(x)}}
-  if(put.length){DB.putRecs(put).catch(()=>{});ensureCats();recompute();if(logRows.length)actLogAdd(logRows)}
+  if(put.length){DB.putRecs(put).catch(()=>{});ensureCats();recompute();if(logRows.length)actLogAdd(logRows);Cloud.markSum?.(put.map(r=>r.dt))}
   return put.length;
 }
 let rT;function scheduleRender(){if(rT)return;rT=requestAnimationFrame(()=>{rT=0;if(!$('#sheet'))render(true)})}
@@ -3191,7 +3226,7 @@ Object.assign(ACT,{
     const u=Cloud.user;try{msg('驗證密碼…');await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,pw))}
     catch(e){if(btn)btn.disabled=false;return msg(AUTH_ERR[e.code]||e.message)}
     Cloud.deleting=true;Cloud.stop();Cloud.q.clear&&Cloud.q.clear();
-    try{let n=0;for(const c of[MCOL,'months','kv','inbox']){const snap=await Cloud.base().collection(c).get({source:'server'});const ds=snap.docs;
+    try{let n=0;for(const c of[MCOL,'months','kv','inbox',SUM_COL]){const snap=await Cloud.base().collection(c).get({source:'server'});const ds=snap.docs;
         for(let i=0;i<ds.length;i+=400){const b=Cloud.db.batch();ds.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit();n+=Math.min(400,ds.length-i);msg('刪除雲端資料… '+n)}}
       try{await Cloud.base().delete()}catch(e){}
       msg('刪除登入帳號…');await u.delete()}

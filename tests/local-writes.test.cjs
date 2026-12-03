@@ -1351,3 +1351,67 @@ test('updrule 同名多筆週期時取仍在執行的那一筆', async () => {
   assert.equal(ended.fs.amt,'56632');
   assert.equal(doc.ref.deletes,1);
 });
+
+/* ================= 月度彙總 ================= */
+function withSummary(f) {
+  f.run("var EXP_T=new Set(['支出','手續費','利息','折扣']),INC_T=new Set(['收入','紅利回饋']),DEC={TWD:0,JPY:0,KRW:0};");
+  vm.runInContext(section('/* ================= 月度彙總', 'function applyRemoteRecs('), f.context);
+  f.S.accts.push({id:'usd', name:'美元', cur:'USD', init:0});
+  f.D.acct = new Map(f.S.accts.map(a => [a.id, a]));
+  f.sum = ym => JSON.parse(JSON.stringify(f.run(`monthSummary(S.recs,'${ym}')`)));
+  return f;
+}
+
+test('月度彙總：收支與分類小計正確，轉帳不計入，依幣別分開', async () => {
+  const f = withSummary(fixture());
+  await f.run(`mutate([
+    {id:'e1',a:'cash',t:'支出',c:'飲食',s:'午餐',m:-120,f:0,d:0,dt:'2026-12-01'},
+    {id:'e2',a:'cash',t:'支出',c:'飲食',s:'晚餐',m:-200,f:-10,d:0,dt:'2026-12-02'},
+    {id:'i1',a:'cash',t:'收入',c:'薪資',s:'月薪',m:50000,f:0,d:0,dt:'2026-12-05'},
+    {id:'t1',a:'cash',t:'轉出',c:'轉帳',s:'轉帳',m:-1000,f:0,d:0,k:'p',dt:'2026-12-06'},
+    {id:'u1',a:'usd',t:'支出',c:'訂閱',s:'軟體',m:-9.99,f:0,d:0,dt:'2026-12-07'},
+    {id:'n1',a:'cash',t:'支出',c:'飲食',s:'午餐',m:-80,f:0,d:0,dt:'2027-01-01'}])`);
+  const s = f.sum('2026-12');
+  assert.equal(s.ym, '2026-12');
+  assert.equal(s.n, 4);
+  assert.deepEqual(s.cur.TWD, {exp:330, inc:50000, n:3, ec:{飲食:330}, ic:{薪資:50000}});
+  assert.deepEqual(s.cur.USD, {exp:9.99, inc:0, n:1, ec:{訂閱:9.99}, ic:{}});
+  assert.equal(f.sum('2027-01').cur.TWD.exp, 80, '只算該月份');
+});
+
+test('月度彙總：修改、跨月改日期、軟刪除後重算，結果與從頭計算相同且可完全還原', async () => {
+  const f = withSummary(fixture());
+  const empty = f.sum('2026-12');
+  await f.run("mutate([{id:'e1',a:'cash',t:'支出',c:'飲食',s:'午餐',m:-120,f:0,d:0,dt:'2026-12-01'}])");
+  await f.run("mutate([{...S.byId.get('e1'),m:-150}])");
+  assert.equal(f.sum('2026-12').cur.TWD.exp, 150);
+  await f.run("mutate([{...S.byId.get('e1'),dt:'2026-11-30'}])");
+  assert.equal(f.sum('2026-12').n, 0, '移出的月份不再計入');
+  assert.equal(f.sum('2026-11').cur.TWD.exp, 150);
+  await f.run("mutate([],['e1'])");
+  assert.deepEqual(f.sum('2026-11'), {ym:'2026-11', v:1, n:0, cur:{}}, '軟刪除後月度統計還原');
+  assert.deepEqual(f.sum('2026-12'), empty);
+  assert.deepEqual(f.sum('2026-12'), f.sum('2026-12'), '重算冪等');
+});
+
+test('月度彙總與帳戶餘額守恆：當月收支淨額等於非轉帳記錄造成的資產變動', async () => {
+  const f = withSummary(fixture());
+  const assets = () => f.S.recs.filter(r => !r.x && r.a === 'cash').reduce((s, r) => s + r.m + (r.f || 0) + (r.d || 0), 0);
+  const before = assets();
+  await f.run(`mutate([
+    {id:'a',a:'cash',t:'支出',c:'飲食',s:'午餐',m:-333,f:-7,d:0,dt:'2026-12-01'},
+    {id:'b',a:'cash',t:'收入',c:'薪資',s:'月薪',m:1200,f:0,d:0,dt:'2026-12-02'},
+    {id:'c',a:'cash',t:'轉出',c:'轉帳',s:'轉帳',m:-500,f:0,d:0,k:'q',dt:'2026-12-03'},
+    {id:'d',a:'cash',t:'轉入',c:'轉帳',s:'轉帳',m:500,f:0,d:0,k:'q',dt:'2026-12-03'}])`);
+  const s = f.sum('2026-12').cur.TWD;
+  assert.equal(assets() - before, s.inc - s.exp);
+});
+
+test('月度彙總只在雲端寫入時呼叫，mutate 會標記變動月份（含跨月的舊月份）', async () => {
+  const f = fixture();
+  const marked = [];
+  f.Cloud.markSum = dts => marked.push(...dts);
+  await f.run("mutate([{id:'r1',dt:'2026-01-31'}])");
+  await f.run("mutate([{id:'r1',dt:'2026-02-01'}])");
+  assert.deepEqual(marked, ['2026-01-31', '2026-01-31', '2026-02-01']);
+});
