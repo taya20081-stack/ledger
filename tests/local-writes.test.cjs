@@ -47,7 +47,7 @@ function fixture(storage = {kv: new Map()}) {
     }
   };
   const context = vm.createContext({
-    DB, S, D, Cloud, crypto: require('node:crypto').webcrypto, firebase: {firestore:{FieldValue:{serverTimestamp:()=>0}}}, GOLD_U: {}, CURS:['TWD'], window: {Cloud, addEventListener() {}}, structuredClone, setTimeout, clearTimeout,
+    DB, S, D, Cloud, DEC: {TWD:0,JPY:0,KRW:0}, crypto: require('node:crypto').webcrypto, firebase: {firestore:{FieldValue:{serverTimestamp:()=>0}}}, GOLD_U: {}, CURS:['TWD'], window: {Cloud, addEventListener() {}}, structuredClone, setTimeout, clearTimeout,
     toast() {}, ensureCats() {}, recompute() {D.live = S.recs.filter(r => !r.x)}, scheduleRender() {},
     spMerge: fs => fs, evalAmt: Number,
     val: r => r.m + (r.f || 0) + (r.d || 0), uid: () => require('node:crypto').randomUUID(), async fixOsGroups() {}, r2: n => n, fmt: String, TODAY: () => '2026-01-01', NOWTM: () => '12:00',
@@ -1350,6 +1350,193 @@ test('updrule 同名多筆週期時取仍在執行的那一筆', async () => {
   assert.equal(rule.fs.amt,'56636');
   assert.equal(ended.fs.amt,'56632');
   assert.equal(doc.ref.deletes,1);
+});
+
+/* ================= 帳務守恆（專案規則：餘額變動、轉帳、分期拆帳都要驗證交易前後總資產守恆） ================= */
+function ledger(accounts = [['cash','TWD',5000],['bank','TWD',20000],['usd','USD',100]]) {
+  const f = fixture();
+  f.S.accts.length = 0;
+  for (const [id, cur, init] of accounts) {
+    const a = {id, name: id, cur, init};
+    f.S.accts.push(a);
+    f.D.acct.set(id, a);
+  }
+  // 依「初始金額＋未刪除明細」算出各帳戶餘額，與 App 的 recompute() 相同算法
+  f.balances = () => {
+    const bal = new Map(f.S.accts.map(a => [a.id, a.init]));
+    for (const r of f.S.recs) if (!r.x) bal.set(r.a, bal.get(r.a) + (r.m || 0) + (r.f || 0) + (r.d || 0));
+    return bal;
+  };
+  f.twdTotal = () => f.S.accts.filter(a => a.cur === 'TWD').reduce((sum, a) => sum + f.balances().get(a.id), 0);
+  return f;
+}
+const assertIntegers = rows => rows.filter(r => !r.x).forEach(r => ['m','f','d'].forEach(k => {
+  if (r[k] !== undefined) assert.ok(Number.isInteger(r[k]), `${r.id}.${k}=${r[k]} 不是整數`);
+}));
+
+test('金額防呆：台幣四捨五入為整數且正負對稱，外幣保留 2 位，非數字整批拒寫', async () => {
+  const f = ledger();
+  await f.run(`mutate([
+    {id:'a',a:'cash',t:'支出',m:-100.5,f:-0.5,d:0,dt:'2026-01-01'},
+    {id:'b',a:'cash',t:'收入',m:100.5,dt:'2026-01-01'},
+    {id:'c',a:'usd',t:'支出',m:-12.345,dt:'2026-01-01'},
+    {id:'d',a:'bank',t:'支出',m:-12.345,cu:'USD',xr:31.5,dt:'2026-01-01'},
+    {id:'e',a:'cash',t:'支出',m:'-88',dt:'2026-01-01'}])`);
+  assert.equal(f.S.byId.get('a').m, -101);
+  assert.equal(f.S.byId.get('a').f, -1);
+  assert.equal(f.S.byId.get('b').m, 101);
+  assert.equal(f.S.byId.get('c').m, -12.35);
+  assert.equal(f.S.byId.get('d').m, -12.35, '外幣消費以原幣別小數位數保存');
+  assert.equal(f.S.byId.get('e').m, -88);
+  assert.equal(f.balances().get('cash'), 5000 - 101 - 1 + 101 - 88);
+  const before = f.S.recs.length, writes = f.Cloud.writes.length;
+  await assert.rejects(f.run("mutate([{id:'ok',a:'cash',m:-1,dt:'2026-01-01'},{id:'bad',a:'cash',m:NaN,dt:'2026-01-01'}])"), /金額不是有效數字/);
+  await assert.rejects(f.run("mutate([{id:'inf',a:'cash',m:Infinity,dt:'2026-01-01'}])"), /金額不是有效數字/);
+  assert.equal(f.S.recs.length, before, '整批拒寫，連合法的那筆也不寫');
+  assert.equal(f.Cloud.writes.length, writes);
+  assert.ok(!f.rec.has('ok'));
+});
+
+test('守恆：轉帳新增、改金額、軟刪除前後總資產不變，兩側一起排入雲端', async () => {
+  const f = ledger();
+  const total0 = f.twdTotal(), bal0 = f.balances();
+  const rows = f.run("buildRecords0({kind:'tr',a:'bank',a2:'cash',amt:'1000.4',dt:'2026-01-05',tm:'09:00'})");
+  await f.run('mutate(' + JSON.stringify(rows) + ')');
+  assertIntegers(f.S.recs);
+  assert.equal(f.twdTotal(), total0, '轉帳後總資產守恆');
+  assert.equal(f.balances().get('bank'), 20000 - 1000);
+  assert.equal(f.balances().get('cash'), 5000 + 1000);
+  assert.deepEqual(f.Cloud.writes.slice(-2).map(r => r.t), ['轉出', '轉入']);
+  const edited = rows.map(r => ({...r, m: Math.sign(r.m) * 2500.5}));
+  await f.run('mutate(' + JSON.stringify(edited) + ')');
+  assert.equal(f.twdTotal(), total0, '改金額後總資產守恆');
+  assert.equal(f.balances().get('bank'), 20000 - 2501);
+  await f.run('mutate([],' + JSON.stringify(rows.map(r => r.id)) + ')');
+  assert.equal(f.twdTotal(), total0);
+  assert.deepEqual([...f.balances()], [...bal0], '軟刪除後各帳戶餘額還原');
+  assert.ok(rows.every(r => f.S.byId.get(r.id).x === 1), '刪除只留刪除標記（軟刪除）');
+});
+
+test('守恆：轉帳手續費只讓總資產減少手續費金額', async () => {
+  const f = ledger();
+  const total0 = f.twdTotal();
+  const rows = f.run("buildRecords0({kind:'tr',a:'bank',a2:'cash',amt:'3000',fee:'15',dt:'2026-01-05'})");
+  await f.run('mutate(' + JSON.stringify(rows) + ')');
+  assert.equal(f.twdTotal(), total0 - 15);
+});
+
+test('守恆：支出新增、修改、跨月改日期、軟刪除，總資產變動等於明細金額並可完全還原', async () => {
+  const f = ledger();
+  const total0 = f.twdTotal();
+  await f.run("mutate([{id:'x1',a:'cash',t:'支出',c:'生活',s:'舊分類',m:-350,f:0,d:0,dt:'2026-01-31'}])");
+  assert.equal(f.twdTotal(), total0 - 350);
+  await f.run("mutate([{...S.byId.get('x1'),m:-420}])");
+  assert.equal(f.twdTotal(), total0 - 420);
+  await f.run("mutate([{...S.byId.get('x1'),dt:'2026-02-01'}])");
+  assert.equal(f.twdTotal(), total0 - 420, '跨月改日期不重複扣款');
+  const tomb = f.Cloud.writes.find(r => r.id === 'x1' && r.x === 1);
+  assert.equal(tomb.dt, '2026-01-31', '舊月份排入刪除標記');
+  await f.run("mutate([],['x1'])");
+  assert.equal(f.twdTotal(), total0, '軟刪除後餘額還原');
+  assert.equal(f.S.byId.get('x1').x, 1);
+  assert.equal(f.S.recs.filter(r => r.id === 'x1').length, 1, '記錄保留在帳本中，只標記刪除');
+});
+
+test('守恆：台幣分期各期為整數，合計等於原金額（含總額小於期數與有利率）', () => {
+  const f = ledger();
+  for (const [total, n, rate] of [[100, 60, 0], [5, 12, 0], [9999, 7, 0], [10000, 12, 5], [36000, 24, 12.5]]) {
+    const plan = f.run(`amortize(${total},${n},${rate},true)`);
+    assert.equal(plan.length, n);
+    assert.ok(plan.every(p => Number.isInteger(p.pr) && Number.isInteger(p.int) && p.pr >= 0 && p.int >= 0), `${total}/${n}`);
+    assert.equal(plan.reduce((s, p) => s + p.pr, 0), total, `${total}/${n} 本金合計`);
+  }
+  assert.equal(f.run("wholeCur('cash')"), true);
+  assert.equal(f.run("wholeCur('usd')"), false);
+});
+
+test('守恆：分期拆帳寫入後，總資產減少的金額等於本金加利息', async () => {
+  const f = ledger();
+  const total0 = f.twdTotal();
+  const plan = f.run('amortize(10000,12,5,true)');
+  const rows = plan.flatMap((p, i) => [
+    {id:'i'+i, a:'cash', t:'支出', c:'生活', s:'舊分類', m:-p.pr, f:0, d:0, g:'inst', dt:'2026-01-0' + (1 + i % 9)},
+    ...(p.int ? [{id:'j'+i, a:'cash', t:'支出', c:'生活', s:'舊分類', m:-p.int, f:0, d:0, g:'inst', dt:'2026-01-0' + (1 + i % 9)}] : [])]);
+  await f.run('mutate(' + JSON.stringify(rows) + ')');
+  assertIntegers(f.S.recs);
+  const paid = plan.reduce((s, p) => s + p.pr + p.int, 0);
+  assert.equal(f.twdTotal(), total0 - paid);
+  await f.run('mutate([],' + JSON.stringify(rows.map(r => r.id)) + ')');
+  assert.equal(f.twdTotal(), total0, '刪除整組分期後還原');
+});
+
+test('雲端分批：同一次寫入不拆到兩批，大量同步照舊每批 400 筆', () => {
+  const f = ledger();
+  const entries = Array.from({length: 401}, (_, i) => ['k' + i, '{}']);
+  const call = new Map(entries.map(([k], i) => [k, i < 399 ? 1 : 2]));
+  const size = new Map([[1, 399], [2, 2]]);
+  const take = f.context.takeBatch(entries, 400, k => call.get(k), c => size.get(c));
+  assert.equal(take.length, 401, '跨過 400 筆邊界的轉帳兩側同批送出');
+  const bulk = new Map(entries.map(([k]) => [k, 3]));
+  assert.equal(f.context.takeBatch(entries, 400, k => bulk.get(k), () => 401).length, 400);
+  assert.equal(f.context.takeBatch(entries.slice(0, 10), 400, () => 1, () => 10).length, 10);
+});
+
+test('發票重複提醒：同時比對 QR 標記與 inv 欄位，回傳既有那筆的日期與同組合計，不同號碼不誤報', () => {
+  const f = fixture();
+  vm.runInContext(section('let INV=null;', 'function invoiceDupText('), f.context);
+  f.D.live = [
+    {id:'q1', a:'cash', dt:'2026-11-30', m:-120, f:0, d:0, tg:'inv:AB12345678', g:'g1', sh:'全家'},
+    {id:'q2', a:'cash', dt:'2026-11-30', m:-80, f:0, d:0, tg:'inv:AB12345678', g:'g1', sh:'全家'},
+    {id:'c1', a:'cash', dt:'2026-12-01', m:-350, f:0, d:0, inv:'CD-87654321', rv:1, g:'g2', sh:'藥局'},
+    {id:'n1', a:'cash', dt:'2026-12-01', m:-99, f:0, d:0, tg:'rcpt'}];
+  const qr = f.run("invoiceDup('AB12345678')");
+  assert.equal(qr.dt, '2026-11-30');
+  assert.equal(qr.amt, 200, '多品項以同組合計顯示');
+  assert.equal(f.run("invoiceDup('cd87654321').amt"), 350, 'ChatGPT／Claude 的 inv 欄位也算，忽略大小寫與連字號');
+  assert.equal(f.run("invoiceDup('ZZ00000000')"), null);
+  assert.equal(f.run("invoiceDup('')"), null);
+  assert.equal(f.run("invoiceDup('rcpt')"), null);
+  assert.equal(f.run("invNoFromText('電子發票證明聯\\n2026年11-12月\\nAB-12345678\\n隨機碼 1234')"), 'AB12345678');
+  assert.equal(f.run("invNoFromText('統編 12345678 總計 200')"), '', '只有數字不視為發票號碼');
+});
+
+test('記錄附加欄位：舊資料沒有欄位時 recMeta 推算預設值，軟刪除對應 is_deleted', () => {
+  const f = fixture();
+  const meta = r => JSON.parse(JSON.stringify(f.context.recMeta(r)));
+  assert.deepEqual(meta({id:'old', m:-10}), {invoice_number:null, reconcile_status:'manual', source_type:'manual', raw_ocr_text:null, is_deleted:false});
+  assert.deepEqual(meta({id:'qr', tg:'inv:AB12345678'}), {invoice_number:'AB12345678', reconcile_status:'verified', source_type:'screenshot', raw_ocr_text:null, is_deleted:false});
+  assert.equal(meta({id:'ocr', tg:'rcpt'}).reconcile_status, 'pending');
+  assert.equal(meta({id:'gpt', tg:'chatgpt', inv:'CD87654321', rv:1}).invoice_number, 'CD87654321');
+  assert.equal(meta({id:'csv', so:'csv_import'}).source_type, 'csv_import');
+  assert.equal(meta({id:'gone', x:1, dt:'2026-01-01'}).is_deleted, true);
+  assert.equal(meta({id:'bad', rs:'whatever', so:'fax'}).reconcile_status, 'manual', '不合法的值回到預設');
+});
+
+test('記錄附加欄位：新值驗證、原文截斷 2,000 字，編輯保留欄位且 pending 改為 verified', () => {
+  const f = fixture();
+  const m = f.context.metaFields({inv:'ab-12345678', ocr:'字'.repeat(2500), so:'screenshot', rs:'pending'});
+  assert.equal(m.inv, 'AB12345678');
+  assert.equal(m.ot.length, 2000);
+  assert.deepEqual(Object.keys(f.context.metaFields({inv:'12345678', ocr:'  ', so:'fax', rs:'done'})), []);
+  const edited = f.context.carryMeta({inv:'AB12345678', so:'screenshot', rs:'pending', ot:'原文'}, {id:'r', m:-50});
+  assert.deepEqual([edited.inv, edited.so, edited.rs, edited.ot], ['AB12345678', 'screenshot', 'verified', '原文']);
+  assert.equal(f.context.carryMeta({tg:'rcpt'}, {id:'r'}).rs, 'verified', '舊版掃明細記錄由使用者改過即核對');
+  assert.equal(f.context.carryMeta({id:'manual'}, {id:'r'}).rs, undefined, '手動記錄不多存欄位');
+});
+
+test('收件匣 exp 帶 inv 與 ocr：多品項只在第一筆存原文，金額合計守恆', async () => {
+  const f = fixture();
+  const ocr = '全家便利商店\nAB-12345678\n牛奶 60\n麵包 40\n總計 100';
+  await process(f, command({kind:'exp', amt:100, a:'cash', c:'生活', s:'舊分類', dt:'2026-01-01', n:'全家', inv:'AB-12345678', ocr,
+    sp:JSON.stringify([{c:'生活', s:'舊分類', n:'牛奶', amt:60}, {c:'生活', s:'舊分類', n:'麵包', amt:40}])}, 'shot-split'));
+  const rows = f.D.live.filter(r => r.g);
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every(r => r.inv === 'AB12345678' && r.so === 'screenshot' && r.rs === 'pending'));
+  assert.deepEqual(rows.map(r => r.ot === ocr), [true, false], '原文只存一份');
+  assert.equal(rows.reduce((s, r) => s + r.m, 0), -100, '分項合計等於原金額');
+  await process(f, command({kind:'exp', amt:30, a:'cash', c:'生活', s:'舊分類', dt:'2026-01-01', n:'文字記帳'}, 'plain'));
+  const plain = f.D.live.find(r => r.n === '文字記帳');
+  assert.ok(!('inv' in plain) && !('ot' in plain) && !('so' in plain), '沒帶欄位的指令不多存');
 });
 
 /* ================= 月度彙總 ================= */

@@ -54,7 +54,7 @@ Claude 修改帳務時，只能把「指令」寫成一份 Firestore 文件到�
 
 | kind | 必填欄位 | 選填欄位 | 說明 |
 |---|---|---|---|
-| `exp` / `inc` | `amt`、`a` | `n` `c` `s` `sh` `p` `fee` `cu` `dt` `tm` `rep` `iv` `md` `cnt` `sno` `wk` `sp` | 新增一筆支出／收入；`rep` 存在時改成建立週期規則（`dt` 為起始日）；`sp` 是 JSON 陣列 `[{c,s,amt,n}]`（≥2 項）做同一張收據的分項 |
+| `exp` / `inc` | `amt`、`a` | `n` `c` `s` `sh` `p` `fee` `cu` `dt` `tm` `rep` `iv` `md` `cnt` `sno` `wk` `sp` `inv` `ocr` | 新增一筆支出／收入；`rep` 存在時改成建立週期規則（`dt` 為起始日）；`sp` 是 JSON 陣列 `[{c,s,amt,n}]`（≥2 項）做同一張收據的分項；`inv` 發票號碼（`AB12345678`，可含連字號）；`ocr` 截圖辨識原文（App 只存前 2,000 字，記錄標為來源截圖、待對帳）。舊版 App 會忽略這兩個欄位 |
 | `stock_buy` | `amt`、`a`、`n`、`c`、`s`、`hsq` | 其他單筆支出欄位 | 記錄帶股票代號與成交股數的單筆買入。股數與買入金額共同保存，之後改金額時，先改帳目，等交易日收盤價可用且到了隔日，再依原成交單價重算股數。 |
 | `revise_record`（精確修改） | `exact: 1`、`body`、`sig`、`dt`、`n: ""` | — | ChatGPT 簽章指令依原交易 ID 或完整原始條件更新原記錄。App 在 Firestore 確認修改後寫入加密回報，保留原交易 ID 與指令 ID。 |
 | `edit_match` | `dt`、`a`、`c`、`amt`、`names` | — | ChatGPT 金額修改。以日期、帳戶 ID、主分類及 JSON 候選名稱比對既有收支，恰好一筆才更新。完成指令會保留以防重送。 |
@@ -134,3 +134,29 @@ Claude 與 ChatGPT 使用各自的 Firebase 機器人帳號，範圍如下（正
 
 查帳腳本 `scripts/claude-ledger-search.cjs` 一次最多查 5 個月，且只能在當月前 1 個月到後 3 個月（M-1 ~ M+3，台灣時間）內；超出範圍回 `date_out_of_window`（含 `allowed_months` 起迄），不會讀帳本。不需 App 授權。
 取分類清單：`echo '{"catalog":true}' | node scripts/claude-ledger-search.cjs`，回傳 `catalog.expense`／`catalog.income`（每個主分類含 `subs` 子類別）、`catalog.accounts` 與 `catalog.projects`（App 專案清單，`done` 為已結束；App v4.0.18 起同步，舊版 App 尚未同步前為空陣列），讀 `kv/botinfo`，不需日期、不受月份視窗限制。記帳前先取清單，分類與子類別只能從中選。
+
+## 金額正規化（v4.0.24 起）
+
+- App 寫入任何記錄前（`mutate()` → `normAmounts()`），`m`／`f`／`d` 依記錄幣別（有 `cu` 用 `cu`，否則用帳戶幣別）四捨五入：台幣、日圓、韓元為整數，其他幣別最多 2 位，正負對稱。不是有限數字就整批拒寫。
+- 雲端上傳同一次寫入（≤400 筆）不拆批，轉帳兩側、分期與多品項一起成功或一起失敗。
+- 舊資料檢查：`node scripts/migrate-amounts.cjs 記帳備份.json`（dry-run，不寫檔）；確認後加 `--apply` 產生只含修正記錄的檔案，用 App「合併匯入」匯入。可重複執行，修正後再跑為 0 筆。
+
+## 發票重複提醒（v4.0.25 起）
+
+- App 掃 QR 發票與「掃明細」（OCR 文字中讀到 `AB-12345678` 格式）時，比對既有記錄的 `tg:'inv:號碼'` 與 `inv` 欄位，重複就在預覽顯示既有那筆的日期、商家與同組合計；只提醒，不阻擋儲存。
+- `scripts/claude-ledger-search.cjs` 新增 `invoice` 條件（兩碼英文＋8 碼數字，可含連字號），仍受 M-1～M+3 視窗限制，例：`{"month":"2026-12","invoice":"AB-12345678"}`。結果列會帶 `invoice` 與 `group`。
+
+## 記錄附加欄位（v4.0.26 起）
+
+需求名稱與實際短鍵對照。為控制月文件大小（1 MB 上限）只在有值時才存；舊資料沒有欄位時，讀取一律用 `recMeta(r)` 推算預設值，不需要遷移。
+
+| 需求欄位 | 短鍵 | 值 | 舊資料預設 |
+|---|---|---|---|
+| `invoice_number` | `inv` | `AB12345678` 或不存 | 從 `tg:'inv:號碼'` 推算，否則 `null` |
+| `reconcile_status` | `rs` | `pending`／`verified`／`manual` | 掃 QR 發票 `verified`；掃明細 `pending`；其他 `manual` |
+| `source_type` | `so` | `screenshot`／`csv_import`／`manual` | `tg` 為 `inv:…` 或 `rcpt` 是 `screenshot`，其他 `manual` |
+| `raw_ocr_text` | `ot` | 辨識原文，最多 2,000 字，同組只存第一筆 | `null` |
+| `is_deleted` | `x` | 軟刪除標記 `1` | 未刪除 |
+
+- 寫入時機：掃 QR 發票（`so:'screenshot'`、`rs:'verified'`、`inv`）、掃明細（`so:'screenshot'`、`rs:'pending'`、`ot`，OCR 讀到發票號碼也存 `inv`）、MOZE CSV 匯入（`so:'csv_import'`）、收件匣 `exp`／`inc` 帶 `inv`／`ocr`。
+- App 內編輯存檔會保留這些欄位；使用者親自改過 `pending` 的記錄會變成 `verified`。
