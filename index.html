@@ -877,7 +877,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.7';
+window.APP_VER='v5.0.8';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3252,7 +3252,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     refreshInboxUI();
   },
   start(){
-    this.stop();this.state='syncing';this.firstM=this.firstK=false;this.decided=false;this.cloudU=new Map();this.srv=new Set();this.q=new Map();this.kvPending=new Map();this.wTot=this.wDone=0;refreshCloudUI();
+    this.stop();this.state='syncing';this.firstM=this.firstK=false;this.firstIncoming=this.reconcilingIncoming=null;this.decided=false;this.cloudU=new Map();this.srv=new Set();this.q=new Map();this.kvPending=new Map();this.wTot=this.wDone=0;refreshCloudUI();
     const onErr=e=>{this.state='error';this.err=e.code==='permission-denied'?'沒有權限：請確認 Firestore 規則已發布':String(e.message||e);refreshCloudUI()};
     this.unsub.push(this.base().collection('kv').onSnapshot(snap=>{
       const changed=[];
@@ -3275,26 +3275,74 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     },e=>{this.inboxConnectionError=true;this.inboxErr=(e&&(e.code||e.message))||'unknown';refreshCloudUI()}));
     const inboxTimer=setInterval(()=>{if(document.visibilityState==='visible'&&this.decided)this.pollInbox()},60000);
     this.unsub.push(()=>clearInterval(inboxTimer));
-    this.unsub.push(this.base().collection(MCOL).onSnapshot(async snap=>{
+    this.listenMonths(onErr);
+  },
+  listenMonths(onErr){
+    const base=this.base(),queue=this.q,user=this.user;
+    let active=true,full=true,latest=null,legacy=null,legacyStarted=false;
+    const current=()=>active&&this.q===queue&&this.user===user;
+    const incomingFrom=docs=>{
       const incoming=[];
-      snap.docChanges().forEach(ch=>{if(ch.type==='removed'||ch.doc.metadata.hasPendingWrites)return;const r=(ch.doc.data()||{}).r||{};
-        for(const id in r){let x=r[id];if(typeof x==='string'){try{x=JSON.parse(x)}catch(e){continue}}if(!x||!x.id)continue;this.srv.add(id);const cu=this.cloudU.get(id)||0;if((x.u||0)>=cu)this.cloudU.set(id,x.u||0);incoming.push(x)}});
+      for(const doc of docs){
+        if(doc.metadata.hasPendingWrites)continue;
+        const rows=(doc.data()||{}).r||{};
+        for(const id in rows){
+          let x=rows[id];if(typeof x==='string'){try{x=JSON.parse(x)}catch(e){continue}}
+          if(!x||!x.id)continue;
+          this.srv.add(id);const u=x.u||0,cu=this.cloudU.get(id)||0;
+          if(u>=cu)this.cloudU.set(id,u);
+          incoming.push(x);
+        }
+      }
+      return incoming;
+    };
+    const stage=(target,list)=>{
+      for(const x of list){const prev=target.get(x.id);if(!prev||(prev.u||0)<(x.u||0))target.set(x.id,x)}
+    };
+    const bootstrap=()=>{
+      if(!current()||this.firstM||!legacy||!latest||latest.docs.some(d=>d.metadata.hasPendingWrites))return;
+      const snap=latest;latest=null;full=false;
+      const incoming=new Map();
+      stage(incoming,incomingFrom(snap.docs));
+      // 舊格式只讀一次；相同 ID 永遠以新格式（包括刪除標記）為準。
+      legacy.forEach(d=>{
+        const rows=(d.data()||{}).r||{};
+        for(const id in rows){const x=rows[id];if(!x||!x.id||this.cloudU.has(id))continue;this.cloudU.set(id,-1);stage(incoming,[x])}
+      });
+      this.firstM=true;this.firstIncoming=incoming;this.maybeReconcile();this.touch(snap);
+    };
+    const unsub=base.collection(MCOL).onSnapshot({includeMetadataChanges:true},snap=>{
+      if(!current())return;
+      // 快取不能當作完整的雲端資料；下一份伺服器快照重新掃描所有月份。
+      if(snap.metadata.fromCache){full=true;latest=null;return}
       if(!this.firstM){
-        // 舊格式（months，每筆展開成欄位，大月份會超過 Firestore 索引上限）只讀一次，搬到新格式
-        try{const old=await this.base().collection('months').get();old.forEach(d=>{const r=(d.data()||{}).r||{};for(const id in r){const x=r[id];if(!x||!x.id||this.cloudU.has(id))continue;this.cloudU.set(id,-1);incoming.push(x)}})}catch(e){}
-        this.firstM=true;this.firstIncoming=incoming;this.maybeReconcile()}
+        latest=snap;
+        if(!legacyStarted){
+          legacyStarted=true;
+          // 等舊格式讀取期間只保留最新伺服器快照，不開第二個初次同步流程。
+          base.collection('months').get({source:'server'}).catch(()=>[]).then(old=>{
+            if(current()){legacy=old;bootstrap()}
+          });
+        }
+        bootstrap();
+        return;
+      }
+      const docs=full?snap.docs:snap.docChanges({includeMetadataChanges:true}).filter(ch=>ch.type!=='removed').map(ch=>ch.doc);
+      full=false;
+      const incoming=incomingFrom(docs),pending=this.reconcilingIncoming||this.firstIncoming;
+      if(pending)stage(pending,incoming);
       else if(incoming.length&&applyRemoteRecs(incoming))scheduleRender();
       this.touch(snap);
-    },onErr));
+    },e=>{if(current())onErr(e)});
+    this.unsub.push(()=>{active=false;unsub()});
   },
   touch(snap){if(this.state==='error')return;if(this.firstM&&this.firstK&&this.decided)this.state='ok';if(!snap.metadata.fromCache)this.lastSync=Date.now();refreshCloudUI()},
   async maybeReconcile(){
     if(!(this.firstM&&this.firstK)||this.decided||!this.firstIncoming)return;
-    const incoming=this.firstIncoming;this.firstIncoming=null;
+    const pending=this.firstIncoming;this.firstIncoming=null;this.reconcilingIncoming=pending;
     const user=this.user,queue=this.q;
-    const cloudLive=incoming.filter(r=>!r.x).length;
-    const ids=new Set(incoming.map(r=>r.id));
-    const needsChoice=()=>cloudLive&&D.live.length&&D.live.filter(r=>ids.has(r.id)).length<D.live.length*0.5;
+    const cloudCount=()=>[...pending.values()].filter(r=>!r.x).length;
+    const needsChoice=()=>cloudCount()&&D.live.length&&D.live.filter(r=>pending.has(r.id)).length<D.live.length*0.5;
     let mode='merge';
     if(needsChoice()){
       // 避免首次同步的選擇視窗蓋掉正在使用的表單。
@@ -3302,14 +3350,14 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
         await new Promise(resolve=>setTimeout(resolve,500));
         if(this.user!==user||this.q!==queue)return;
       }
-      if(needsChoice())mode=await askSyncMode(D.live.length,cloudLive);
+      if(needsChoice())mode=await askSyncMode(D.live.length,cloudCount());
       if(this.user!==user||this.q!==queue)return;
     }
     if(mode==='cloud'){showBusy('以雲端資料取代本機…');await DB.clear();S.recs=[];S.byId=new Map();S.kvu={};for(const k of SYNC_KV)S.kvu[k]=0;
       S.accts=[];S.cats=defaultCats();S.rules=[];S.tpls=[];S.budgets={total:0,cats:{},u:0};S.settings.sample=0;await DB.putKV('settings',S.settings);hideBusy();
       const snap=await this.base().collection('kv').get();snap.forEach(d=>{if(SYNC_KV.includes(d.id))applyKV(d.id,d.data())})}
-    if(incoming.length)applyRemoteRecs(incoming,true);
-    this.decided=true;
+    if(pending.size)applyRemoteRecs([...pending.values()],true);
+    this.reconcilingIncoming=null;this.decided=true;
     // push what the cloud lacks or has older
     const push=S.recs.filter(r=>(this.cloudU.get(r.id)||0)<(r.u||0)||!this.cloudU.has(r.id));
     if(mode!=='cloud'&&push.length)this.pushRecs(push);
