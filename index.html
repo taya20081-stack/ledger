@@ -865,7 +865,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.23';
+window.APP_VER='v4.0.24';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1050,6 +1050,7 @@ function mutate(add=[],del=[],ruleUpdate){
   const deletions=[...del];
   const pending=recordWrites.then(()=>{
     const out=new Map(),extra=[];
+    additions.forEach(normAmounts);
     for(const r of additions){
       const old=S.byId.get(r.id);
       r.u=Math.max(Date.now(),(old?.u||0)+2);
@@ -1100,6 +1101,31 @@ function mutate(add=[],del=[],ruleUpdate){
   });
   recordWrites=pending.catch(()=>{});
   return pending;
+}
+/* 金額防呆：寫入前把 m／f／d 依記錄幣別（有 cu 用 cu，否則用帳戶幣別）的小數位數四捨五入，正負對稱（-0.5 與 0.5 同樣進位），
+   台幣、日圓、韓元一律整數，其他幣別最多 2 位；不是有限數字就整批拒寫，本機與雲端都不變動。刪除標記不檢查。 */
+function amtPlaces(r){return DEC[r.cu||D.acct.get(r.a)?.cur||'TWD']??2}
+function wholeCur(a){return(DEC[D.acct.get(a)?.cur||'TWD']??2)===0}
+function normAmt(v,places){const k=10**places,a=Math.round((Math.abs(v)+Number.EPSILON)*k)/k;return a===0?0:v<0?-a:a}
+function normAmounts(r){
+  if(r.x)return r;
+  const places=amtPlaces(r);
+  for(const k of['m','f','d']){
+    if(r[k]===undefined||r[k]===null||r[k]==='')continue;
+    const v=Number(r[k]);
+    if(!Number.isFinite(v))throw new LocalWriteError('金額不是有效數字：'+(r.n||r.c||r.id));
+    r[k]=normAmt(v,places);
+  }
+  return r;
+}
+/* 雲端上傳分批：一般每批 400 筆；同一次寫入（同一個 mutate，筆數不超過上限）的記錄不拆到兩批，
+   轉帳兩側、分期各期、多品項與刪除標記才會一起成功或一起失敗。大量同步與匯入照舊分批。 */
+function takeBatch(entries,limit,callOf,sizeOf){
+  const take=entries.slice(0,limit);
+  if(entries.length<=limit)return take;
+  const calls=new Set(take.map(([key])=>callOf(key)).filter(c=>c&&sizeOf(c)<=limit));
+  if(calls.size)for(const e of entries.slice(limit))if(calls.has(callOf(e[0])))take.push(e);
+  return take;
 }
 
 /* ================= 最近修改紀錄（只存本機，不同步） =================
@@ -1288,8 +1314,9 @@ async function postDueRules(){
   }
   if(add.length&&due)toast('已自動記入 '+due+' 筆週期記錄');
 }
-function amortize(total,n,ratePct){
-  const scale=Number.isInteger(total)&&total>=n?1:100;
+function amortize(total,n,ratePct,whole){
+  // whole：整數幣別（台幣等）各期一律整數，總額不足期數時前幾期 1 元、其餘 0 元，合計仍等於原金額
+  const scale=whole||Number.isInteger(total)&&total>=n?1:100;
   const units=Math.round(total*scale);
   const i=ratePct/100/12;
   if(!i)return Array.from({length:n},(_,k)=>({
@@ -1510,7 +1537,7 @@ function recordToForm(r){
   else{f.kind='sys';f.st=SYS_T.includes(r.t)?r.t:'餘額調整';f.amt=String(r.t==='餘額調整'?r.m:Math.abs(r.m))}
   return f;
 }
-function instPrev(f){const t=evalAmt(f.amt),k=parseInt(f.ik||'3'),r=parseFloat(f.ir)||0;if(!(t>0&&k>1))return'上面的金額請填「分期總金額」，這裡會顯示每期金額。';const a=amortize(t,k,r);const ti=a.reduce((s,x)=>s+x.int,0);
+function instPrev(f){const t=evalAmt(f.amt),k=parseInt(f.ik||'3'),r=parseFloat(f.ir)||0;if(!(t>0&&k>1))return'上面的金額請填「分期總金額」，這裡會顯示每期金額。';const a=amortize(t,k,r,wholeCur(f.a));const ti=a.reduce((s,x)=>s+x.int,0);
   return`每期約 <span class="num">${money(a[0].pr+a[0].int)}</span>${ti?'，總利息 <span class="num">'+money(ti)+'</span>':''}，共 ${k} 期，最後一期 ${addMonths(f.dt,k-1,+f.dt.slice(8)).replace(/-/g,'/')}`}
 document.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('.qrow .chip'))e.preventDefault()});
 document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('.qrow .chip'))e.preventDefault()});
@@ -2487,7 +2514,7 @@ async function saveEditor(again){
     for(let i=recs.length;i<old.length;i++)del.push(old[i].id)}
   const md=!f._edit?(f.mode||(f.rep?'rep':'')):'';
   if(md==='inst'&&f.kind==='exp'&&!f.splits){const t=evalAmt(f.amt),k=parseInt(f.ik||'3'),r=parseFloat(f.ir)||0;if(!(t>0&&k>1&&k<=360))return toast('請輸入正確的分期總金額與期數（至少 2 期）');
-    const id=uid();const off=Math.max(0,Math.min(k-1,(parseInt(f.sno)||1)-1));const plan=amortize(t,k,r).slice(off);const out=[];const day=+f.dt.slice(8);const o=Date.now();const name=f.n||f.s||'分期付款';
+    const id=uid();const off=Math.max(0,Math.min(k-1,(parseInt(f.sno)||1)-1));const plan=amortize(t,k,r,wholeCur(f.a)).slice(off);const out=[];const day=+f.dt.slice(8);const o=Date.now();const name=f.n||f.s||'分期付款';
     plan.forEach((p,j)=>{const i=j+off;const dt=addMonths(f.dt,j,day);const ds=name+'・第 '+(i+1)+'/'+k+' 期'+(r?'・本息均攤：年利率 '+r+'%':'');
       out.push({id:uid(),a:f.a,t:'支出',c:f.c,s:f.s||'',m:-p.pr,f:0,d:0,n:name,sh:f.sh||'',dt,tm:f.tm||'10:00',p:f.p||'',ds,tg:'',w:'',k:'',g:id,o:o+i*2});
       if(p.int>0)out.push({id:uid(),a:f.a,t:'利息',c:'利息支出',s:'利息支出',m:-p.int,f:0,d:0,n:'分期利息',sh:f.sh||'',dt,tm:f.tm||'10:00',p:f.p||'',ds,tg:'',w:'',k:'',g:id,o:o+i*2+1})});
@@ -2568,11 +2595,11 @@ function openInstEditor(){
   <label class="field"><span>帳戶</span><select class="in" id="in-a">${acctOptions(cards.find(a=>a.grp==='信用卡')?.id||cards[0]?.id)}</select></label>
   <label class="field"><span>分類</span><select class="in" id="in-c">${catOptions('exp',c0?.n,c0?.subs[0])}</select></label>
   <div class="hint" id="in-prev">輸入總金額與期數後顯示每期金額。</div><button class="btn pri" id="in-save">建立分期</button>`,{focus:'#in-n'});
-  const prev=()=>{const t=evalAmt($('#in-t').value),k=parseInt($('#in-k').value),r=parseFloat($('#in-r').value)||0;if(!(t>0&&k>0))return;const a=amortize(t,k,r);const ti=a.reduce((s,x)=>s+x.int,0);$('#in-prev').innerHTML=`每期約 <span class="num">${money(a[0].pr+a[0].int)}</span>，總利息 <span class="num">${money(ti)}</span>，最後一期 ${addMonths($('#in-d').value,k-1).replace(/-/g,'/')}`};
+  const prev=()=>{const t=evalAmt($('#in-t').value),k=parseInt($('#in-k').value),r=parseFloat($('#in-r').value)||0;if(!(t>0&&k>0))return;const a=amortize(t,k,r,wholeCur($('#in-a').value));const ti=a.reduce((s,x)=>s+x.int,0);$('#in-prev').innerHTML=`每期約 <span class="num">${money(a[0].pr+a[0].int)}</span>，總利息 <span class="num">${money(ti)}</span>，最後一期 ${addMonths($('#in-d').value,k-1).replace(/-/g,'/')}`};
   ['#in-t','#in-k','#in-r','#in-d'].forEach(s=>$(s).oninput=prev);
   $('#in-save').onclick=asyncAction(async()=>{const name=$('#in-n').value.trim()||'分期付款';const t=evalAmt($('#in-t').value),k=parseInt($('#in-k').value),r=parseFloat($('#in-r').value)||0,d0=$('#in-d').value,a=$('#in-a').value;const[c,s]=$('#in-c').value.split('\u0001');
     if(!(t>0&&k>0&&k<=360))return toast('請輸入正確的總金額與期數');if(!d0)return toast('請選擇日期');
-    const id=uid();const plan=amortize(t,k,r);const recs=[];const day=+d0.slice(8);const o=Date.now();
+    const id=uid();const plan=amortize(t,k,r,wholeCur(a));const recs=[];const day=+d0.slice(8);const o=Date.now();
     plan.forEach((p,i)=>{const dt=addMonths(d0,i,day);const ds=name+'・第 '+(i+1)+'/'+k+' 期'+(r?'・本息均攤：年利率 '+r+'%':'');
       recs.push({id:uid(),a,t:'支出',c,s,m:-p.pr,f:0,d:0,n:name,sh:'',dt,tm:'10:00',p:'',ds,tg:'',w:'',k:'',g:id,o:o+i*2});
       if(p.int>0)recs.push({id:uid(),a,t:'利息',c:'利息支出',s:'利息支出',m:-p.int,f:0,d:0,n:'分期利息',sh:'',dt,tm:'10:00',p:'',ds,tg:'',w:'',k:'',g:id,o:o+i*2+1})});
@@ -2980,7 +3007,7 @@ const FB_VER='10.12.2';
 const SYNC_KV=['accts','cats','budgets','rules','tpls','rates','settings','sellers'];
 const LOCAL_SETTINGS=['theme','lastA','lastBackup','sample'];
 const MCOL='mon';   // 每月一份文件，每筆記錄存成一個 JSON 字串欄位
-const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],firstM:false,firstK:false,cloudU:new Map(),srv:new Set(),q:new Map(),qBusy:false,kvPending:new Map(),remoteKV:{},lastSync:0,writing:0,wTot:0,wDone:0,online:navigator.onLine,decided:false,inboxConnectionError:false,inboxSplits:[],
+const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],firstM:false,firstK:false,cloudU:new Map(),srv:new Set(),q:new Map(),qc:new Map(),qn:new Map(),qCall:0,qBusy:false,kvPending:new Map(),remoteKV:{},lastSync:0,writing:0,wTot:0,wDone:0,online:navigator.onLine,decided:false,inboxConnectionError:false,inboxSplits:[],
   available(){return!window.__ARTIFACT__},
   async init(){
     if(!this.available()){this.state='na';return}
@@ -3093,7 +3120,9 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
   stop(){this.unsub.forEach(f=>{try{f()}catch(e){}});this.unsub=[];this.inboxOk=0;this.inboxConnectionError=false;this.inboxErr='';this.inboxSplits=[]},
   pushRecs(list){
     if(!this.user||!this.decided||!list.length)return;
-    for(const r of list){if(!/^\d{4}-\d{2}/.test(r.dt||''))continue;const key=r.dt.slice(0,7)+'/'+r.id;if(!this.q.has(key))this.wTot++;this.q.set(key,JSON.stringify(r));this.cloudU.set(r.id,r.u||0)}
+    const call=++this.qCall;let size=0;
+    for(const r of list){if(!/^\d{4}-\d{2}/.test(r.dt||''))continue;const key=r.dt.slice(0,7)+'/'+r.id;if(!this.q.has(key))this.wTot++;this.q.set(key,JSON.stringify(r));this.qc.set(key,call);size++;this.cloudU.set(r.id,r.u||0)}
+    this.qn.set(call,size);
     refreshCloudUI();this.drain();
   },
   // 依序上傳：每次最多 400 筆，一筆一個欄位（JSON 字串），確認成功才算完成，失敗自動重試
@@ -3102,18 +3131,18 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     if(this.qBusy)return;this.qBusy=true;this.writing++;let fail=0;
     try{
       while(queue.size&&this.q===queue&&this.user?.uid===uid){
-        const take=[...this.q.entries()].slice(0,400);const byM=new Map();
+        const take=takeBatch([...this.q.entries()],400,key=>this.qc.get(key),c=>this.qn.get(c)||0);const byM=new Map();
         for(const[,js]of take){const {id,dt}=JSON.parse(js);const ym=dt.slice(0,7);let m=byM.get(ym);if(!m)byM.set(ym,m={});m[id]=js}
         const batch=this.db.batch();const col=this.base().collection(MCOL);
         for(const[ym,m]of byM)batch.set(col.doc(ym),{r:m},{mergeFields:Object.keys(m).map(id=>new firebase.firestore.FieldPath('r',id))});
         try{await Promise.race([batch.commit(),new Promise((_,rj)=>setTimeout(()=>rj(new Error('逾時')),90000))]);
           if(this.q!==queue||this.user?.uid!==uid)break;
-          for(const[key,js]of take){if(queue.get(key)===js)queue.delete(key);this.srv.add(JSON.parse(js).id)}this.wDone+=take.length;this.lastSync=Date.now();fail=0;if(this.state==='error'&&/上傳/.test(this.err)){this.state='ok';this.err=''}refreshCloudUI()}
+          for(const[key,js]of take){if(queue.get(key)===js){queue.delete(key);this.qc.delete(key)}this.srv.add(JSON.parse(js).id)}this.wDone+=take.length;this.lastSync=Date.now();fail=0;if(this.state==='error'&&/上傳/.test(this.err)){this.state='ok';this.err=''}refreshCloudUI()}
         catch(e){fail++;const c=e&&(e.code||e.message)||'';
           if(c==='permission-denied'){this.err='上傳失敗：沒有權限（請確認 Firestore 規則）';this.state='error';refreshCloudUI();break}
           this.err='上傳暫停，'+Math.min(60,5*fail)+' 秒後重試（'+c+'）';refreshCloudUI();await new Promise(r=>setTimeout(r,Math.min(60,5*fail)*1000))}
       }
-    }finally{this.qBusy=false;this.writing--;if(!this.q.size){this.wTot=this.wDone=0;if(/上傳暫停/.test(this.err))this.err=''}refreshCloudUI()}
+    }finally{this.qBusy=false;this.writing--;if(!this.q.size){this.wTot=this.wDone=0;this.qn.clear();if(/上傳暫停/.test(this.err))this.err=''}refreshCloudUI()}
   },
   pushKV(k,v=S[k],u=S.kvu[k]||Date.now()){if(!this.user||!this.decided)return;if(k==='settings'){v={...v};LOCAL_SETTINGS.forEach(x=>delete v[x])}
     const entry={value:v,u,failed:false};
@@ -4085,7 +4114,7 @@ async function manageInboxLedger(x,doc){
     if(!S.rules.some(r=>r.id===id)){
       const base={id,name:x.n,start:x.dt,u:Date.now()};
       if(installment){
-        const rows=amortize(q.amount,q.count,q.rate).flatMap(({pr,int},i)=>{
+        const rows=amortize(q.amount,q.count,q.rate,wholeCur(q.account)).flatMap(({pr,int},i)=>{
           const dt=addMonths(x.dt,i,+x.dt.slice(8)),ds=x.n+'・第 '+(i+1)+'/'+q.count+' 期';
           const common={a:q.account,dt,tm:x.tm,f:0,d:0,sh:'',p:'',ds,tg:'chatgpt',w:'',k:'',g:id,o:Date.now()+2*i};
           return [{...common,id:id+'_'+i+'_0',t:'支出',c:q.category,s:q.sub,n:x.n,m:-pr},
