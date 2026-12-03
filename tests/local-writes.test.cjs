@@ -1499,3 +1499,42 @@ test('發票重複提醒：同時比對 QR 標記與 inv 欄位，回傳既有�
   assert.equal(f.run("invNoFromText('電子發票證明聯\\n2026年11-12月\\nAB-12345678\\n隨機碼 1234')"), 'AB12345678');
   assert.equal(f.run("invNoFromText('統編 12345678 總計 200')"), '', '只有數字不視為發票號碼');
 });
+
+test('記錄附加欄位：舊資料沒有欄位時 recMeta 推算預設值，軟刪除對應 is_deleted', () => {
+  const f = fixture();
+  const meta = r => JSON.parse(JSON.stringify(f.context.recMeta(r)));
+  assert.deepEqual(meta({id:'old', m:-10}), {invoice_number:null, reconcile_status:'manual', source_type:'manual', raw_ocr_text:null, is_deleted:false});
+  assert.deepEqual(meta({id:'qr', tg:'inv:AB12345678'}), {invoice_number:'AB12345678', reconcile_status:'verified', source_type:'screenshot', raw_ocr_text:null, is_deleted:false});
+  assert.equal(meta({id:'ocr', tg:'rcpt'}).reconcile_status, 'pending');
+  assert.equal(meta({id:'gpt', tg:'chatgpt', inv:'CD87654321', rv:1}).invoice_number, 'CD87654321');
+  assert.equal(meta({id:'csv', so:'csv_import'}).source_type, 'csv_import');
+  assert.equal(meta({id:'gone', x:1, dt:'2026-01-01'}).is_deleted, true);
+  assert.equal(meta({id:'bad', rs:'whatever', so:'fax'}).reconcile_status, 'manual', '不合法的值回到預設');
+});
+
+test('記錄附加欄位：新值驗證、原文截斷 2,000 字，編輯保留欄位且 pending 改為 verified', () => {
+  const f = fixture();
+  const m = f.context.metaFields({inv:'ab-12345678', ocr:'字'.repeat(2500), so:'screenshot', rs:'pending'});
+  assert.equal(m.inv, 'AB12345678');
+  assert.equal(m.ot.length, 2000);
+  assert.deepEqual(Object.keys(f.context.metaFields({inv:'12345678', ocr:'  ', so:'fax', rs:'done'})), []);
+  const edited = f.context.carryMeta({inv:'AB12345678', so:'screenshot', rs:'pending', ot:'原文'}, {id:'r', m:-50});
+  assert.deepEqual([edited.inv, edited.so, edited.rs, edited.ot], ['AB12345678', 'screenshot', 'verified', '原文']);
+  assert.equal(f.context.carryMeta({tg:'rcpt'}, {id:'r'}).rs, 'verified', '舊版掃明細記錄由使用者改過即核對');
+  assert.equal(f.context.carryMeta({id:'manual'}, {id:'r'}).rs, undefined, '手動記錄不多存欄位');
+});
+
+test('收件匣 exp 帶 inv 與 ocr：多品項只在第一筆存原文，金額合計守恆', async () => {
+  const f = fixture();
+  const ocr = '全家便利商店\nAB-12345678\n牛奶 60\n麵包 40\n總計 100';
+  await process(f, command({kind:'exp', amt:100, a:'cash', c:'生活', s:'舊分類', dt:'2026-01-01', n:'全家', inv:'AB-12345678', ocr,
+    sp:JSON.stringify([{c:'生活', s:'舊分類', n:'牛奶', amt:60}, {c:'生活', s:'舊分類', n:'麵包', amt:40}])}, 'shot-split'));
+  const rows = f.D.live.filter(r => r.g);
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every(r => r.inv === 'AB12345678' && r.so === 'screenshot' && r.rs === 'pending'));
+  assert.deepEqual(rows.map(r => r.ot === ocr), [true, false], '原文只存一份');
+  assert.equal(rows.reduce((s, r) => s + r.m, 0), -100, '分項合計等於原金額');
+  await process(f, command({kind:'exp', amt:30, a:'cash', c:'生活', s:'舊分類', dt:'2026-01-01', n:'文字記帳'}, 'plain'));
+  const plain = f.D.live.find(r => r.n === '文字記帳');
+  assert.ok(!('inv' in plain) && !('ot' in plain) && !('so' in plain), '沒帶欄位的指令不多存');
+});
