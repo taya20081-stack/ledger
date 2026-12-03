@@ -602,7 +602,12 @@ body.calc-on #sb{padding-bottom:370px}
 #tw .twhint{text-align:center;font-size:var(--fs-xs);color:var(--muted);margin-top:6px}
 #date-picker .twp{max-width:440px;margin:auto;max-height:calc(100dvh - 8px);overflow:auto}
 #date-picker .cal{margin:0}
-#date-picker .calnav{justify-content:center}
+#date-picker .calnav.date-controls{display:grid!important;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:2px}
+#date-picker .date-month{display:flex;align-items:center;justify-content:center;min-width:0;white-space:nowrap}
+#date-picker .date-controls button{min-width:44px;min-height:44px}
+#date-picker .date-close{justify-self:start}
+#date-picker .date-today{justify-self:end;padding:0 6px;border:0;border-radius:var(--r-md);background:var(--paper2);font-size:var(--fs-sm);font-weight:650;color:var(--accent-t)}
+#date-picker .date-clear{margin-top:8px;min-height:44px}
 #date-picker .cd{height:44px}
 .calendar-field{cursor:pointer}
 
@@ -909,9 +914,6 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 .home-cash-totals strong{font-size:var(--fs-xl);overflow-wrap:anywhere}
 .shell.home>.home-recon{flex:0 0 auto;overflow:visible;border:1px solid var(--rule);border-radius:var(--r-lg);background:var(--paper);padding:12px 10px 3px;margin:10px 0 0}
 .home-recon h2{font-size:var(--fs-md);margin:0}
-.home-recon-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0 4px}
-.home-recon-filters .chip{min-height:44px;padding-inline:3px;white-space:nowrap}
-.home-proj-active{padding:3px 0 5px}
 .home-add-label{display:none}
 body:has(#main.home) .tabbar{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:6px}
 body:has(#main.home) .tab.add{grid-row:1;grid-column:1/-1;margin:0 auto;width:min(100%,748px);min-height:46px;display:flex;flex-direction:row;justify-content:center;align-items:center;gap:4px;padding:0;border-radius:var(--r-md);background:var(--accent);color:var(--accent-ink)}
@@ -920,14 +922,14 @@ body:has(#main.home) .tab.add svg{width:20px;height:20px;stroke:currentColor}
 body:has(#main.home) .home-add-label{display:block;font-weight:750;font-size:var(--fs-md)}
 body:has(#main.home) .tab[data-v]{grid-row:2}
 .shell.home{padding-bottom:calc(125px + env(safe-area-inset-bottom,0px))}
-@media (min-width:720px){.shell.home>.home-cash{grid-column:1/-1;min-width:0}.shell.home>.home-recon{min-width:0}}
+@media (min-width:720px){.shell.home>.home-recon{min-width:0}}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.9';
+window.APP_VER='v5.0.10';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2284,7 +2286,7 @@ function pageAccts(){
     groups+=`<div class="grp"><div class="grph"><span>${g}</span>${as.length>1?`<span class="num">${money(tot)}</span>`:''}</div><div class="list">${as.map(a=>{const b=acctBal(a);const cc=a.grp==='信用卡'?cardCycle(a):null;
       return`<button class="li account-list-row" data-act="push" data-p="acct" data-id="${a.id}"><span class="account-list-icon" aria-hidden="true">${accountIcon(a,true)}</span><div class="grow"><div>${esc(a.name)}${a.arch?'<span class="pill">已封存</span>':''}</div>${cc?`<small>本期 ${money(cc.cyc)} · ${cc.due?'繳款日 '+cc.due.slice(5).replace('-','/'):'結帳日 '+a.stmt+' 日'}</small>`:a.cur!=='TWD'?`<small>${a.cur} · 1 = ${S.rates.r[a.cur]||'?'} TWD</small>`:''}</div><div class="r"><div class="num ${b<0?'neg':''}">${money(b,a.cur)}</div>${a.cur!=='TWD'?`<small class="num">≈ ${money(Math.round(b*rateOf(a.cur)))}</small>`:''}</div><span class="chev">${IC.chev}</span></button>`}).join('')}</div></div>`}
   return{head:`<h1>帳戶</h1><button class="ibtn" data-act="acct-new" aria-label="新增帳戶">${IC.plus}</button>`,
-    body:`<div class="sum"><div class="lbl">淨資產（TWD）</div><div class="huge num">${fmt(asset+debt)}</div><div class="sumrow" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="lbl">資產</div><div class="num" style="font-size:var(--fs-lg)">${fmt(asset)}</div></div><div><div class="lbl">負債</div><div class="num neg" style="font-size:var(--fs-lg)">${fmt(debt)}</div></div></div></div>
+    body:`${monthCashCard(TODAY().slice(0,7))}<div class="sum"><div class="lbl">淨資產（TWD）</div><div class="huge num">${fmt(asset+debt)}</div><div class="sumrow" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="lbl">資產</div><div class="num" style="font-size:var(--fs-lg)">${fmt(asset)}</div></div><div><div class="lbl">負債</div><div class="num neg" style="font-size:var(--fs-lg)">${fmt(debt)}</div></div></div></div>
     ${acctChartHTML()}
     <div class="toolbar mt"><div class="chips"><button class="chip${S.settings.hideZero?' on':''}" data-act="toggle-set" data-k="hideZero">隱藏零餘額帳戶</button><button class="chip${S.settings.showArch?' on':''}" data-act="toggle-set" data-k="showArch">顯示已封存</button><button class="chip" data-act="acct-sort">排序</button></div><button class="btn sm" data-act="add" data-kind="tr">轉帳</button></div>${groups||'<div class="empty">尚未建立帳戶</div>'}`};
 }
@@ -2871,10 +2873,13 @@ function openDatePicker(input){
   let month=(selected||today).slice(0,7);
   const picker=document.createElement('div');picker.id='date-picker';picker.opener=input;
   picker.innerHTML=`<div class="twbg" data-pick-date="cancel"></div><section class="twp" role="dialog" aria-modal="true" aria-label="選擇日期">
-    <div class="twhd"><button type="button" data-pick-date="cancel">取消</button><b>選擇日期</b><button type="button" data-pick-date="${today}">今天</button></div>
-    <div class="cal"><div class="calnav"><button type="button" class="ibtn" data-month="-1" aria-label="上一個月">${IC.l}</button><b data-month-title aria-live="polite"></b><button type="button" class="ibtn" data-month="1" aria-label="下一個月">${IC.r}</button></div>
+    <div class="cal"><div class="calnav date-controls">
+      <button type="button" class="ibtn date-close" data-pick-date="cancel" aria-label="關閉日期選擇器">${IC.x}</button>
+      <div class="date-month"><button type="button" class="ibtn" data-month="-1" aria-label="上一個月">${IC.l}</button><b data-month-title aria-live="polite"></b><button type="button" class="ibtn" data-month="1" aria-label="下一個月">${IC.r}</button></div>
+      <button type="button" class="date-today" data-pick-date="${today}">今天</button>
+    </div>
     <div class="cal-wd">${Array.from('一二三四五六日',d=>`<span>週${d}</span>`).join('')}</div><div class="cal-grid"></div></div>
-    ${input.dataset.dateOptional?`<button type="button" class="btn sm" data-pick-date="">清除日期</button>`:''}</section>`;
+    ${input.dataset.dateOptional?`<button type="button" class="btn sm date-clear" data-pick-date="">清除日期</button>`:''}</section>`;
   const draw=()=>{
     const first=month+'-01';
     const start=addDays(first,-((dOf(first).getDay()+6)%7));
@@ -2900,7 +2905,7 @@ function openDatePicker(input){
   picker.blocked=input.closest('#sheet')||$('#app');
   picker.wasInert=picker.blocked.inert;picker.blocked.inert=true;
   draw();document.body.append(picker);
-  (picker.querySelector('.cd.on')||picker.querySelector('.twhd button')).focus({preventScroll:true});
+  (picker.querySelector('.cd.on')||picker.querySelector('.date-close')).focus({preventScroll:true});
 }
 function tmNorm(v,old){const d=String(v||'').replace(/\D/g,'');let h,m;if(!d)return old;if(d.length<=2){h=+d;m=0}else if(d.length===3){h=+d[0];m=+d.slice(1)}else{h=+d.slice(0,2);m=+d.slice(2,4)}
   if(!(h>=0&&h<24&&m>=0&&m<60))return old;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')}
@@ -5327,13 +5332,12 @@ function homeRow(r,noShop){
   const fut=r.dt>td;const sel=S.search.selMode&&S.search.sel.has(r.id);
   return`<button class="row hrow${fut?' future':''}${sel?' sel':''}" data-act="${S.search.selMode?'sel-toggle':'edit-rec'}" data-id="${r.id}">${hbadge(r)}<div style="min-width:0"><div class="t">${esc(noShop?((r.n&&(r.rv===1||r.n!==noShop)?r.n:'')||r.s||r.c||titleOf(r)):titleOf(r))}</div>${sub.length||fut?`<div class="s">${fut?'<span class="pill warn" style="margin:0 6px 0 0">未入帳</span>':''}${esc(sub.join('・'))}</div>`:''}${shop?`<div class="s shp">🏪 ${esc(shop)}</div>`:''}</div><div class="amt">${amt}${conv||acct||(!isTr&&r.p)?`<span class="hlabels">${conv}${(acct||(!isTr&&r.p))?`<span class="pills">${isTr?'':projPill(r.p)}${acct?`<span class="apill">${esc(acct)}</span>`:''}</span>`:''}</span>`:''}</div>${trl}</button>`;
 }
-const homeProjOk=r=>!S.settings.homeProj||r.p===S.settings.homeProj;
 function calCells(){
   const ym=S.month;const[y,m]=ym.split('-').map(Number);const first=ym+'-01';
   const dow=(new Date(y,m-1,1).getDay()+6)%7;let start=addDays(first,-dow);
   let n=42;if(S.calCol){const d=S.day;const dd=(new Date(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8)).getDay()+6)%7;start=addDays(d,-dd);n=7}
   const has=new Set(),net=new Map();
-  for(const r of D.live){if(hiddenInList(r)||!homeProjOk(r))continue;has.add(r.dt);if(excluded(r))continue;const v=(incomeOf(r)-spendOf(r))*rateOf(curOf(r));if(v)net.set(r.dt,(net.get(r.dt)||0)+v)}
+  for(const r of D.live){if(hiddenInList(r))continue;has.add(r.dt);if(excluded(r))continue;const v=(incomeOf(r)-spendOf(r))*rateOf(curOf(r));if(v)net.set(r.dt,(net.get(r.dt)||0)+v)}
   // 熱力圖：深淺依「當月」每日淨額的四分位數分 4 級，避免單筆大額（如薪水）讓其他天都變淡
   const refM=S.calCol?S.day.slice(0,7):ym;const mags=[];for(const[d,v]of net)if(d.slice(0,7)===refM&&Math.abs(v)>=0.5)mags.push(Math.abs(v));mags.sort((a,b)=>a-b);
   const q=f=>mags.length?mags[Math.min(mags.length-1,Math.floor(mags.length*f))]:0;const qs=[q(.25),q(.5),q(.75)];
@@ -5349,7 +5353,7 @@ function pendHTML(){const td=TODAY();const ps=(S.settings.pend||[]).slice().sort
   return`<div class="lbl">待入帳（${ps.length}）</div>`+ps.map(x=>{const f=x.fs;const a=D.acct.get(f.a);const v=evalAmt(f.amt)||0;const late=x.due&&x.due<=td;
     return`<div class="note${late?' alert':''}" style="flex-wrap:wrap"><div class="grow"><b>${esc(f.n||f.s||f.c||'')}</b><span class="pill">${esc(x.label||'待確認')}</span><br><small class="num">${money(v,f.cu||a?.cur)} · ${esc(a?.name||'')}${x.due?' · '+(late?'已到期 ':'預計 ')+x.due.replace(/-/g,'/'):''}</small></div><div class="btns" style="width:100%;margin-top:6px"><button class="btn sm pri" data-act="pend-post" data-id="${x.id}" data-today="1">今天入帳</button>${x.due&&x.due!==td?`<button class="btn sm" data-act="pend-post" data-id="${x.id}">依 ${x.due.slice(5).replace('-','/')} 入帳</button>`:''}<button class="btn sm danger" data-act="pend-del" data-id="${x.id}">刪除</button></div></div>`}).join('')}
 function notifCount(){const h=reminders();const td=TODAY();return(h.match(/class="note/g)||[]).length+(S.settings.pend||[]).filter(x=>!x.due||x.due<=td).length}
-function homeCashCard(ym){
+function monthCashCard(ym){
   const td=TODAY(),dates=new Map();let exp=0,inc=0;
   for(const r of D.live){if(r.dt>td||!r.dt.startsWith(ym+'-')||excluded(r))continue;
     const rate=rateOf(curOf(r)),out=spendOf(r)*rate,inp=incomeOf(r)*rate;
@@ -5370,26 +5374,19 @@ function homeCashCard(ym){
     <div class="home-cash-totals"><div><div class="lbl">收入</div><strong class="num">${fmt(Math.round(inc))}</strong></div><div><div class="lbl">支出</div><strong class="num">${fmt(Math.round(exp))}</strong></div></div>
   </section>`;
 }
-function homeAcctOk(r){
-  const k=S.homeAcctFilter||'all';
-  return k==='all'||D.acct.get(r.a)?.grp===k;
-}
 function pageHome(){
   if(!S.accts.length&&!D.live.length)return pageWelcome();
   if(S._calInit==null){S._calInit=1;S.calCol=!S.settings.calOpen}
   if(!S.day)S.day=TODAY();if(S.day.slice(0,7)!==S.month&&!S.calCol)S.month=S.day.slice(0,7);
-  const day=S.day,proj=S.settings.homeProj||'';const nc=notifCount();
+  const day=S.day,nc=notifCount();
   const cloud=!window.__ARTIFACT__&&Cloud.state!=='off'?`<span class="cdot" id="cloud-dot" data-st="${Cloud.state}" title="${esc(Cloud.label())}"></span>`:'';
   const head=`<button class="cbtn" data-act="notif" aria-label="${nc?'通知 '+nc+' 則':'通知'}">${IC.bell}${nc?`<b class="nb">${nc}</b>`:''}${cloud}</button>
     <button class="dtitle" data-act="cal-today" aria-label="回到今天"><h1 class="num">${day.replace(/-/g,'/')}</h1></button>
     <label class="cbtn dpick" aria-label="選擇日期">${IC.cal}<input type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="day-pick" value="${day}" aria-label="選擇日期"></label><button class="cbtn" data-act="push" data-p="search" aria-label="搜尋">${IC.search}</button>`;
-  const list=D.live.filter(r=>r.dt===day&&!hiddenInList(r)&&homeProjOk(r)&&homeAcctOk(r)).sort((a,b)=>(a.tm||'')>(b.tm||'')?-1:(a.tm||'')<(b.tm||'')?1:(b.o||0)-(a.o||0));
+  const list=D.live.filter(r=>r.dt===day&&!hiddenInList(r)).sort((a,b)=>(a.tm||'')>(b.tm||'')?-1:(a.tm||'')<(b.tm||'')?1:(b.o||0)-(a.o||0));
   let dexp=0,dinc=0;for(const r of list){if(excluded(r))continue;const k=rateOf(curOf(r));dexp+=spendOf(r)*k;dinc+=incomeOf(r)*k}
-  const td=TODAY();let tot=0;if(proj){for(const r of D.live){if(r.p!==proj||r.dt>td||excluded(r))continue;const k=rateOf(curOf(r));tot+=(incomeOf(r)-spendOf(r))*k}}
-  const ym=day.slice(0,7),acctFilter=S.homeAcctFilter||'all';
   const wdh=['一','二','三','四','五','六','日'].map((w,i)=>`<span class="${i===5?'sa':i===6?'su':''}">週${w}</span>`).join('');
   const body=`${S.settings.sample?`<div class="note alert" style="margin-bottom:12px"><div class="grow">目前顯示的是<b>範例資料</b>，可以先試用各項功能。</div><button class="btn sm" data-act="clear-sample">清除並開始</button></div>`:''}
-  ${homeCashCard(ym)}
   <div class="cal${S.calCol?' col':''}" id="cal"><div class="calnav">
     <div class="cal-pages"><button class="ibtn" data-act="cal-nav" data-d="-1" aria-label="上一頁">${IC.l}</button><button class="ibtn" data-act="cal-nav" data-d="1" aria-label="下一頁">${IC.r}</button></div>
     <button class="cal-toggle" data-act="cal-col" aria-expanded="${!S.calCol}" aria-controls="cal-days"><span>${S.calCol?'展開月曆':'收合月曆'}</span><span aria-hidden="true">${S.calCol?'▾':'▴'}</span></button>
@@ -5397,9 +5394,7 @@ function pageHome(){
     <div class="cal-wd">${wdh}</div><div class="cal-grid" id="cal-days">${calCells()}</div></div>
   <div class="hlist home-recon">
     <div class="home-recon-head"><h2>對帳明細</h2><span class="num">${day.slice(5).replace('-','/')} · ${money(Math.round(dexp))}${dinc?' ／ 收 '+money(Math.round(dinc)):''}</span></div>
-    <div class="home-recon-filters" aria-label="對帳篩選">${[['all','全部帳戶'],['信用卡','信用卡'],['電子支付','電子支付']].map(([k,t])=>`<button class="chip${acctFilter===k?' on':''}" data-act="home-acct-filter" data-k="${k}" aria-pressed="${acctFilter===k}">${t}</button>`).join('')}<button class="chip${proj?' on':''}" data-act="home-proj" aria-label="專案篩選">篩選</button></div>
-    ${proj?`<div class="hint home-proj-active">${esc(proj)} · 專案總額 <span class="num ${tot<0?'neg':'pos'}">${money(Math.round(tot))}</span></div>`:''}
-    ${list.length?homeItems(list):`<div class="empty">${acctFilter!=='all'||proj?'沒有符合篩選的記錄':'這天沒有記錄'}<br><button class="btn pri mt" data-act="add">記一筆</button></div>`}
+    ${list.length?homeItems(list):`<div class="empty">這天沒有記錄<br><button class="btn pri mt" data-act="add">記一筆</button></div>`}
   </div>`;
   return{head,body,cls:'home'};
 }
@@ -5495,11 +5490,6 @@ Object.assign(ACT,{
       row.scrollIntoView({block:'center'});row.classList.remove('jump-hl');void row.offsetWidth;row.classList.add('jump-hl');setTimeout(()=>row.classList.remove('jump-hl'),2600)})},
   'cal-col':()=>{calSet(!S.calCol);S.settings.calOpen=!S.calCol;saveKV('settings').catch(()=>{})},
   'cal-nav':el=>calMove(+el.dataset.d),
-  'home-acct-filter':el=>{S.homeAcctFilter=el.dataset.k;render(true)},
-  'home-proj':()=>{const cur=S.settings.homeProj||'';const projs=D.projs.filter(p=>p&&(p===cur||!projDoneAt(p)));
-    openSheet('首頁顯示',`<div class="list">${['',...projs].map(p=>`<button class="li" data-act="home-proj-set" data-p="${esc(p)}" style="width:100%;text-align:left;border:0;background:none"><div class="grow">${p?esc(p):'全部記錄'}</div>${p===cur?IC.check.replace('<svg','<svg width="18" height="18" style="stroke:var(--accent);fill:none;stroke-width:2"'):''}</button>`).join('')}</div>${cur?`<button class="btn mt" data-act="home-proj-stat" data-p="${esc(cur)}">查看「${esc(cur)}」統計</button>`:''}`)},
-  'home-proj-set':async el=>{S.settings.homeProj=el.dataset.p;await saveKV('settings');closeSheet();render(true)},
-  'home-proj-stat':el=>{closeSheet();push('project',el.dataset.p)},
   notif:()=>{const h=reminders();const splits=inboxSplitSummary(Cloud.inboxSplits);const cl=!window.__ARTIFACT__?`<div class="note" id="notif-inbox-status"><div class="grow">雲端同步：<span data-inbox-cloud>${esc(Cloud.label())}</span><br><small style="display:block">共用 Firestore 收件匣：<span data-inbox-shared>${esc(inboxSharedStatus())}</span></small><small data-inbox-splits aria-live="polite" style="white-space:pre-line"${splits?'':' hidden'}>${esc(splits)}</small>${Object.entries(INBOX_SOURCES).map(([source,label])=>`<small style="display:block">${label}：<span data-inbox-source="${source}">${esc(inboxConnectionStatus(Cloud))}</span></small>`).join('')}<small style="display:block">版本：${esc(window.APP_VER)}</small></div><button class="btn sm" data-act="notif-cloud">設定</button></div>`:'';
     const ph=pendHTML();openSheet('通知',`<div class="stack">${ph}${h||(ph?'':'<div class="empty" style="padding:20px 0">目前沒有待辦提醒</div>')}${recentActivityHTML()}${cl}</div>`);if(cl&&Cloud.online){Cloud.pollInbox()}},
   'notif-cloud':()=>{closeSheet();push('cloud')}
@@ -5931,7 +5921,7 @@ PAGES.home=function(){const r=_pageHome();if(r.body&&S.search.selMode&&!S.stack.
 const _pageSearch=PAGES.search;
 PAGES.search=function(){const r=_pageSearch();r.body=r.body.replace(/<div class="sel-bar">[\s\S]*?<\/div>$/,'')+(S.search.selMode?selBar():'');return r};
 Object.assign(ACT,{
-  'sel-all-view':()=>{const top=S.stack[S.stack.length-1];const list=top&&top.p==='search'?searchRecs():D.live.filter(r=>r.dt===S.day&&!hiddenInList(r)&&homeProjOk(r));list.forEach(r=>S.search.sel.add(r.id));render(true)},
+  'sel-all-view':()=>{const top=S.stack[S.stack.length-1];const list=top&&top.p==='search'?searchRecs():D.live.filter(r=>r.dt===S.day&&!hiddenInList(r));list.forEach(r=>S.search.sel.add(r.id));render(true)},
   'sel-done':()=>{S.search.selMode=false;S.search.sel.clear();render(true)},
   'sel-toggle':el=>{const id=el.dataset.id;const s=S.search.sel;s.has(id)?s.delete(id):s.add(id);el.classList.toggle('sel');const b=document.querySelector('.sel-bar span');if(b)b.textContent='已選 '+s.size+' 筆'}
 });
