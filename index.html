@@ -35,6 +35,9 @@
   --c6:#67C3CE; --c7:#A9BA63; --c8:#C99A78; --c9:#8D97EC; --c10:#EE9B61; --c11:#9AAABA;
   color-scheme:dark;
 }
+/* 收支語意色：預設 支出＝--seal、收入＝--gain；「紅綠對調」(data-swap) 時互換。圖表、圖例、日曆條一律用這兩個 token */
+:root{--exp:var(--seal);--inc:var(--gain)}
+:root[data-swap]{--exp:var(--gain);--inc:var(--seal)}
 *{box-sizing:border-box}
 html,body{background:var(--bg);color:var(--ink);overflow-x:hidden;overscroll-behavior-x:none;overscroll-behavior-y:contain;max-width:100%}
 html{overflow-x:clip}
@@ -241,7 +244,7 @@ details.adv[open] summary{margin-bottom:8px}
 .chart .axc{fill:var(--muted);font:11px var(--sans)}
 .chart .gl{stroke:var(--rule);stroke-width:1}
 .chart .gl0{stroke:var(--muted);stroke-width:1}
-.chart .be{fill:var(--seal)} .chart .bi{fill:var(--gain)} .chart .bh{opacity:1} .chart .bd{opacity:.72}
+.chart .be{fill:var(--exp)} .chart .bi{fill:var(--inc)} .chart .bh{opacity:1} .chart .bd{opacity:.72}
 .chart .ln{fill:none;stroke:var(--accent);stroke-width:2.2}
 .chart .ar{fill:var(--accent);opacity:.12}
 .chart .ln.nw{stroke:#2f6fdb}.chart .md.nw{fill:#2f6fdb}
@@ -255,7 +258,7 @@ details.adv[open] summary{margin-bottom:8px}
 .mlw{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}
 .mlw .mlx,.mlw .mlh{visibility:hidden;pointer-events:none}.mlw.on .mlx,.mlw.on .mlh{visibility:visible}
 .mlw .mlx{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
-.mlw .mlh{fill:var(--paper);stroke-width:2.5}.mlw .mlh.se{stroke:var(--seal)}.mlw .mlh.si{stroke:var(--gain)}.mlw .mlh.sa{stroke:var(--accent)}
+.mlw .mlh{fill:var(--paper);stroke-width:2.5}.mlw .mlh.se{stroke:var(--exp)}.mlw .mlh.si{stroke:var(--inc)}.mlw .mlh.sa{stroke:var(--accent)}
 .mltip{position:absolute;top:0;left:0;z-index:2;pointer-events:none;display:grid;gap:2px;min-width:132px;padding:8px 10px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);box-shadow:var(--shadow);font:13px var(--sans);color:var(--ink);white-space:nowrap}
 .mltip[hidden]{display:none}.mltip b{font-weight:600;font-size:13px}.mltip span{display:flex;align-items:center;gap:6px}.mltip .lgd{margin:0}.mltip .lgd.sa{background:var(--accent)}.mltip em{font-style:normal;margin-left:auto;padding-left:12px}.mltip .mlnet{border-top:1px solid var(--rule);padding-top:3px;margin-top:2px}
 .chart .dl,.chart .dlo{font-family:var(--sans);font-weight:600;pointer-events:none}.chart .dlo{fill:var(--ink)}.chart .dll{fill:none;stroke:var(--muted);stroke-width:.8;pointer-events:none}.chart .dp{font-weight:500}
@@ -307,10 +310,10 @@ ol.steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:13.5px}
 .amtbox{min-width:0;width:100%}
 .amtbox input{width:0}
 .chart .ml{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
-.chart .ml.se{stroke:var(--seal)}.chart .ml.si{stroke:var(--gain)}.chart .ml.sa{stroke:var(--accent)}
-.chart .md{stroke:var(--paper);stroke-width:1.5}.chart .md.se{fill:var(--seal)}.chart .md.si{fill:var(--gain)}.chart .md.sa{fill:var(--accent)}
-.chart .ar2{opacity:.1;stroke:none}.chart .ar2.se{fill:var(--seal)}.chart .ar2.si{fill:var(--gain)}.chart .ar2.sa{fill:var(--accent)}
-.lgd{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:3px;margin:0 4px 0 8px}.lgd.se{background:var(--seal)}.lgd.si{background:var(--gain)}
+.chart .ml.se{stroke:var(--exp)}.chart .ml.si{stroke:var(--inc)}.chart .ml.sa{stroke:var(--accent)}
+.chart .md{stroke:var(--paper);stroke-width:1.5}.chart .md.se{fill:var(--exp)}.chart .md.si{fill:var(--inc)}.chart .md.sa{fill:var(--accent)}
+.chart .ar2{opacity:.1;stroke:none}.chart .ar2.se{fill:var(--exp)}.chart .ar2.si{fill:var(--inc)}.chart .ar2.sa{fill:var(--accent)}
+.lgd{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:3px;margin:0 4px 0 8px}.lgd.se{background:var(--exp)}.lgd.si{background:var(--inc)}
 .tbl{display:grid;font-size:13.5px}
 .tbl .tr{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr));gap:8px;padding:8px 4px;border:0;border-bottom:1px solid var(--rule);background:none;text-align:right;width:100%;align-items:center}
 .tbl .tr>span:first-child{text-align:left;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -601,8 +604,8 @@ body.calc-on #sb{padding-bottom:370px}
 .cstrip .ctile{position:relative}
 .sheet.ed .cstrip{padding:10px 6px 6px}
 .cstrip .cbd.plus{background:#D5D5D8;border:0;color:#8E8E93;font-size:28px;font-weight:300}
-.cstrip .ctile .camt{color:var(--seal);font-weight:500;font-size:13px}
-.sheet.ed[data-k="inc"] .camt{color:var(--gain)}
+.cstrip .ctile .camt{color:var(--exp);font-weight:500;font-size:13px}
+.sheet.ed[data-k="inc"] .camt{color:var(--inc)}
 .cstrip .cx{position:absolute;top:-4px;right:2px;width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--paper);font-size:14px;line-height:20px;text-align:center}
 .sheet.ed .sb{padding-top:10px!important}
 .sheet.ed .mtabs{margin-top:-10px;margin-bottom:8px}
@@ -855,7 +858,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.19';
+window.APP_VER='v4.0.20';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
