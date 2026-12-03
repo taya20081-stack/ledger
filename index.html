@@ -74,7 +74,9 @@ button{cursor:pointer}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--paper);border-top:1px solid var(--rule);display:grid;grid-template-columns:repeat(5,1fr);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
 .tab{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-xs);color:var(--muted);padding:4px 0;letter-spacing:.04em}
 .tab svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.tab.on{color:var(--accent-t)}
+.tab[data-v]{min-height:44px;margin-inline:3px;border-radius:var(--r-md);justify-content:center}
+.tab[data-v].on{color:var(--accent-ink);background:var(--accent);font-weight:700}
+.tab[data-v].on svg{stroke-width:2.2}
 .tab.add{color:var(--accent-ink)}
 .tab.add span.plus{width:48px;height:48px;margin-top:-18px;border-radius:var(--r-lg);background:var(--accent);display:grid;place-items:center;box-shadow:var(--shadow)}
 .tab.add svg{stroke:var(--accent-ink);stroke-width:2.4}
@@ -2332,7 +2334,7 @@ function pageMore(){
   const it=(p,t,s)=>`<button class="li" data-act="push" data-p="${p}"><div class="grow"><div>${t}</div><small>${s}</small></div><span class="chev">${IC.chev}</span></button>`;
   const debtN=debtSummary().filter(x=>Math.abs(x.v)>0.004&&!debtStopped(x)).length;
   const bk=S.settings.lastBackup?new Date(S.settings.lastBackup).toLocaleString('zh-TW',{hour12:false}):'從未備份';
-  return{head:`<h1>更多</h1>`,body:`${!window.__ARTIFACT__?`<div class="grp" style="margin-top:0"><div class="list">${it('cloud','雲端同步','<span id="cloud-label">'+esc(Cloud.label())+'</span>')}${it('backup','備份與同步',bkSub())}</div></div>`:`<div class="grp" style="margin-top:0"><div class="list">${it('backup','備份與同步',bkSub())}</div></div>`}<div class="grp"><div class="list">${it('cats','分類管理',S.cats.exp.length+' 個支出主類別 · '+S.cats.inc.length+' 個收入主類別')}</div></div><div class="grp"><div class="list">${it('debts','應收應付',debtN+' 筆未結清')}${it('rules','週期與分期',S.rules.filter(r=>r.fq!=='I'&&r.on).length+' 個週期 · '+S.rules.filter(r=>r.fq==='I').length+' 個分期')}${it('budget','預算',S.budgets.total?'每月 '+money(S.budgets.total):'尚未設定')}${it('projects','專案',D.projs.length+' 個專案')}${it('search','搜尋與批次編輯','名稱、商家、描述、專案、金額')}</div></div>
+  return{head:`<h1>更多</h1>`,body:`${!window.__ARTIFACT__?`<div class="grp" style="margin-top:0"><div class="list">${it('cloud','雲端同步','<span id="cloud-label">'+esc(Cloud.label())+'</span>')}${it('backup','備份與同步',bkSub())}</div></div>`:`<div class="grp" style="margin-top:0"><div class="list">${it('backup','備份與同步',bkSub())}</div></div>`}<div class="grp"><div class="list">${it('cats','分類管理',S.cats.exp.length+' 個支出主類別 · '+S.cats.inc.length+' 個收入主類別')}</div></div><div class="grp"><div class="list">${it('debts','應收應付',debtN+' 筆未結清')}${it('rules','週期與分期',S.rules.filter(r=>r.fq!=='I'&&r.on).length+' 個週期 · '+S.rules.filter(r=>r.fq==='I').length+' 個分期')}${it('budget','預算',S.budgets.total?'每月 '+money(S.budgets.total):'尚未設定')}${it('projects','專案',D.projs.length+' 個專案')}</div></div>
   <div class="grp"><div class="list">${it('rates','匯率','更新：'+(S.rates.at||'—'))}${it('settings','設定','推播提醒、主題、統計排除分類、清除資料')}</div></div>
   <div class="hint mt">共 ${D.live.length.toLocaleString()} 筆記錄 · ${S.accts.length} 個帳戶${DB.mem?' · <b class="neg">此環境無法永久儲存</b>':''}</div><div class="appver">存摺記帳 ${window.APP_VER||''}</div>`};
 }
@@ -2453,7 +2455,11 @@ function render(keepScroll){
   main.className='shell'+(pg.cls?' '+pg.cls:'')+(pg.footer?' has-save-bar':'');
   main.innerHTML=`<header class="top">${back?`<button class="ibtn" data-act="back" aria-label="返回">${IC.back}</button>`:''}${pg.head}</header>${pg.body}${pg.footer?saveBar(pg.footer,'page-save-bar'):''}`;
   if(pg.footer)positionPageSaveBar();
-  document.querySelectorAll('.tab[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===S.view&&!top));
+  document.querySelectorAll('.tab[data-v]').forEach(b=>{
+    const active=b.dataset.v===S.view;b.classList.toggle('on',active);
+    if(active)b.setAttribute('aria-current',top?'location':'page');
+    else b.removeAttribute('aria-current');
+  });
   if(keepScroll)window.scrollTo(0,y);
 }
 function positionPageSaveBar(){
@@ -6607,7 +6613,7 @@ PAGES.more=function(){
     +grp('資產',it('market','📈','投資市值',`更新日期 ${esc(mktDate())}<br>總計 ${money(Math.round(mt))}`)+it('goals','🎯','存錢目標',G.length?G.length+' 個目標':'設定目標金額與期限')+it('debts','🤝','應收應付',debtN+' 筆未結清'))
     +grp('記帳設定',it('cats','🗂️','分類管理',S.cats.exp.length+' 個支出主類別 · '+S.cats.inc.length+' 個收入主類別')+it('rules','🔁','週期與分期',S.rules.filter(r=>r.fq!=='I'&&r.on).length+' 個週期 · '+S.rules.filter(r=>r.fq==='I').length+' 個分期')+it('budget','💰','預算',S.budgets.total?'每月 '+money(S.budgets.total):'尚未設定')+it('projects','📁','專案',D.projs.length+' 個專案'))
     +grp('自動化',it('notify','🔔','推播提醒',n?'已開啟 · '+n+' 台裝置':'繳款日、扣款前一天提醒'))
-    +grp('其他',it('search','🔍','搜尋與批次編輯','名稱、商家、描述、專案、金額')+it('rates','💱','匯率','更新：'+(S.rates.at||'—'))+it('settings','⚙️','設定','主題、統計排除分類、清除資料'))
+    +grp('其他',it('rates','💱','匯率','更新：'+(S.rates.at||'—'))+it('settings','⚙️','設定','主題、統計排除分類、清除資料'))
     +`<div class="hint mt">共 ${D.live.length.toLocaleString()} 筆記錄 · ${S.accts.length} 個帳戶${DB.mem?' · <b class="neg">此環境無法永久儲存</b>':''}</div><div class="appver">存摺記帳 ${window.APP_VER||''}</div>`};
 };
 </script>
