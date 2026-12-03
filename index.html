@@ -60,6 +60,7 @@ button{cursor:pointer}
 
 /* header */
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);display:flex;align-items:center;gap:8px;padding-block:12px 10px;min-height:56px}
+.top .hnav{flex:none;min-width:0}
 .top h1{margin:0;font:600 var(--fs-xl)/1.2 var(--serif);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-wrap:balance}
 .ibtn{border:0;background:transparent;width:38px;height:38px;border-radius:var(--r-md);display:grid;place-items:center;color:var(--ink);flex:none}
 .ibtn:hover{background:var(--paper2)}
@@ -321,8 +322,9 @@ ol.steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:var(--fs-sm)}
 .chart .ar2{opacity:.1;stroke:none}.chart .ar2.se{fill:var(--exp)}.chart .ar2.si{fill:var(--inc)}.chart .ar2.sa{fill:var(--accent)}
 .lgd{display:inline-block;width:14px;height:3px;border-radius:var(--r-sm);vertical-align:3px;margin:0 4px 0 8px}.lgd.se{background:var(--exp)}.lgd.si{background:var(--inc)}
 .tbl{display:grid;font-size:var(--fs-sm)}
-.tbl .tr{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr));gap:8px;padding:8px 4px;border:0;border-bottom:1px solid var(--rule);background:none;text-align:right;width:100%;align-items:center}
+.tbl .tr{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(max-content,1fr));gap:8px;padding:8px 4px;border:0;border-bottom:1px solid var(--rule);background:none;text-align:right;width:100%;align-items:center}
 .tbl .tr>span:first-child{text-align:left;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tbl.wk .tr{grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(max-content,1fr));gap:6px}   /* 週列的日期範圍較長，避免被截成「11/30–12/...」 */
 .tbl .th{font-size:var(--fs-xs);color:var(--muted);letter-spacing:.06em}
 .tbl button.tr{cursor:pointer}.tbl button.tr:hover{background:var(--paper2)}
 .minibar{position:absolute;left:0;bottom:-6px;height:2px;background:var(--seal);opacity:.5;border-radius:var(--r-sm)}
@@ -865,7 +867,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.1';
+window.APP_VER='v5.0.2';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -889,6 +891,8 @@ function fmt(v,cur='TWD',sign=false){
   return pre+s;
 }
 const money=(v,cur='TWD',sign)=>{const f=fmt(v,cur,sign);const c=f[0]==='-'||f[0]==='+'?f[0]:'';return c+(cur==='TWD'?'$':cur+' ')+(c?f.slice(1):f)};
+function axNum(v){v=Math.round(v);const a=Math.abs(v);if(a>=1e8&&a%1e8===0)return(v/1e8).toLocaleString('zh-TW')+'億';if(a>=1e4&&a%1e4===0)return(v/1e4).toLocaleString('zh-TW')+'萬';return v.toLocaleString('zh-TW')}   // 圖表刻度：一律整數（不出現小數點）
+function ctrNum(v){const a=Math.abs(v);return a>=1e6?Math.round(v/1e4).toLocaleString('zh-TW')+'萬':Math.round(v).toLocaleString('zh-TW')}
 function shortNum(v){const a=Math.abs(v);if(a>=1e8)return(+(v/1e8).toFixed(1))+'億';if(a>=1e4)return(+(v/1e4).toFixed(1))+'萬';return Math.round(v).toLocaleString('zh-TW')}
 function evalAmt(src){
   let s=String(src??'').replace(/[,\s$]/g,'').replace(/[×xX]/g,'*').replace(/÷/g,'/').replace(/＋/g,'+').replace(/－/g,'-');
@@ -1671,7 +1675,7 @@ const stamp=()=>{const d=new Date();return d.getFullYear()+p2(d.getMonth()+1)+p2
 
 function backupObj(){return{app:'passbook-ledger',ver:1,exported:new Date().toISOString(),accts:S.accts,cats:S.cats,budgets:S.budgets,rules:S.rules,tpls:S.tpls,rates:S.rates,sellers:S.sellers,settings:{...S.settings},recs:S.recs}}
 async function exportJSON(){
-  const ok=await saveFile('記帳備份-'+stamp()+'.json','application/json',JSON.stringify(backupObj()));
+  const ok=await saveFile('記帳備份.json','application/json',JSON.stringify(backupObj()));
   if(ok){S.settings.lastBackup=Date.now();await saveKV('settings');toast('已匯出備份');render()}
 }
 async function importJSON(mode){
@@ -1847,7 +1851,7 @@ function dayGroups(list,ctx,limit){
 }
 
 /* ================= charts ================= */
-function niceStep(max,n=4){if(max<=0)return 1;const raw=max/n;const p=Math.pow(10,Math.floor(Math.log10(raw)));const f=raw/p;return(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p}
+function niceStep(max,n=4){if(max<=0)return 1;const raw=max/n;const p=Math.pow(10,Math.floor(Math.log10(raw)));const f=raw/p;const ok25=p>=10&&p!==1e4&&p!==1e8;return Math.max(1,(f<=1?1:f<=2?2:f<=2.5&&ok25?2.5:f<=5?5:10)*p)}   // 刻度一律整數（2.5 只在不產生小數時使用）
 function barChart(labels,series,hi){
   const W=640,H=210,L=50,R=6,T=10,B=26;const all=series.flatMap(s=>s.vals);const max=Math.max(0,...all);const step=niceStep(max);const top=Math.max(step,Math.ceil(max/step)*step);
   const y=v=>T+(H-T-B)*(1-v/top);const gw=(W-L-R)/labels.length;const bw=Math.max(3,Math.min(16,(gw-6)/series.length));
@@ -1923,7 +1927,7 @@ function donut(segs,total,label,center){
       if(o.nm)lab+=`<text class="dlo" data-l="${esc(o.p.s.n)}" x="${tx.toFixed(1)}" y="${(o.y-1.5).toFixed(1)}" text-anchor="${an}" font-size="${o.nm.fs.toFixed(1)}">${esc(o.nm.txt)}</text><text class="dlo dp" data-l="${esc(o.p.s.n)}" x="${tx.toFixed(1)}" y="${(o.y+9).toFixed(1)}" text-anchor="${an}" font-size="9">${o.pct}</text>`;
       else lab+=`<text class="dlo dp" data-l="${esc(o.p.s.n)}" x="${tx.toFixed(1)}" y="${(o.y+3.5).toFixed(1)}" text-anchor="${an}" font-size="9">${o.pct}</text>`}}
   /* 圓心：名稱＋總額；有 center 時點圓心＝返回上一層（不顯示文字） */
-  let mid=`<text class="dcs" x="80" y="77" text-anchor="middle">${esc(label)}</text><text class="dct" x="80" y="93" text-anchor="middle">${shortNum(total)}</text>`;
+  let mid=`<text class="dcs" x="80" y="77" text-anchor="middle">${esc(label)}</text><text class="dct" x="80" y="93" text-anchor="middle">${ctrNum(total)}</text>`;
   if(center)mid+=`<circle class="dc" cx="80" cy="80" r="32" data-act="${center}" role="button" aria-label="返回上一層"><title>返回上一層</title></circle>`;
   return`<svg class="chart ring donut-i" viewBox="-40 -22 240 190" role="img" aria-label="${esc(label)}分布圖">${g}${hit}${lab}${mid}</svg>`;
 }
@@ -2008,23 +2012,23 @@ function comboChart(labels,exp,inc,nw){
   return`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="收支與淨資產走勢">${g}</svg>`;
 }
 /* 帳戶頁上下兩張圖共用的 X 軸標籤：依標籤寬度算最小間距，從最右（最後一筆）往左等距挑選，最後一個一定顯示；超出右緣時靠右貼齊 */
-function acctXLabels(labels,L,R,W,y){
-  const n=labels.length,gw=(W-L-R)/n,cw=c=>c.charCodeAt(0)>255?13.5:7.9,wd=labels.map(t=>[...t].reduce((a,c)=>a+cw(c),0)),mw=Math.max(...wd,1);
+function acctXLabels(labels,L,R,W,y,ln){
+  const n=labels.length,gw=ln?(n>1?(W-L-R)/(n-1):W):(W-L-R)/n,cw=c=>c.charCodeAt(0)>255?13.5:7.9,wd=labels.map(t=>[...t].reduce((a,c)=>a+cw(c),0)),mw=Math.max(...wd,1);
   let k=1;while(k<n&&k*gw<mw+8)k++;
-  let g='';for(let i=n-1;i>=0;i-=k){const cx=L+gw*i+gw/2,hw=wd[i]/2;const x=Math.min(Math.max(cx,hw+1),W-hw-1);g+=`<text class="axs" x="${x.toFixed(1)}" y="${y}" text-anchor="middle">${esc(labels[i])}</text>`}
+  let g='';for(let i=n-1;i>=0;i-=k){const cx=ln?(n>1?L+gw*i:L+(W-L-R)/2):L+gw*i+gw/2,hw=wd[i]/2;const x=Math.min(Math.max(cx,hw+1),W-hw-1);g+=`<text class="axs" x="${x.toFixed(1)}" y="${y}" text-anchor="middle">${esc(labels[i])}</text>`}
   return g}
 function acctBarsSvg(labels,exp,inc){
-  const W=340,H=150,L=48,R=8,T=8,B=22;const bmax=Math.max(1,...exp,...inc);const step=niceStep(bmax);const top=Math.max(step,Math.ceil(bmax/step)*step);
+  const W=340,H=150,L=52,R=8,T=8,B=22;const bmax=Math.max(1,...exp,...inc);const step=niceStep(bmax);const top=Math.max(step,Math.ceil(bmax/step)*step);
   const yb=v=>T+(H-T-B)*(1-v/top);const n=labels.length,gw=(W-L-R)/n,bw=Math.max(2,Math.min(10,(gw-3)/2));
-  let g='';for(let v=0;v<=top+1e-9;v+=step)g+=`<line class="${v===0?'gl0':'gl'}" x1="${L}" x2="${W-R}" y1="${yb(v)}" y2="${yb(v)}"/><text class="axs" x="${L-5}" y="${yb(v)+4}" text-anchor="end">${shortNum(v)}</text>`;
+  let g='';for(let v=0;v<=top+1e-9;v+=step)g+=`<line class="${v===0?'gl0':'gl'}" x1="${L}" x2="${W-R}" y1="${yb(v)}" y2="${yb(v)}"/><text class="axs" x="${L-5}" y="${yb(v)+4}" text-anchor="end">${axNum(v)}</text>`;
   labels.forEach((lb,i)=>{const cx=L+gw*i+gw/2;
     g+=`<rect class="be" x="${cx-bw-.5}" y="${yb(exp[i])}" width="${bw}" height="${Math.max(0,yb(0)-yb(exp[i]))}" rx="1.5"><title>${esc(lb)} 支出 ${fmt(exp[i])}</title></rect><rect class="bi" x="${cx+.5}" y="${yb(inc[i])}" width="${bw}" height="${Math.max(0,yb(0)-yb(inc[i]))}" rx="1.5"><title>${esc(lb)} 收入 ${fmt(inc[i])}</title></rect>`;
   });g+=acctXLabels(labels,L,R,W,H-5);
   return`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="收支走勢">${g}</svg>`}
 function acctNwSvg(labels,nw){
-  const W=340,H=120,L=48,R=8,T=10,B=22;let lo=Math.min(...nw),hi=Math.max(...nw);if(lo===hi){lo-=1;hi+=1}const pad=(hi-lo)*.1;lo-=pad;hi+=pad;
+  const W=340,H=120,L=52,R=8,T=10,B=22;let lo=Math.min(...nw),hi=Math.max(...nw);if(lo===hi){lo-=1;hi+=1}const pad=(hi-lo)*.1;lo-=pad;hi+=pad;
   const yn=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));const n=labels.length,gw=(W-L-R)/n;let g='';
-  for(let k=0;k<=2;k++){const v=lo+(hi-lo)*k/2;g+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${yn(v)}" y2="${yn(v)}"/><text class="axs" x="${L-5}" y="${yn(v)+4}" text-anchor="end">${shortNum(v)}</text>`}
+  {const st=niceStep(hi-lo,2);for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)g+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${yn(v)}" y2="${yn(v)}"/><text class="axs" x="${L-5}" y="${yn(v)+4}" text-anchor="end">${axNum(v)}</text>`}
   g+=acctXLabels(labels,L,R,W,H-5);
   const pts=nw.map((v,i)=>(L+gw*i+gw/2).toFixed(1)+','+yn(v).toFixed(1));
   g+=`<path class="ln nw" d="M${pts.join(' L')}"/>`;nw.forEach((v,i)=>{g+=`<circle class="md nw" cx="${L+gw*i+gw/2}" cy="${yn(v)}" r="${i===n-1?4:2.2}"><title>${esc(labels[i])} 淨資產 ${fmt(v)}</title></circle>`});
@@ -4565,11 +4569,11 @@ function sumBuckets(bks,pred){
   res.forEach(x=>{x.exp=Math.round(x.exp);x.inc=Math.round(x.inc)});return res;
 }
 function multiLine(labels,series,tips,unit){
-  const W=640,H=220,L=52,R=12,T=12,B=28;const all=series.flatMap(s=>s.vals);let lo=Math.min(0,...all),hi=Math.max(1,...all);
+  const W=320,H=200,L=54,R=10,T=12,B=28;const all=series.flatMap(s=>s.vals);let lo=Math.min(0,...all),hi=Math.max(1,...all);
   const step=niceStep(hi-lo);lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step||step;
   const n=labels.length;const x=i=>L+(W-L-R)*(n<2?0.5:i/(n-1));const y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
-  let g='';for(let v=lo;v<=hi+1e-9;v+=step)g+=`<line class="${Math.abs(v)<1e-9?'gl0':'gl'}" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L-6}" y="${y(v)+4}" text-anchor="end">${shortNum(v)}</text>`;
-  const every=Math.ceil(n/8);labels.forEach((lb,i)=>{if(i%every===0||i===n-1)g+=`<text class="axc" x="${x(i)}" y="${H-8}" text-anchor="middle">${esc(lb)}</text>`});
+  let g='';for(let v=lo;v<=hi+1e-9;v+=step)g+=`<line class="${Math.abs(v)<1e-9?'gl0':'gl'}" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text class="axs" x="${L-6}" y="${y(v)+5}" text-anchor="end">${axNum(v)}</text>`;
+  g+=acctXLabels(labels,L,R,W,H-6,1);
   for(const s of series){const pts=s.vals.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1));
     if(s.area)g+=`<path class="ar2 ${s.cls}" d="M${x(0)},${y(Math.max(lo,0))} L${pts.join(' L')} L${x(n-1)},${y(Math.max(lo,0))} Z"/>`;
     g+=`<path class="ml ${s.cls}" d="M${pts.join(' L')}"/>`;
@@ -4704,7 +4708,7 @@ function pageStats(){
   let table='';const g=allTime?null:(mode==='C'?autoGran(R):SUB_G[mode]);
   if(g){const bk=bucketsIn(R,g).filter(b=>b.from<=td);const bs=sumBuckets(bk,pred);
     const gname={D:'每日',W:'每週',M:'每月',Y:'每年'}[g];const rows=bk.map((b,i)=>({b,s:bs[i]})).reverse();const mx=Math.max(1,...bs.map(s=>st.kind==='exp'?s.exp:s.inc));
-    table=`<div class="card"><h3>${gname}統計<small>${bk.length} 個${g==='D'?'日':g==='W'?'週':g==='M'?'月':'年'}・點列可展開</small></h3><div class="tbl"><div class="tr th"><span>${g==='D'?'日期':g==='W'?'週':'期間'}</span><span>支出</span><span>收入</span><span>結餘</span></div>${rows.map(({b,s})=>{const v=st.kind==='exp'?s.exp:s.inc;
+    table=`<div class="card"><h3>${gname}統計<small>${bk.length} 個${g==='D'?'日':g==='W'?'週':g==='M'?'月':'年'}・點列看該期</small></h3><div class="tbl${g==='W'?' wk':''}"><div class="tr th"><span>${g==='D'?'日期':g==='W'?'週':'期間'}</span><span>支出</span><span>收入</span><span>結餘</span></div>${rows.map(({b,s})=>{const v=st.kind==='exp'?s.exp:s.inc;
       return`<button class="tr" data-act="stat-goto" data-m="${g}" data-a="${b.anchor<b.from?b.from:b.anchor}"><span class="num">${g==='D'?b.from.slice(5).replace('-','/')+' '+wd(b.from):g==='W'?b.from.slice(5).replace('-','/')+'–'+b.to.slice(5).replace('-','/'):b.short}<i class="minibar" style="width:${(v/mx*100).toFixed(1)}%"></i></span><span class="num neg">${s.exp?fmt(s.exp):'–'}</span><span class="num pos">${s.inc?fmt(s.inc):'–'}</span><span class="num">${s.exp||s.inc?fmt(s.inc-s.exp,'TWD',true):'–'}</span></button>`}).join('')}</div></div>`}
   let nw='';if(!dr){const nwL=[],nwV=[];const end=td.slice(0,7);const months=[];for(let i=23;i>=0;i--)months.push(shiftYM(end,-i));
     let base=S.accts.reduce((s,a)=>s+(a.init||0)*rateOf(a.cur),0);const asc=D.live.slice().reverse();let j=0;
@@ -4715,10 +4719,11 @@ function pageStats(){
   const showList=mode==='D'||dr;const dimName=DIML[dim]||'分類';
   const pieLabel=dr?dr.v:(st.kind==='exp'?'支出':'收入');
   const groupTitle=dr?(dr.dim==='cat'?'小項目':'大項目')+'分布':'依'+dimName;
-  return{back:dr?1:0,head:`<h1>${dr?esc(dr.v):'統計'}</h1>`,
+  const navTop=!dr&&!allTime&&mode!=='C';   // 月份列放標題右側（自訂區間的兩個日期欄太寬，維持在內容區）
+  return{back:dr?1:0,head:`<h1>${dr?esc(dr.v):'統計'}</h1>${navTop?`<div class="hnav">${nav}</div>`:''}`,
     body:`<div class="stack stctl"><div class="toolbar sx"><div class="seg"><button class="${st.kind==='exp'?'on':''}" data-act="stat-kind" data-k="exp">支出</button><button class="${st.kind==='inc'?'on':''}" data-act="stat-kind" data-k="inc">收入</button></div>${allTime?'':`<div class="seg">${MODES.map(([k,l])=>`<button class="${mode===k?'on':''}" data-act="stat-mode" data-k="${k}">${l}</button>`).join('')}</div>`}</div>
     ${projScope?`<div class="toolbar"><span class="lbl">專案範圍</span><div class="seg"><button class="${allTime?'on':''}" data-act="stat-pall" data-k="1">全部期間</button><button class="${allTime?'':'on'}" data-act="stat-pall" data-k="0">依上方期間</button></div></div>`:''}
-    ${allTime?'':`<div class="toolbar">${nav}</div>${quick}`}
+    ${allTime?'':`${navTop?'':`<div class="toolbar">${nav}</div>`}${quick}`}
     <div class="toolbar sel2">${dr?'':`<label class="stsel"><span class="lbl">分組</span><select class="in" id="st-dim" aria-label="分組">${DIMS.map(([k,l])=>`<option value="${k}" ${dim===k?'selected':''}>${l}</option>`).join('')}</select></label>`}<label class="stsel"><span class="lbl">商家</span><select class="in" id="st-sh" data-stsh="1" aria-label="商家"><option value="">全部商家</option><option value="__none__" ${st.sh==='__none__'?'selected':''}>其他（未填商家）</option>${shopList().map(([n,c])=>`<option value="${esc(n)}" ${st.sh===n?'selected':''}>${esc(n)}（${c}）</option>`).join('')}</select></label></div></div>
     <div class="card"><div class="kv"><div><div class="lbl">${!dr&&dim==='proj'?'專案'+(st.kind==='exp'?'總支出':'總收入'):!dr&&omitMissing?'有填'+dimName+'的'+(st.kind==='exp'?'支出':'收入'):st.kind==='exp'?'總支出':'總收入'}</div><div class="v num" style="font-size:var(--fs-xl)">${money(total)}</div></div>${allTime?(spanF?`<div><div class="lbl">期間</div><div class="v num" style="font-size:var(--fs-sm)">${spanF.replace(/-/g,'/')}<br>– ${spanT.replace(/-/g,'/')}</div></div>`:''):mode!=='D'?`<div><div class="lbl">日平均</div><div class="v num">${money(Math.round(total/elapsed))}</div></div>`:''}${chg!=null?`<div><div class="lbl">比上一期</div><div class="v num ${chg>0===(st.kind==='exp')?'neg':'pos'}">${chg>0?'+':''}${(chg*100).toFixed(1)}%</div></div>`:''}<div><div class="lbl">筆數</div><div class="v num">${recs.length}</div></div>${!dr&&dim!=='cat'?`<div><div class="lbl">${dimName}數</div><div class="v num">${arr.filter(([n])=>!isNone(n)).length}</div></div>`:''}</div>
     ${arr.length?`<h3 style="margin:14px 0 0;font:600 var(--fs-sm) var(--serif)">${groupTitle}</h3>${chartBlock(donut(segs,Math.round(gtotal),pieLabel,dr?'back':''),legend,arr.length)}`:`<div class="empty">${projScope&&!dr?'沒有設定專案的記錄。記帳時在「專案」欄填名稱即可，例如「202610 日本沖繩」。':'這段期間沒有資料'}</div>`}
@@ -6117,7 +6122,7 @@ function pageNotify(){const c=ntfCfg();const subs=S.settings.pushSubs||[];const 
    <div class="btns"><button class="btn pri" data-act="ntf-on">開啟這台裝置的推播</button>${subs.length?'<button class="btn" data-act="ntf-off">關閉</button><button class="btn" data-act="ntf-sync">立即更新排程</button>':''}</div>
    <div class="hint">iPhone 需 iOS 16.4 以上，而且要從「主畫面」上的 App 圖示打開才能開啟通知。已登記 ${subs.length} 台裝置。</div></div>
   <div class="card stack">${tg('card','信用卡繳款','繳款日前 3 天與當天早上 9 點，提醒待繳金額（繳清後就不會再提醒）。')}${tg('rule','週期、分期扣款','扣款前一天晚上 8 點提醒。')}${tg('pend','待入帳、尾款到期','到期當天早上 9 點提醒。')}</div>
-  <div class="grp"><div class="grph"><span>接下來的提醒</span><span>${items.length}</span></div><div class="list">${items.slice(0,15).map(x=>`<div class="li"><div class="grow"><div>${esc(x.t)}</div><small class="num">提醒 ${x.at.slice(5).replace('-','/').replace('T',' ')} · ${esc(x.b)}</small></div></div>`).join('')||'<div class="empty">未來 30 天沒有提醒</div>'}</div>
+  <div class="grp"><div class="grph"><span>未來 30 天的提醒</span><span>${items.length}</span></div><div class="list">${items.map(x=>`<div class="li"><div class="grow"><div>${esc(x.t)}</div><small class="num">提醒 ${x.at.slice(5).replace('-','/').replace('T',' ')} · ${esc(x.b)}</small></div></div>`).join('')||'<div class="empty">未來 30 天沒有提醒</div>'}</div>
   <div class="hint">提醒由 GitHub 每 3 小時檢查一次發送（09、12、15、18、21 點…），可能晚幾分鐘到幾十分鐘。打開 App 時會自動更新排程。</div></div>`}}
 PAGES.notify=pageNotify;
 {const _more2=PAGES.more;PAGES.more=function(){const r=_more2();const n=(S.settings.pushSubs||[]).length;
