@@ -855,7 +855,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.19';
+window.APP_VER='v4.0.20';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4204,10 +4204,11 @@ function parseInvoice(left,right){
   const cols=[];for(let i=77;i<left.length&&cols.length<5;i++)if(left[i]===58)cols.push(i);
   let enc='1',inQR=0,cnt=0,items=[];
   if(cols.length>=5){const f=L.slice(cols[0]+1,cols[4]).split(':');inQR=+f[1]||0;cnt=+f[2]||0;enc=f[3]||'1';
-    let txt=decodeItems(left.slice(cols[4]+1),enc);
-    if(right&&right.length>2)txt+=':'+decodeItems(right.slice(2),enc);
-    const tk=txt.split(':').map(x=>x.trim());
-    for(let i=0;i+2<tk.length+1;i+=3){const n=tk[i],q=parseFloat(tk[i+1]),pr=parseFloat(tk[i+2]);if(!n)continue;if(!isFinite(q)||!isFinite(pr))continue;items.push({n,q,p:pr,amt:r2(q*pr)})}}
+    // 左右 QR 各自切欄位並去掉結尾冒號，再接起來（原本直接補 ':' 會在左 QR 以冒號結尾時多出空欄位，右 QR 的品項全部錯位遺失）
+    const toks=t=>{const a=t.split(':').map(x=>x.trim());while(a.length&&a[a.length-1]==='')a.pop();return a};
+    const tk=toks(decodeItems(left.slice(cols[4]+1),enc));
+    if(right&&right.length>2)tk.push(...toks(decodeItems(right.slice(2),enc)));
+    for(let i=0;i+2<tk.length;i+=3){const n=tk[i],q=parseFloat(tk[i+1]),pr=parseFloat(tk[i+2]);if(!n)continue;if(!isFinite(q)||!isFinite(pr))continue;items.push({n,q,p:pr,amt:r2(q*pr)})}}
   return{no,dt,total,pre,buyer:buyer==='00000000'?'':buyer,seller,enc,inQR,cnt,items,needRight:cnt>inQR&&!right};
 }
 function decodeFromCanvas(jsQR,ctx,w,h){
