@@ -865,7 +865,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v4.0.23';
+window.APP_VER='v4.0.25';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4335,7 +4335,7 @@ function renderInvoiceReview(){
   const K=v.kind||'exp';
   sb.innerHTML=`${v.ocr?`<div class="note" style="flex-wrap:wrap"><div class="grow">已從照片辨識出 <b>${v.lines.length}</b> 項，請逐項確認品名、金額與分類；不對的可以直接改，不要的取消勾選。</div><div class="btns" style="width:100%;margin-top:6px"><button class="btn sm" data-act="rc-cam">重拍</button><button class="btn sm" data-act="rc-lib">改選相簿照片</button><button class="btn sm" data-act="rc-text-open">看辨識文字</button></div></div>`:''}${v.no?'':`<div class="seg"><button class="${K==='exp'?'on':''}" data-act="inv-kind" data-k="exp">支出</button><button class="${K==='inc'?'on':''}" data-act="inv-kind" data-k="inc">收入</button></div>`}${v.dup?'<div class="note alert"><div class="grow">這張發票<b>已經記錄過</b>，再存一次會重複。</div></div>':''}
   <div class="kv">${v.no?`<div><div class="lbl">發票日期</div><div class="v num">${v.dt.replace(/-/g,'/')}</div></div>`:''}<div><div class="lbl">總計</div><div class="v num">${money(v.total)}</div></div>${v.seller?`<div><div class="lbl">賣方統編</div><div class="v num">${esc(v.seller)}</div></div>`:''}<div><div class="lbl">品項</div><div class="v num">${v.lines.length}${v.cnt>v.lines.length?' / '+v.cnt:''}</div></div></div>
-  ${v.cnt>v.lines.length?`<div class="hint">QR 只記載 ${v.lines.length} 項（共 ${v.cnt} 項），未讀到的品項以差額處理。</div>`:''}
+  ${v.cnt>v.lines.length?`<div class="hint">QR 只記載 ${v.lines.length} 項（共 ${v.cnt} 項），未讀到的品項以差額處理。品項不完整，可改用電子發票 App 的明細截圖，回到記帳頁按「掃明細」補齊。</div>`:''}
   <div class="grid2"><label class="field"><span>日期</span><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="iv-dt" data-iv="dt" value="${v.dt}"></label><div class="field"><span>時間</span>${twButton(v.tm,'in num','invoice')}</div></div>
   <label class="field"><span>${K==='inc'?'來源／商家':'商家'}${v.shop||!v.no?'':'（第一次掃這家，填一次之後會記住）'}</span><input class="in" id="iv-sh" data-iv="shop" list="dl-shops" value="${esc(v.shop)}" placeholder="${K==='inc'?'例如：公司名稱（選填）':'例如：全聯、7-ELEVEN'}"></label>
   <label class="field"><span>帳戶</span><select class="in" id="iv-a" data-iv="a">${acctOptions(v.a)}</select></label>
@@ -4383,7 +4383,7 @@ Object.assign(ACT,{
 /* ---------- 明細表（無 QR）：iPhone「掃描文字」或貼上文字 → 解析品名與金額 ---------- */
 const RC_SKIP=/小計|合計|總計|總額|應收|應付|實收|找零|找錢|現金|信用卡|悠遊|一卡通|街口|line ?pay|全支付|載具|統一編號|統編|發票|收據|日期|時間|序號|機號|收銀|店號|電話|地址|營業稅|稅額|稅率|訂單|會員|點數|紅利|餘額|謝謝|歡迎|退換|交易|明細|品名|數量|單價|金額|tel|total|subtotal|change|cash|visa|master/i;
 const RC_TOTAL=/總計|合計|應付|應收|實付|total/i;
-const numTok=t=>{const c=String(t).replace(/[TXtx*元]+$/,'').replace(/^\$/,'').replace(/−/,'-');return/^-?\d{1,3}(,\d{3})+(\.\d+)?$|^-?\d+(\.\d+)?$/.test(c)?parseFloat(c.replace(/,/g,'')):null};
+const numTok=t=>{const c=String(t).replace(/[TXtx*元]+$/,'').replace(/^(-?)\$/,'$1').replace(/−/,'-');return/^-?\d{1,3}(,\d{3})+(\.\d+)?$|^-?\d+(\.\d+)?$/.test(c)?parseFloat(c.replace(/,/g,'')):null};
 function parseReceiptText(txt){
   const lines=String(txt||'').replace(/\r/g,'').split('\n').map(l=>l.replace(/[\t　]+/g,' ').replace(/\s+/g,' ').split(' ').filter(t=>!/^-?\d+(\.\d+)?%$/.test(t)).join(' ').trim()).filter(l=>l&&!/^\d{1,2}月$|^\d{4}(年)?$|^\d{4}[\/-]\d{1,2}([\/-]\d{1,2})?$/.test(l));
   let total=null;const items=[];const names=[],nums=[];
@@ -4391,13 +4391,13 @@ function parseReceiptText(txt){
     if(RC_TOTAL.test(l)){const ns=l.split(' ').map(numTok).filter(x=>x!=null);const nx=i+1<lines.length?numTok(lines[i+1].replace(/\s/g,'')):null;const v=ns.length?ns[ns.length-1]:nx;if(v!=null&&v>0)total=v;if(!ns.length&&nx!=null)i++;continue}
     if(RC_SKIP.test(l))continue;
     const toks=l.split(' ');const tail=[];while(toks.length&&numTok(toks[toks.length-1])!=null)tail.unshift(numTok(toks.pop()));
-    let name=toks.join(' ').trim();let q=1;const qm=/^(.*?)\s*[*xX×]\s*(\d+)$/.exec(name);if(qm){name=qm[1].trim();q=+qm[2]}
+    let name=toks.join(' ').trim();if(/^[\d\s*xX×$.,-]*$/.test(name))name='';let q=1;const qm=/^(.*?)\s*[*xX×]\s*(\d+)$/.exec(name);if(qm){name=qm[1].trim();q=+qm[2]}
     if(name&&tail.length){const amt=tail[tail.length-1];let qty=q;if(tail.length>=2&&tail[0]>0&&tail[0]<100&&Number.isInteger(tail[0]))qty=tail[0];
       if(amt!==0&&Math.abs(amt)<1e6)items.push({n:name,q:qty,p:r2(amt/qty),amt})}
     else if(name&&!/\d{4,}/.test(name)&&name.length<=30)names.push(name);
     else if(!name&&tail.length)nums.push(tail[tail.length-1]);
   }
-  if(items.length<Math.min(names.length,nums.length)){items.length=0;const k=Math.min(names.length,nums.length);for(let i=0;i<k;i++)if(nums[i])items.push({n:names[i],q:1,p:nums[i],amt:nums[i]})}
+  if(items.length<Math.min(names.length,nums.length)){const prev=items.splice(0);const k=Math.min(names.length,nums.length);for(let i=0;i<k;i++)if(nums[i])items.push({n:names[i],q:1,p:nums[i],amt:nums[i]});items.push(...prev)}
   const sum=r2(items.reduce((s,x)=>s+x.amt,0));
   let shopGuess='';const head=lines.slice(0,3).join(' ');let best=0;const seen=new Set();
   for(const r of D.live){if(!r.sh||seen.has(r.sh))continue;seen.add(r.sh);if(r.sh.length>best&&r.sh.length>=2&&head.includes(r.sh)){shopGuess=r.sh;best=r.sh.length}if(seen.size>3000)break}
