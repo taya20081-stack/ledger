@@ -51,3 +51,20 @@ test('Claude reads only M-1 to M+3 in Taiwan time and at most five months',async
   assert.equal(result.status,'found');
   assert.deepEqual(paths.sort(),['/kv/botinfo',...['2026-11','2026-12','2027-01','2027-02','2027-03'].map(m=>'/mon/'+m)]);
 });
+
+test('Claude reads the category catalog without a date and only touches kv/botinfo',async()=>{
+  const paths=[];
+  const result=await readLedger({catalog:true},env,async url=>{
+    paths.push(new URL(url).pathname.split('/users/'+owner)[1]);
+    return Response.json({fields:{
+      cats:{stringValue:JSON.stringify({exp:[{n:'飲食',subs:['早餐','午餐']}],inc:[{n:'薪資',subs:['本薪']}]})},
+      accts:{stringValue:JSON.stringify([{id:'a1',name:'現金',cur:'TWD',grp:'cash'}])},
+    }});
+  });
+  assert.deepEqual(paths,['/kv/botinfo']);
+  assert.equal(result.status,'found');
+  assert.deepEqual(result.catalog.expense,[{n:'飲食',subs:['早餐','午餐']}]);
+  assert.deepEqual(result.catalog.income,[{n:'薪資',subs:['本薪']}]);
+  assert.equal(result.catalog.accounts[0].id,'a1');
+  assert.equal((await readLedger({catalog:true,name:'x'},env,()=>assert.fail('no request'))).status,'date_range_required');
+});

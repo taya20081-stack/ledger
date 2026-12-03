@@ -45,8 +45,11 @@ function readableMonths(now) {
 }
 
 async function readLedger(args, env, request = globalThis.fetch, now = Date.now()) {
-  const scope = dateScope(args);
-  if (!scope) return {status:'date_range_required'};
+  // 分類清單模式：{"catalog":true}。讀 kv/botinfo（App 同步的支出／收入分類與子類別、帳戶），不需日期、不受月份視窗限制。
+  const catalogOnly = args && typeof args === 'object' && !Array.isArray(args) && args.catalog === true &&
+    Object.keys(args).length === 1;
+  const scope = catalogOnly ? null : dateScope(args);
+  if (!catalogOnly && !scope) return {status:'date_range_required'};
   const query = {...scope};
   for (const key of filters) {
     const value = args[key];
@@ -62,8 +65,8 @@ async function readLedger(args, env, request = globalThis.fetch, now = Date.now(
     return {status:'invalid_search'};
   }
   const months = [];
-  const last = scope.to.slice(0,7);
-  for (let month=scope.from.slice(0,7);month<=last;) {
+  const last = catalogOnly ? '' : scope.to.slice(0,7);
+  for (let month=catalogOnly?'':scope.from.slice(0,7);!catalogOnly&&month<=last;) {
     if (months.length===maxMonths) return {status:'date_range_too_large',max_months:maxMonths};
     months.push(month);
     if (month===last) break;
@@ -105,6 +108,13 @@ async function readLedger(args, env, request = globalThis.fetch, now = Date.now(
     return (await response.json()).fields??{};
   }
   const [catalog,...documents] = await Promise.all([get('/kv/botinfo'),...months.map(month=>get('/mon/'+month,true))]);
+  if (catalogOnly) {
+    const cats = JSON.parse(catalog.cats?.stringValue??'{}');
+    return {status:'found',verified:true,catalog:{
+      expense:cats.exp??[],income:cats.inc??[],
+      accounts:JSON.parse(catalog.accts?.stringValue??'[]'),
+    }};
+  }
   const accounts = new Map(JSON.parse(catalog.accts.stringValue).map(account=>[account.id,account]));
   const records = documents.flatMap(fields=>Object.values(fields.r?.mapValue?.fields??{}).map(field=>field.stringValue));
   return {status:'found',verified:true,...scope,...search(query,records,accounts)};
