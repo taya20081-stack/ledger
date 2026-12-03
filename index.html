@@ -2324,12 +2324,12 @@ function pageBackup(){
   const bk=S.settings.lastBackup?new Date(S.settings.lastBackup).toLocaleString('zh-TW',{hour12:false}):'從未備份';
   bkLoadPre();const m=synced()&&Cloud.bkMeta;const pre=BK.pre;
   const cloudCard=window.__ARTIFACT__?'':`<div class="card stack" style="margin-top:0"><h3 style="margin:0">雲端備份<small>${m&&m.u?'上次：'+bkWhen(m.u)+' · '+(m.live||0).toLocaleString()+' 筆 · '+Math.max(1,Math.round((m.gz||0)/1024)).toLocaleString()+' KB':'尚未備份'}</small></h3>
-  <div class="hint">${synced()?'每天自動備份一次（資料有變動才上傳），雲端永遠只保留最新一份，新的覆蓋舊的，手機上不會產生檔案。':'登入雲端同步後會自動備份到雲端；目前可用下方的備份檔。'}</div>
+  <div class="hint">${synced()?'每天自動備份一次（資料有變動才上傳），雲端永遠只保留最新一份，新的覆蓋舊的，手機上不會產生檔案。':'登入雲端同步後會自動備份到雲端。'}</div>
   ${synced()&&BK.err?`<div class="note alert"><div class="grow">雲端備份失敗：${esc(BK.err.msg)}（${esc(bkWhen(BK.err.at))}）。雲端仍保留上一份備份。</div></div>`:''}${synced()&&BK.warn?`<div class="note alert"><div class="grow">${esc(BK.warn)}</div></div>`:''}
   ${synced()?`<div class="btns fill"><button class="btn pri" data-act="bk-now"${BK.busy?' disabled':''}>${BK.busy?'備份中…':'立即備份'}</button><button class="btn" data-act="bk-restore"${BK.busy||!(m&&m.n)?' disabled':''}>從雲端還原</button></div>`:''}${pre&&pre.at?`<button class="btn" data-act="bk-undo">回到還原前（${esc(bkWhen(pre.at))}）</button>`:''}</div>`;
-  return{back:1,head:`<h1>備份與同步</h1>`,body:`${cloudCard}<div class="card stack"${window.__ARTIFACT__?' style="margin-top:0"':''}><h3 style="margin:0">備份檔（JSON）<small>上次：${bk}</small></h3><div class="hint">包含所有記錄、帳戶、分類、預算、週期、範本與匯率。手機與公司電腦之間用這個檔案同步。</div>
+  return{back:1,head:`<h1>備份與同步</h1>`,body:`${cloudCard}${window.__ARTIFACT__?`<div class="card stack" style="margin-top:0"><h3 style="margin:0">備份檔（JSON）<small>上次：${bk}</small></h3><div class="hint">包含所有記錄、帳戶、分類、預算、週期、範本與匯率。手機與公司電腦之間用這個檔案同步。</div>
   <div class="btns fill"><button class="btn${synced()?'':' pri'}" data-act="export-json">匯出備份</button><button class="btn" data-act="import-json" data-m="merge">合併匯入</button></div><button class="btn danger" data-act="import-json" data-m="replace">以備份檔取代全部資料</button>
-  <div class="lbl">手機與電腦同步步驟</div><ol class="steps"><li>在記帳較多的那台按「匯出備份」，iPhone 會跳出分享選單，可存到「檔案」、OneDrive，或傳到 LINE Keep / Email。</li><li>在另一台開啟 App，按「合併匯入」並選擇該檔案。</li><li>合併以每筆記錄的最後修改時間為準，兩邊各自新增的記錄都會保留，刪除也會同步。</li></ol></div>
+  <div class="lbl">手機與電腦同步步驟</div><ol class="steps"><li>在記帳較多的那台按「匯出備份」，iPhone 會跳出分享選單，可存到「檔案」、OneDrive，或傳到 LINE Keep / Email。</li><li>在另一台開啟 App，按「合併匯入」並選擇該檔案。</li><li>合併以每筆記錄的最後修改時間為準，兩邊各自新增的記錄都會保留，刪除也會同步。</li></ol></div>`:''}
   <div class="card stack"><h3 style="margin:0">CSV<small>16 欄格式</small></h3><div class="hint">匯入會保留帳戶、初始金額、主/子類別、手續費與折扣、專案、對象、描述；轉帳會依日期時間自動配對。</div>
   <div class="btns fill"><button class="btn" data-act="import-moze" data-m="append">附加匯入（略過重複）</button><button class="btn danger" data-act="import-moze" data-m="replace">取代全部</button></div><button class="btn" data-act="export-csv">匯出 CSV（Excel 可開）</button></div>`};
 }
