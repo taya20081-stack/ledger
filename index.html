@@ -359,7 +359,6 @@ input[type=date].in,input[type=time].in{min-width:0;width:100%;display:block;-we
 .shell.home .top{gap:10px}
 .dtitle{flex:1;min-width:0;position:relative;display:flex;justify-content:center;cursor:pointer}
 .dtitle h1{flex:none;font:600 var(--fs-xl)/1.2 var(--mono);letter-spacing:.01em}
-.dtitle input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;cursor:pointer;-webkit-appearance:none;appearance:none}
 .cal{margin:2px -4px 0;user-select:none;-webkit-user-select:none;touch-action:pan-y}
 .calnav{display:flex;align-items:center;justify-content:space-between;font-size:var(--fs-xs);color:var(--muted);margin-bottom:2px}
 @media (pointer:coarse){.calnav{display:none}}
@@ -428,9 +427,6 @@ body:has(.shell.home){overflow:hidden;height:100dvh}
 .shell.home .cd{height:48px}.shell.home .cd>span{width:41px;height:41px;font-size:var(--fs-lg)}
 .dask{flex-wrap:wrap;margin-bottom:10px}.dask .btns{width:100%;margin-top:6px}
 button.dtitle{border:0;background:none;padding:0;color:inherit}
-.dpick{cursor:pointer}
-.dpick:focus-within{outline:2px solid var(--accent);outline-offset:2px}
-.dpick input{position:absolute;z-index:1;inset:0;opacity:0;width:100%;height:100%;border:0;cursor:pointer;-webkit-appearance:none;appearance:none}
 .shell.home .hlist,.shell.home .pcard{touch-action:pan-y}
 .shell.home .hlist{transition:transform .12s ease-out}
 .appver{text-align:center;color:var(--muted);font-size:var(--fs-xs);margin:18px 0 6px}
@@ -643,6 +639,10 @@ body.calc-on #sb{padding-bottom:370px}
 .split-compact .ctile .cbd{width:50px;height:50px;font-size:var(--fs-xxl)}
 .split-compact .ctile.on .cbd{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--bc,var(--accent))}
 .split-compact .ctile .camt{font-size:var(--fs-xs)}
+.sp-item-menu{width:min(calc(100% - 32px),340px);max-width:none;box-sizing:border-box;padding:16px;border:1px solid var(--rule);border-radius:var(--r-lg);background:var(--paper);color:var(--ink)}
+.sp-item-menu::backdrop{background:rgba(0,0,0,.33)}
+.sp-item-menu h2{font-size:var(--fs-md);margin:0 0 12px;overflow-wrap:anywhere}
+.sp-item-menu .btn{min-height:44px}
 .split-compact .cx{top:-2px;right:-2px;width:22px;height:22px;line-height:22px}
 
 .mbtn.on{background:var(--paper2)}
@@ -929,7 +929,7 @@ body:has(#main.home) .tab[data-v]{grid-row:2}
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.10';
+window.APP_VER='v5.0.11';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1470,8 +1470,8 @@ function blankForm(kind='exp'){
   return{kind,a:lastA,a2:'',amt:'',amt2:'',c:kind==='inc'?S.cats.inc[0]?.n:c0?.n,s:kind==='inc'?S.cats.inc[0]?.subs[0]:c0?.subs[0],
     n:'',sh:'',p:'',w:'',fee:'',feeIn:'',disc:'',ds:'',cu:'',xr:'',dt:TODAY(),tm:NOWTM(),act:'lend',st:'紅利回饋',rep:'',iv:1,cnt:'',splits:null,ids:[],os:false};
 }
-function buildRecords(fs){
-  const out=buildRecords0(fs);const ac=D.acct.get(fs.a)?.cur||'TWD';
+function buildRecords(fs,sourceIds){
+  const out=buildRecords0(fs,sourceIds);const ac=D.acct.get(fs.a)?.cur||'TWD';
   if(!fs.splits?.length&&fs.kind!=='tr'&&fs.cu&&fs.cu!==ac){const xr=evalAmt(fs.xr)>0?evalAmt(fs.xr):+(rateOf(fs.cu)/rateOf(ac)).toPrecision(6);out.forEach(r=>{if(r.a===fs.a){r.cu=fs.cu;r.xr=xr}})}
   if(fs.kind==='exp'&&!fs._edit&&(fs.os||!fs._osManual)){const fr=osFeeRec(out,!fs._osManual);if(fr)out.push(fr)}
   return out;
@@ -1555,6 +1555,21 @@ function spLoad(i){const f=EF;f._si=i;if(i>=0){const x=f.splits[i];Object.assign
       f[original]=f[field]=values.size===1?values.values().next().value:'';
     }
   }}
+function removeSplitItem(i){
+  const f=EF;if(!f?.splits?.[i]||f.splits.length===1)return;
+  spStore();const active=f._si;
+  f.splits.splice(i,1);f._pickNew=0;f._reop=0;f._spCat=0;f._cs='';
+  if(f.splits.length===1&&!f._receipt){
+    spLoad(0);f._rowId=f.splits[0]._rowId;f.splits=null;f._si=null;
+  }else spLoad(active<0?-1:active===i?Math.min(i,f.splits.length-1):active-(active>i?1:0));
+  renderEditor();
+}
+function copySplitItem(i){
+  const f=EF;if(!f?.splits?.[i])return;
+  spStore();const {_rowId,...part}=f.splits[i];
+  f.splits.splice(i+1,0,part);spLoad(i+1);
+  f._pickNew=0;f._reop=0;f._spCat=0;f._cs='';renderEditor();
+}
 function spMerge(fs){if(!fs||!fs.splits||fs._si==null)return fs;const o={...fs,splits:fs.splits.map(x=>({...x}))};
   if(fs._si>=0&&o.splits[fs._si])Object.assign(o.splits[fs._si],{c:fs.c,s:fs.s,amt:fs.amt,n:fs.n||'',p:fs.p||'',sh:fs.sh||'',a:fs.a,cu:fs.cu||'',xr:fs.xr||''});
   else spApplyGroup(fs,o.splits);
@@ -1565,7 +1580,7 @@ function recentIdx(){const key=D.live;if(_rcK===key&&_rcV)return _rcV;const L=[.
   const by=new Map(),cnt=new Map();for(const r of L){const k=r.c+'\u0001'+r.s;let e=by.get(k);if(!e)by.set(k,e={a:[],n:[]});const v=Math.abs(r.m);if(e.a.length<8&&v&&!e.a.includes(v))e.a.push(v);const nm=r.n&&r.n!=='海外交易手續費'?r.n:'';if(nm&&e.n.length<10&&!e.n.includes(nm))e.n.push(nm);
     if(r.t==='支出'&&r.n!=='海外交易手續費')cnt.set(k,(cnt.get(k)||0)+(L.indexOf?1:1))}
   const top=[...cnt].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k])=>k.split('\u0001'));_rcK=key;_rcV={by,top};return _rcV}
-function buildRecords0(fs){
+function buildRecords0(fs,sourceIds){
   fs=spMerge(fs);
   const amt=evalAmt(fs.amt);const fee=evalAmt(fs.fee)||0;const disc=evalAmt(fs.disc)||0;
   const base={dt:fs.dt,tm:fs.tm||'00:00',o:Date.now(),n:(fs.n||'').trim(),sh:'',p:(fs.p||'').trim(),ds:(fs.ds||'').trim(),tg:'',w:(fs.w||'').trim(),f:0,d:0,k:'',g:''};
@@ -1578,6 +1593,7 @@ function buildRecords0(fs){
         const groupName=(fs.gn||'').trim().slice(0,80);
         return fs.splits.filter(x=>fs._receipt?x.amt!==''&&evalAmt(x.amt)>=0:evalAmt(x.amt)>0)
           .map((x,i)=>{
+            sourceIds?.push(x._rowId);
             const a=x.a||fs.a;
             const cu=x.cu??(a===fs.a?fs.cu:'');
             const accountCurrency=cu?(D.acct.get(a)?.cur||'TWD'):'';
@@ -1614,7 +1630,7 @@ function recordToForm(r){
       f.ids=grp.map(x=>x.id);
       f._groupId=r.g;
       f.gn=grp.find(x=>x.gn)?.gn||'';
-      f.splits=grp.map(x=>({c:x.c,s:x.s,amt:String(sign*x.m),n:x.n||'',p:x.p||'',sh:x.sh||'',a:x.a,cu:x.cu||'',xr:x.xr?String(x.xr):'',t:x.t}));
+      f.splits=grp.map(x=>({_rowId:x.id,c:x.c,s:x.s,amt:String(sign*x.m),n:x.n||'',p:x.p||'',sh:x.sh||'',a:x.a,cu:x.cu||'',xr:x.xr?String(x.xr):'',t:x.t}));
       f._si=Math.max(0,grp.findIndex(x=>x.id===r.id));
       Object.assign(f,f.splits[f._si]);
       f.fee=grp[0].f?String(-grp[0].f):'';f.disc=grp[0].d?String(grp[0].d):'';
@@ -2618,7 +2634,7 @@ function renderEditor(){
   const canSp=f.kind==='exp'&&!(f.mode==='inst')&&!(f.rep||f.mode==='rep')&&!f.dep;
   let strip='';
   if(ei&&f.splits){const si=f._si;const total=splitDisplayAmount(f);
-    const tile=(y,k)=>{const c=k===si?f.c:y.c,z=k===si?f.s:y.s,a=k===si?f.amt:y.amt;return ctile(c,z,'sp-sel',`data-i="${k}"`,k===si,(k===si?f.n:y.n)||z||c||'未選',`<b class="num camt" id="sp-v-${k}">${money(evalAmt(a)||0,(k===si?f.cu:y.cu)||D.acct.get((k===si?f.a:y.a)||f.a)?.cur||cur)}</b>${k===si&&(!f._receipt||f.splits.length>1)?'<span class="cx" data-act="sp-del" aria-label="刪除這一項">×</span>':''}`)};
+    const tile=(y,k)=>{const c=k===si?f.c:y.c,z=k===si?f.s:y.s,a=k===si?f.amt:y.amt;return ctile(c,z,'sp-sel',`data-i="${k}" data-sp-item aria-haspopup="dialog"`,k===si,(k===si?f.n:y.n)||z||c||'未選',`<b class="num camt" id="sp-v-${k}">${money(evalAmt(a)||0,(k===si?f.cu:y.cu)||D.acct.get((k===si?f.a:y.a)||f.a)?.cur||cur)}</b>${k===si&&(!f._receipt||f.splits.length>1)?'<span class="cx" data-act="sp-del" aria-label="刪除這一項">×</span>':''}`)};
     strip=`<div class="cstrip"><button class="ctile sptot${si===-1?' on':''}" data-act="sp-sel" data-i="-1" aria-label="多類別總覽"><span class="cbd" style="--bc:#6BD66B">🍴</span><span class="cl" id="sp-group-name">${esc((f.gn||'').trim())||'&nbsp;'}</span><b class="num camt" id="sp-tot">${esc(total)}</b></button>${f.splits.map(tile).join('')}<button class="ctile" data-act="sp-add"><span class="cbd plus">＋</span><span class="cl">&nbsp;</span></button></div>`;
   }else if(ei&&f.c){
     strip=`<div class="cstrip">${ctile(f.c,f.s,'ef-reopen','',true,f.s||f.c,`<b class="num camt" id="sp-v-s">$${fmt(evalAmt(f.amt)||0)}</b>`)}${canSp?`<button class="ctile" data-act="sp-on"><span class="cbd plus">＋</span><span class="cl">&nbsp;</span></button>`:''}</div>`}
@@ -2629,7 +2645,7 @@ function renderEditor(){
   const curSel=ei?`<select class="cursel" id="f-cu" data-f="cu" data-rr="1" aria-label="幣別"><option value="">${cur}</option>${CURS.filter(c=>c!==cur).map(c=>`<option ${c===f.cu?'selected':''}>${c}</option>`).join('')}</select>`:`<span class="cur">${amtCur}</span>`;
   const amtBox=ei&&f.splits&&f._si===-1?`<div class="mcard"><div class="mrow"><b class="num mtot">${esc(splitDisplayAmount(f))}</b></div></div>`
     :`<div class="amtwrap"><div class="mrow amt"><span class="curw">${curSel}</span><input id="f-amt" data-f="amt" data-calc inputmode="${CALC_IM}" autocomplete="off" placeholder="${ei?'0':amtLabel}" value="${esc(f.amt)}" aria-label="${amtLabel}"><span class="ev" id="f-ev">${showEv?'= '+fmt(ev,cur):''}</span></div>${ei&&f.cu&&f.cu!==cur?`<label class="field" style="margin-top:6px"><span>匯率：1 ${f.cu} = ? ${cur}</span><input class="in num" id="f-xr" data-f="xr" inputmode="decimal" value="${esc(f.xr)}" placeholder="${+(rateOf(f.cu)/rateOf(cur)).toPrecision(6)}"></label>`:''}</div>`;
-  const saved=f._edit&&S.byId.get(f.ids[f._si>=0?f._si:0]);
+  const saved=f._edit&&S.byId.get(f.splits?(f._si>=0?f.splits[f._si]?._rowId:f.ids[0]):f._rowId||f.ids[0]);
   const shares=saved&&(!f.splits||f._si>=0)?recordedBuyShares(saved,holdCodeOf(saved)):null;
   const shareLog=saved&&S.settings.hlog?.[saved.id];
   const waiting=shares!==null&&Math.abs(saved.m)!==saved.hsa&&shareLog?.amt!==Math.abs(saved.m);
@@ -2753,14 +2769,21 @@ async function saveEditor(again){
   if(f.kind==='tr'&&!(transferIn>0))return toast('請輸入大於 0 的轉入金額');
   const adjustment=balanceTarget?r2(evalAmt(f.amt)-balanceForAdjustment(f).base):null;
   if(balanceTarget&&!f._edit&&adjustment===0)return toast('餘額相同，不需調整');
-  const recs=buildRecords(balanceTarget?{...f,amt:adjustment,cu:'',xr:''}:f.kind==='tr'?{...f,amt2:transferIn}:f);
+  const sourceIds=f._edit&&f.splits?[]:null;
+  const recs=buildRecords(balanceTarget?{...f,amt:adjustment,cu:'',xr:''}:f.kind==='tr'?{...f,amt2:transferIn}:f,sourceIds);
   if(!recs.length)return toast('沒有可儲存的內容');
   if(!f._edit&&!(f.mode||f.rep)&&(f.kind==='exp'||f.kind==='inc')&&!f.splits&&recs.filter(r=>r.n!=='海外交易手續費').length===1){const dp=dupOf(recs[0]);const sig=recs[0].a+'|'+recs[0].m+'|'+recs[0].dt+'|'+recs[0].tm;
     if(dp&&f._dupSig!==sig){f._dupSig=sig;f._dupMsg=dupText(dp);renderEditor();setTimeout(()=>{const e=$('#ef-dup');e&&e.scrollIntoView({block:'center'})},50);return toast('可能重複，再按一次儲存仍會記錄')}}
   const del=[];
-  if(f._edit){const old=f.ids.map(id=>S.byId.get(id)).filter(Boolean);recs.forEach((r,i)=>{if(old[i]){r.id=old[i].id;r.o=old[i].o;carryMeta(old[i],r);if(old[i].k&&r.k){/*keep pair id*/r.k=old[0].k||r.k}if(old[i].g&&f.kind==='exp'&&!f.splits)r.g=old[i].g;if(old[i].hsc&&holdCodeOf(r)===old[i].hsc){r.hsc=old[i].hsc;r.hsq=old[i].hsq;r.hsa=old[i].hsa}}});
+  if(f._edit){const old=f.ids.map(id=>S.byId.get(id)).filter(Boolean);
+    const byId=new Map(old.map(r=>[r.id,r])),keep=new Set();
+    recs.forEach((r,i)=>{const src=sourceIds?byId.get(sourceIds[i]):f._rowId?byId.get(f._rowId):old[i];
+      if(!src)return;keep.add(src.id);r.id=src.id;r.o=src.o;carryMeta(src,r);
+      if(src.k&&r.k)r.k=old[0].k||r.k;
+      if(src.g&&f.kind==='exp'&&!f.splits)r.g=src.g;
+      if(src.hsc&&holdCodeOf(r)===src.hsc){r.hsc=src.hsc;r.hsq=src.hsq;r.hsa=src.hsa}});
     if(f.kind==='tr'){const k=old[0]?.k||recs[0].k;recs.forEach(r=>r.k=k)}
-    for(let i=recs.length;i<old.length;i++)del.push(old[i].id)}
+    old.forEach(r=>{if(!keep.has(r.id))del.push(r.id)})}
   const md=!f._edit?(f.mode||(f.rep?'rep':'')):'';
   if(md==='inst'&&f.kind==='exp'&&!f.splits){const t=evalAmt(f.amt),k=parseInt(f.ik||'3'),r=parseFloat(f.ir)||0;if(!(t>0&&k>1&&k<=360))return toast('請輸入正確的分期總金額與期數（至少 2 期）');
     const id=uid();const off=Math.max(0,Math.min(k-1,(parseInt(f.sno)||1)-1));const plan=amortize(t,k,r,wholeCur(f.a)).slice(off);const out=[];const day=+f.dt.slice(8);const o=Date.now();const name=f.n||f.s||'分期付款';
@@ -3053,7 +3076,7 @@ const ACT={
     $('[data-act="ef-swap-accts"]')?.focus({preventScroll:true});
   },
   'ef-save':async el=>{if(EF)EF._scope=el.dataset.scope||'';const had=!!$('#sheet');await saveEditor(!!el.dataset.again);if(had&&!$('#sheet'))savedFx()},
-  'ef-copy':()=>{const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};if(f.kind==='tr')f.p='';EF=f;$('.sheet h2').textContent='記一筆（複製）';renderEditor()},
+  'ef-copy':()=>{spStore();const f={...EF,ids:[],_rowId:undefined,_edit:false,dt:TODAY(),tm:NOWTM(),splits:EF.splits?.map(({_rowId,...x})=>x)||null};if(f.kind==='tr')f.p='';EF=f;$('.sheet h2').textContent='記一筆（複製）';renderEditor()},
   'ef-refund':()=>{const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};const amt=f.splits?f.splits.reduce((s,x)=>s+(evalAmt(x.amt)||0),0):evalAmt(f.amt);
     const r={id:uid(),a:f.a,t:'支出',c:f.splits?f.splits[0].c:f.c,s:f.splits?f.splits[0].s:f.s,m:Math.abs(amt),f:0,d:0,n:'退款：'+(f.n||f.s||f.c),sh:f.sh||'',dt:TODAY(),tm:NOWTM(),p:f.p||'',ds:'',tg:'',w:'',k:'',g:'',o:Date.now()};
     return mutate([r]).then(()=>{closeSheet();render(true);toast('已建立退款 '+money(Math.abs(amt)))})},
@@ -3064,11 +3087,11 @@ const ACT={
     let ids=EF.ids.slice();
     if(ro&&el.dataset.scope==='all'){const{rule,k}=ro;const d=ruleOccDate(rule,k);for(let q=k+1;q<rule.done;q++)S.recs.forEach(r=>{if(!r.x&&r.id.startsWith(rule.id+'_'+q+'_'))ids.push(r.id)});rule.end=addDays(d,-1);rule.next='';rule.u=Date.now();await saveKV('rules')}
     closeSheet();await mutate([],ids);render(true);toast(ro&&el.dataset.scope==='all'?'已終止這個週期，刪除 '+ids.length+' 筆':'已刪除 '+ids.length+' 筆')},
-  'sp-on':()=>{EF.splits=[{c:EF.c,s:EF.s,amt:EF.amt,n:EF.n||'',p:EF.p||'',sh:EF.sh||'',a:EF.a,cu:EF.cu||'',xr:EF.xr||''}];EF._si=0;ACT['sp-add']()},
+  'sp-on':()=>{EF.splits=[{_rowId:EF._rowId||EF.ids[0],c:EF.c,s:EF.s,amt:EF.amt,n:EF.n||'',p:EF.p||'',sh:EF.sh||'',a:EF.a,cu:EF.cu||'',xr:EF.xr||''}];EF._si=0;ACT['sp-add']()},
   'sp-add':()=>{spStore();const l=EF._si>=0?EF.splits[EF._si]:EF.splits[EF.splits.length-1];EF.splits.push({c:l.c,s:l.s,amt:'',n:'',p:l.p||'',sh:l.sh??EF.sh??'',a:l.a||EF.a,cu:l.cu??EF.cu??'',xr:l.xr??EF.xr??''});spLoad(EF.splits.length-1);EF._spCat=1;EF._pickNew=1;EF._cs='';renderEditor()},
   'sp-sel':el=>{const i=+el.dataset.i;if(i===EF._si&&i>=0){EF._spCat=!EF._spCat;EF._reop=EF._spCat?{c:EF.c,s:EF.s}:0;return renderEditor()}spStore();spLoad(i);EF._spCat=0;renderEditor()},
-  'sp-del':()=>{if(EF._si<0||EF._receipt&&EF.splits.length===1)return;EF.splits.splice(EF._si,1);if(EF.splits.length<=1&&!EF._receipt){const x=EF.splits[0];Object.assign(EF,{c:x.c,s:x.s,amt:x.amt,n:x.n||'',p:x.p||'',sh:x.sh??EF.sh??'',a:x.a||EF.a,cu:x.cu??EF.cu??'',xr:x.xr??EF.xr??''});EF.splits=null;EF._si=null;return renderEditor()}spLoad(Math.max(0,EF._si-1));renderEditor()},
-  'sp-off':()=>{spStore();const t=EF.splits.reduce((a,x)=>a+(evalAmt(x.amt)||0),0);const x=EF.splits[0];Object.assign(EF,{c:x.c,s:x.s,amt:t?String(t):'',n:x.n||'',p:x.p||'',sh:x.sh??EF.sh??'',a:x.a||EF.a,cu:x.cu??EF.cu??'',xr:x.xr??EF.xr??''});EF.splits=null;EF._si=null;renderEditor()},
+  'sp-del':()=>removeSplitItem(EF?._si),
+  'sp-off':()=>{spStore();EF._rowId=EF.splits[0]._rowId;const t=EF.splits.reduce((a,x)=>a+(evalAmt(x.amt)||0),0);const x=EF.splits[0];Object.assign(EF,{c:x.c,s:x.s,amt:t?String(t):'',n:x.n||'',p:x.p||'',sh:x.sh??EF.sh??'',a:x.a||EF.a,cu:x.cu??EF.cu??'',xr:x.xr??EF.xr??''});EF.splits=null;EF._si=null;renderEditor()},
   'acct-new':()=>openAcctEditor(null),
   'debt-stop':async el=>{const k=el.dataset.id;const m={...(S.settings.debtStop||{})};
     if(el.dataset.on){if(el.dataset.armed!=='1'){el.dataset.armed='1';el.textContent='再按一次確認終止';return}m[k]=TODAY()}else delete m[k];
@@ -3179,7 +3202,7 @@ document.addEventListener('mousedown',e=>{
 });
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const fn=ACT[el.dataset.act];if(fn){e.preventDefault();try{Promise.resolve(fn(el,e)).catch(onActionError)}catch(error){onActionError(error)}}});
 document.addEventListener('keydown',e=>{
-  if($('#account-picker')?.open)return;
+  if($('#account-picker[open], .sp-item-menu[open]'))return;
   if(e.key==='Escape'&&$('#ef-schedule')?.open){e.preventDefault();ACT['ef-schedule-cancel']();return}
   if(e.key==='Escape'){
     if($('#date-picker')){e.preventDefault();closeDatePicker();return}
@@ -5381,8 +5404,8 @@ function pageHome(){
   const day=S.day,nc=notifCount();
   const cloud=!window.__ARTIFACT__&&Cloud.state!=='off'?`<span class="cdot" id="cloud-dot" data-st="${Cloud.state}" title="${esc(Cloud.label())}"></span>`:'';
   const head=`<button class="cbtn" data-act="notif" aria-label="${nc?'通知 '+nc+' 則':'通知'}">${IC.bell}${nc?`<b class="nb">${nc}</b>`:''}${cloud}</button>
-    <button class="dtitle" data-act="cal-today" aria-label="回到今天"><h1 class="num">${day.replace(/-/g,'/')}</h1></button>
-    <label class="cbtn dpick" aria-label="選擇日期">${IC.cal}<input type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="day-pick" value="${day}" aria-label="選擇日期"></label><button class="cbtn" data-act="push" data-p="search" aria-label="搜尋">${IC.search}</button>`;
+    <button type="button" id="day-pick" class="dtitle" data-act="cal-today" value="${day}" aria-label="${day.replace(/-/g,'/')}，輕點回到今天，長按開啟月曆" aria-haspopup="dialog"><h1 class="num">${day.replace(/-/g,'/')}</h1></button>
+    <button class="cbtn" data-act="push" data-p="search" aria-label="搜尋">${IC.search}</button>`;
   const list=D.live.filter(r=>r.dt===day&&!hiddenInList(r)).sort((a,b)=>(a.tm||'')>(b.tm||'')?-1:(a.tm||'')<(b.tm||'')?1:(b.o||0)-(a.o||0));
   let dexp=0,dinc=0;for(const r of list){if(excluded(r))continue;const k=rateOf(curOf(r));dexp+=spendOf(r)*k;dinc+=incomeOf(r)*k}
   const wdh=['一','二','三','四','五','六','日'].map((w,i)=>`<span class="${i===5?'sa':i===6?'su':''}">週${w}</span>`).join('');
@@ -5479,7 +5502,7 @@ Object.assign(ACT,{
     if(op==='copy')ACT['ef-copy']();
     if(op==='delete')await ACT['ef-del']({dataset:{armed:'1',scope:'one'}});
   },
-  'cal-today':()=>{if(S.day!==TODAY())setDay(TODAY())},
+  'cal-today':(el,e)=>{if(e?.detail===0)return openDatePicker(el);if(S.day!==TODAY())setDay(TODAY())},
   'notif-fold':el=>{const k=el.dataset.k,f=el.getAttribute('aria-expanded')==='true';notifFoldSet(k,f);el.setAttribute('aria-expanded',String(!f));const b=el.parentElement.querySelector(':scope>.fold-b');if(b)b.hidden=f},
   'act-jump':el=>{const e=actJumpList[+el.dataset.i];const t=actLogTarget(e);if(!t||!t.dt)return;
     closeSheet();S.view='home';S.stack=[];setDay(t.dt);window.scrollTo(0,0);
@@ -5907,17 +5930,71 @@ Object.assign(ACT,{
   'rc-text-open':()=>{const t=(INV&&INV.ocrText)||(OCR_LAST&&OCR_LAST.text)||'';openReceiptText(t)}
 });
 
-/* ================= 多筆選取（首頁長按、搜尋頁） ================= */
-let lpT=null,lpX=0,lpY=0,lpFired=false;
-document.addEventListener('pointerdown',e=>{const row=e.target.closest('.row[data-id]');if(!row||S.search.selMode)return;lpFired=false;lpX=e.clientX;lpY=e.clientY;
-  clearTimeout(lpT);lpT=setTimeout(()=>{lpFired=Date.now();S.search.selMode=true;S.search.sel.clear();S.search.sel.add(row.dataset.id);if(navigator.vibrate)try{navigator.vibrate(15)}catch(_){}render(true)},480)});
-document.addEventListener('pointermove',e=>{if(lpT&&(Math.abs(e.clientX-lpX)>10||Math.abs(e.clientY-lpY)>10)){clearTimeout(lpT);lpT=null}});
-['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{clearTimeout(lpT);lpT=null}));
-document.addEventListener('click',e=>{if(lpFired&&Date.now()-lpFired<900&&e.target.closest('.row')){e.stopPropagation();e.preventDefault()}lpFired=false},true);
+/* 記一筆：長按任一分項；輕點仍只切換分項。 */
+function openSplitItemMenu(tile){
+  const f=EF,i=Number(tile.dataset.i),part=f?.splits?.[i],sheet=tile.closest('#sheet.ed');
+  if(!tile.isConnected||!sheet||!part||sheet.querySelector('.sp-item-menu'))return false;
+  const dialog=document.createElement('dialog');dialog.className='sp-item-menu';
+  dialog.setAttribute('aria-labelledby','sp-item-menu-title');
+  const x=i===f._si?f:part;
+  dialog.innerHTML=`<h2 id="sp-item-menu-title">${esc(x.n||x.s||x.c||'分項')}</h2>
+    <div class="btns fill"><button type="button" class="btn" data-sp-choice="copy">複製</button>
+    <button type="button" class="btn danger" data-sp-choice="delete" ${f.splits.length===1?'disabled':''}>刪除</button>
+    <button type="button" class="btn" data-sp-choice="cancel" autofocus>取消</button></div>`;
+  dialog.addEventListener('close',()=>{dialog.remove();if(tile.isConnected)tile.focus({preventScroll:true})},{once:true});
+  dialog.addEventListener('click',e=>{
+    const op=e.target.closest('[data-sp-choice]')?.dataset.spChoice;
+    if(!op){if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}return}
+    dialog.close();
+    if(EF!==f)return;
+    if(op==='copy')copySplitItem(i);
+    if(op==='delete')removeSplitItem(i);
+    if(op!=='cancel'&&tile!==document.activeElement)sheet.querySelector(`[data-sp-item][data-i="${f._si}"], #ef-cat [data-act="ef-reopen"]`)?.focus({preventScroll:true});
+  });
+  sheet.append(dialog);dialog.showModal();
+  return true;
+}
+const LEDGER_PRESS_TARGET='[data-sp-item], #day-pick';
+function openLedgerPressMenu(tile){
+  if(!tile.isConnected)return false;
+  if(tile.id!=='day-pick')return openSplitItemMenu(tile);
+  if($('#sheet, #date-picker'))return false;
+  openDatePicker(tile);return true;
+}
+let splitPress=null,splitPressFired=null;
+function cancelSplitPress(){clearTimeout(splitPress?.timer);splitPress=null}
+document.addEventListener('pointerdown',e=>{
+  splitPressFired=null;cancelSplitPress();
+  const tile=e.target.closest(LEDGER_PRESS_TARGET);
+  if(!tile||!e.isPrimary||e.button!==0||e.target.closest('[data-act="sp-del"]'))return;
+  const p={id:e.pointerId,x:e.clientX,y:e.clientY,tile,form:EF};
+  p.timer=setTimeout(()=>{
+    if(EF===p.form&&openLedgerPressMenu(tile))splitPressFired={tile,time:Date.now()};
+    splitPress=null;
+  },480);splitPress=p;
+});
+document.addEventListener('pointermove',e=>{
+  const p=splitPress;if(p&&e.pointerId===p.id&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>10)cancelSplitPress();
+},{passive:true});
+for(const event of ['pointerup','pointercancel'])document.addEventListener(event,e=>{if(splitPress?.id===e.pointerId)cancelSplitPress()});
+document.addEventListener('click',e=>{
+  const p=splitPressFired;
+  if(!p||Date.now()-p.time>1200)return;
+  splitPressFired=null;e.preventDefault();e.stopPropagation();
+},true);
+document.addEventListener('contextmenu',e=>{
+  const tile=e.target.closest(LEDGER_PRESS_TARGET);if(!tile)return;
+  e.preventDefault();
+  if(!splitPress&&!splitPressFired)openLedgerPressMenu(tile);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='ContextMenu'&&!(e.shiftKey&&e.key==='F10'))return;
+  const tile=e.target.closest(LEDGER_PRESS_TARGET);if(tile&&openLedgerPressMenu(tile))e.preventDefault();
+});
+
+/* ================= 多筆選取（搜尋頁明確開啟） ================= */
 document.addEventListener('contextmenu',e=>{if(e.target.closest('.row'))e.preventDefault()});
 function selBar(){const n=S.search.sel.size;return`<div class="sel-bar"><span style="flex:1">已選 ${n} 筆</span><button class="btn sm" data-act="sel-all-view">全選</button><button class="btn sm" data-act="replace-open">取代</button><button class="btn sm" data-act="batch-cat">改分類</button><button class="btn sm" data-act="batch-acct">改帳戶</button><button class="btn sm" data-act="batch-proj">改專案</button><button class="btn sm" data-act="batch-del">刪除</button><button class="btn sm" data-act="sel-done">完成</button></div>`}
-const _pageHome=PAGES.home;
-PAGES.home=function(){const r=_pageHome();if(r.body&&S.search.selMode&&!S.stack.length)r.body+=selBar();return r};
 const _pageSearch=PAGES.search;
 PAGES.search=function(){const r=_pageSearch();r.body=r.body.replace(/<div class="sel-bar">[\s\S]*?<\/div>$/,'')+(S.search.selMode?selBar():'');return r};
 Object.assign(ACT,{

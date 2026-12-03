@@ -56,6 +56,25 @@ class Ledger:
     def tap(self, selector):
         self.q(selector).first.tap(timeout=2500)
 
+    def hold(self, target, result):
+        control = self.q(target).first
+        control.scroll_into_view_if_needed()
+        spot = control.bounding_box()
+        assert spot
+        x, y = spot['x'] + spot['width']/2, spot['y'] + spot['height']/2
+        if self.page.context.browser.browser_type.name == 'chromium':
+            cdp = self.page.context.new_cdp_session(self.page)
+            cdp.send('Input.dispatchTouchEvent', {'type':'touchStart', 'touchPoints':[{'x':x,'y':y}]})
+            self.visible(result)
+            cdp.send('Input.dispatchTouchEvent', {'type':'touchEnd', 'touchPoints':[]})
+            cdp.detach()
+        else:
+            self.page.mouse.move(x,y)
+            self.page.mouse.down()
+            self.visible(result)
+            self.page.mouse.up()
+        self.visible(result)
+
     def action(self, name, **data):
         """Use the rendered control where available, including for gestures in the desktop engine."""
         selector = f'[data-act="{name}"]' + ''.join(f'[data-{key}="{value}"]' for key, value in data.items())
@@ -374,18 +393,32 @@ def navigation_and_budget(a):
 
 def dates(a):
     def calendar(field):
-        a.tap(field)
+        if field == "#day-pick":
+            a.hold(field, "#date-picker")
+        else:
+            a.tap(field)
         a.visible('#date-picker [role="dialog"]')
         expect(a.q('#date-picker .cal-wd span')).to_have_count(7)
         expect(a.q('#date-picker .cal-grid .cd')).to_have_count(42)
         assert not a.q('#date-picker .cal-grid .hp,#date-picker .cal-grid .hn').count()
     a.view('home')
+    expect(a.q('.dpick')).to_have_count(0)
+    a.page.evaluate('setDay(addDays(TODAY(),-10))')
+    selected = a.q('#day-pick').get_attribute('value')
     calendar('#day-pick')
+    expect(a.q('#date-picker .cal-grid .cd.on')).to_have_attribute('data-pick-date', selected)
     old_month=a.q('#date-picker [data-month-title]').inner_text()
     a.tap('#date-picker [data-month="-1"]')
     expect(a.q('#date-picker [data-month-title]')).not_to_have_text(old_month)
     a.page.keyboard.press('Escape')
     expect(a.q('#date-picker')).to_have_count(0)
+    expect(a.q('#day-pick')).to_be_focused()
+    a.tap('#day-pick')
+    expect(a.q('#day-pick')).to_have_attribute('value', a.page.evaluate('TODAY()'))
+    expect(a.q('#date-picker')).to_have_count(0)
+    a.q('#day-pick').press('Enter')
+    a.visible('#date-picker')
+    a.tap('#date-picker .date-close')
     a.view('search')
     calendar('#s-from')
     a.tap('#date-picker .cal-grid .cd.h')
@@ -580,6 +613,67 @@ def all_pages(a):
         a.mark(f'功能頁：{name}')
 
 
+def split_item_menu(a):
+    menu = '.sp-item-menu[open]'
+    def tile(index):
+        return f'[data-sp-item][data-i="{index}"]'
+    def hold(index):
+        a.hold(tile(index) + ' .cbd', menu)
+
+    a.view('home')
+    record = '#main [data-id="單筆"]'
+    a.q(record).click(delay=560)
+    expect(a.q('.sel-bar')).to_have_count(0)
+    expect(a.q('#sheet')).to_be_visible()
+    a.close()
+    a.tap(record)
+    a.visible('#sheet')
+    a.close()
+    a.mark('首頁不再因長按進入多選，點按仍可開啟記錄')
+
+    a.tap('#main [data-act="grp-toggle"][data-g$="test-group"]')
+    a.tap('[data-act="summary-action"][data-op="copy"]')
+    expect(a.q('#sheet h2').first).to_have_text('記一筆（複製）')
+    a.tap(tile(1))
+    hold(0)
+    expect(a.q(menu+' h2')).to_have_text('測試分項甲')
+    a.page.keyboard.press('Escape')
+    expect(a.q(menu)).to_have_count(0)
+    expect(a.q('#f-n')).to_have_value('測試分項乙')
+
+    hold(1)
+    a.tap(menu+' [data-sp-choice="copy"]')
+    expect(a.q('[data-sp-item]')).to_have_count(3)
+    expect(a.q('#sp-tot')).to_have_text('$110')
+    expect(a.q('#f-n')).to_have_value('測試分項乙')
+    hold(2)
+    a.tap(menu+' [data-sp-choice="delete"]')
+    expect(a.q('[data-sp-item]')).to_have_count(2)
+
+    hold(0)
+    a.tap(menu+' [data-sp-choice="delete"]')
+    expect(a.q('#f-n')).to_have_value('測試分項乙')
+    expect(a.q('#f-amt')).to_have_value('40')
+    assert a.page.evaluate("S.byId.get('分項甲').m===-30 && S.byId.get('分項乙').m===-40")
+    a.tap('#sheet [data-act="ef-save"]:not([data-again])')
+    if a.q('#ef-dup').is_visible():
+        a.tap('#sheet [data-act="ef-save"]:not([data-again])')
+    expect(a.q('#sheet')).to_have_count(0)
+    assert a.page.evaluate("""()=>S.byId.get('分項甲').m===-30 &&
+      S.byId.get('分項乙').m===-40 &&
+      D.live.some(r=>r.id!=='分項乙' && r.n==='測試分項乙' && r.m===-40 && !r.g)""")
+    a.mark('整筆複製後刪除分項，單獨儲存並保留來源')
+
+    a.tap('#main [data-act="grp-toggle"][data-g$="test-group"]')
+    a.tap('[data-act="summary-action"][data-op="edit"]')
+    hold(0)
+    a.tap(menu+' [data-sp-choice="delete"]')
+    a.tap('#sheet [data-act="ef-save"]:visible')
+    expect(a.q('#sheet')).to_have_count(0)
+    assert a.page.evaluate("S.byId.get('分項甲').x && !S.byId.get('分項乙').x && S.byId.get('分項乙').n==='測試分項乙'")
+    a.mark('編輯刪除只動指定分項，保留另一項原 ID')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -589,7 +683,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,all_pages]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,all_pages,split_item_menu]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
