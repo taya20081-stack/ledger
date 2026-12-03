@@ -28,7 +28,7 @@
   color-scheme:light;
   --fs-xs:12px;--fs-sm:14px;--fs-md:16px;--fs-lg:18px;--fs-xl:22px;--fs-xxl:28px; /* 字級 6 級：其餘一律用 token（tests/design-tokens.test.cjs 會檢查） */
   --r-sm:6px;--r-md:10px;--r-lg:16px;--r-pill:99px; /* 圓角 4 級；圓形用 50% */
-  --white:var(--white);--black:var(--black);--danger:#C0392B;--nw:#2F6FDB;--ok-soft:var(--ok-soft);--neutral-fill:#D5D5D8;--neutral-ink:#8E8E93;--faint:#BBB;
+  --white:#FFF;--black:var(--black);--danger:#C0392B;--nw:#2F6FDB;--ok-soft:var(--ok-soft);--neutral-fill:#D5D5D8;--neutral-ink:#8E8E93;--faint:#BBB;
   --apill-fg:#317C90;--apill-bd:#8CCBDA;--ppill-fg:#A35813;--ppill-bd:#F0B98A;
   --seal-t:var(--seal);--gain-t:var(--gain);--accent-t:var(--accent); /* 文字用色：淺色（黃）主題另設較深版本，對比 ≥ 4.5；填色與圖表仍用 --seal/--gain/--accent */
 }
@@ -61,6 +61,7 @@ button{cursor:pointer}
 /* header */
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);display:flex;align-items:center;gap:8px;padding-block:12px 10px;min-height:56px}
 .top .hnav{flex:none;min-width:0}
+.stat-period{min-height:44px;padding:0;border:0;background:transparent;color:inherit;font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
 .top h1{margin:0;font:600 var(--fs-xl)/1.2 var(--serif);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-wrap:balance}
 .ibtn{border:0;background:transparent;width:38px;height:38px;border-radius:var(--r-md);display:grid;place-items:center;color:var(--ink);flex:none}
 .ibtn:hover{background:var(--paper2)}
@@ -271,6 +272,10 @@ details.adv[open] summary{margin-bottom:8px}
 .chart .dl,.chart .dlo{font-family:var(--sans);font-weight:600;pointer-events:none}.chart .dlo{fill:var(--ink)}.chart .dll{fill:none;stroke:var(--muted);stroke-width:.8;pointer-events:none}.chart .dp{font-weight:500}
 .chart .dcs{fill:var(--muted);font:var(--fs-xs) var(--sans)}.chart .dct{fill:var(--ink);font:600 var(--fs-xs) var(--mono)}
 .donutwrap svg.ring{max-width:340px;margin:0 auto}
+.stat-distribution{margin-inline:-12px}
+.stat-distribution .donutwrap{margin-top:8px}
+.stat-distribution .donutwrap svg.ring{max-width:364px}
+.stat-distribution .lgdet{width:auto;margin-inline:12px}
 .lgdet{min-width:0;width:100%}.lgdet>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;font:600 var(--fs-sm) var(--serif);cursor:pointer}
 .lgdet>summary::-webkit-details-marker{display:none}.lgdet>summary small{color:var(--muted);font:var(--fs-xs) var(--sans)}
 .lgdet>summary::after{content:'';margin-left:auto;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s}.lgdet[open]>summary::after{transform:rotate(-135deg)}
@@ -872,7 +877,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.5';
+window.APP_VER='v5.0.7';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2018,36 +2023,61 @@ function fitText(str,avail,fs0,fsMin,noCut){
   return w(t)*fs>avail?null:{fs,txt:t.length<ch.length?t.join('')+'…':str};
 }
 const segAttr=s=>s.act?` data-act="donut-seg" data-to="${s.act.to}"${s.act.dim?` data-dim="${esc(s.act.dim)}"`:''} data-v="${esc(s.act.v)}"`:'';
-function donut(segs,total,label,center){
+function donut(segs,total,label,center,showAllLabels=false){
   const Rm=56,SW=48,depth=48,C=2*Math.PI*Rm;   /* 環：中線半徑 56、寬 48（內徑 32、外徑 80） */
   const sum=segs.reduce((a,s)=>a+Math.max(0,s.v),0)||1;let off=0,g='',hit='',lab='';const parts=[];
   g+=`<circle cx="80" cy="80" r="${Rm}" fill="none" stroke="var(--paper2)" stroke-width="${SW}"/>`;
   for(const s of segs){if(s.v<=0)continue;const len=C*s.v/sum;parts.push({s,len,off,f:s.v/sum});
-    g+=`<circle cx="80" cy="80" r="${Rm}" fill="none" stroke="${s.col}" stroke-width="${SW}" stroke-dasharray="${Math.max(0,len-1.2)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"><title>${esc(s.n)} ${fmt(s.v)}</title></circle>`;off+=len}
+    g+=`<circle cx="80" cy="80" r="${Rm}" fill="none" stroke="${s.col}" stroke-width="${SW}" stroke-dasharray="${Math.max(0,len-(showAllLabels?Math.min(1.2,len*.35):1.2))} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"><title>${esc(s.n)} ${fmt(s.v)}</title></circle>`;off+=len}
   /* 可點擊的扇形：透明感應弧（至少 6% 圓周），小扇形畫在最上層；點擊動作見 ACT['donut-seg'] */
   for(const p of parts.filter(p=>p.s.act).sort((a,b)=>b.len-a.len)){const hl=Math.min(C,Math.max(p.len,C*0.06)),ho=p.off-(hl-p.len)/2;
     hit+=`<circle class="dh" cx="80" cy="80" r="${Rm}" fill="none" stroke-width="${SW}" stroke-dasharray="${hl} ${C}" stroke-dashoffset="${-ho}" transform="rotate(-90 80 80)" style="--seg:${p.s.col}"${segAttr(p.s)}><title>${esc(p.s.n)} ${fmt(p.s.v)}</title></circle>`}
   /* 標籤規則：占比 ≥10% 名稱＋百分比放環內（文字色依底色選黑／白）；5%～<10% 放環外並用引線連到色塊；<5% 不顯示文字 */
   const outs=[];
-  for(const p of parts){if(p.f<0.05)continue;const a=2*Math.PI*(p.off+p.len/2)/C,sA=Math.sin(a),cA=Math.cos(a),sn=Math.abs(sA),cs=Math.abs(cA);
+  for(const p of parts){if(p.f<0.05&&!showAllLabels)continue;const a=2*Math.PI*(p.off+p.len/2)/C,sA=Math.sin(a),cA=Math.cos(a),sn=Math.abs(sA),cs=Math.abs(cA);
     const pct=(p.f*100).toFixed(1)+'%';
     if(p.f<0.10){outs.push({p,a,sA,cA,pct});continue}
     const cx=80+Rm*sA,cy=80-Rm*cA,arc=2*Math.PI*p.f*Rm;
     /* 文字框要完整落在扇形內：扇形近似成寬 arc、沿半徑方向長 depth 的斜條，水平切面寬＝arc/|cos|，再扣掉字高造成的位移 */
     const fit=hh=>Math.max(0,Math.min(62,0.9*Math.min(arc/Math.max(cs,.25)-hh*sn/Math.max(cs,.25),depth/Math.max(sn,.25)-hh*cs/Math.max(sn,.25))));
-    const aw2=fit(22),aw1=fit(10),ah=Math.min(46,(arc*sn+depth*cs)*0.9);
-    let pc=fitText(pct,aw2,9.5,6.5,1),nm=pc&&fitText(p.s.n,aw2,10.5,7);
+    const aw2=fit(showAllLabels?28:22),aw1=fit(10),ah=Math.min(46,(arc*sn+depth*cs)*0.9);
+    let pc=fitText(pct,aw2,9.5,6.5,1),nm=pc&&fitText(p.s.n,aw2,10.5,7,showAllLabels);
+    if(showAllLabels&&(!nm||ah<(nm.fs+pc.fs)*1.2)){outs.push({p,sA,cA,pct});continue}
     if(!pc){pc=fitText(pct,aw1,9.5,6.5,1);nm=null}if(!pc)continue;
     if(nm&&nm.txt!==p.s.n&&[...nm.txt].length<3)nm=null;   /* 名稱只剩 1 字＋… 沒意義，只留百分比 */
     const two=nm&&ah>=(nm.fs+pc.fs)*1.2;const ink=segInk(p.s.col);
-    if(two){const top=cy-(nm.fs*1.1+pc.fs*1.1)/2;
-      lab+=`<text class="dl" x="${cx.toFixed(1)}" y="${(top+nm.fs).toFixed(1)}" text-anchor="middle" font-size="${nm.fs.toFixed(1)}" fill="${ink}">${esc(nm.txt)}</text><text class="dl dp" x="${cx.toFixed(1)}" y="${(top+nm.fs*1.1+pc.fs).toFixed(1)}" text-anchor="middle" font-size="${pc.fs.toFixed(1)}" fill="${ink}">${esc(pc.txt)}</text>`}
+    if(two){const lineStep=showAllLabels?1.55:1.1,top=cy-(nm.fs*lineStep+pc.fs*lineStep)/2;
+      lab+=`<text class="dl" x="${cx.toFixed(1)}" y="${(top+nm.fs).toFixed(1)}" text-anchor="middle" font-size="${nm.fs.toFixed(1)}" fill="${ink}">${esc(nm.txt)}</text><text class="dl dp" x="${cx.toFixed(1)}" y="${(top+nm.fs*lineStep+pc.fs).toFixed(1)}" text-anchor="middle" font-size="${pc.fs.toFixed(1)}" fill="${ink}">${esc(pc.txt)}</text>`}
     else lab+=`<text class="dl dp" x="${cx.toFixed(1)}" y="${(cy+pc.fs*0.35).toFixed(1)}" text-anchor="middle" font-size="${pc.fs.toFixed(1)}" fill="${ink}">${esc(pc.txt)}</text>`}
   /* 環外標籤：左右各自由上而下排開（最小間距＝兩標籤高度的一半＋2），整體夾在可視範圍內，避免重疊與被裁切 */
-  const VX0=-40,VX1=200,VY0=-22,VY1=168;
-  for(const side of[false,true]){const L=outs.filter(o=>(o.sA>=0)===side).map(o=>{
+  const VX0=-40,VX1=200;let VY0=-22,VY1=168;
+  if(showAllLabels){
+    for(const side of [-1,1]){
+      const rows=outs.filter(o=>((o.cA>0&&Math.abs(o.sA)<.1?-o.sA:o.sA)>=0?1:-1)===side).sort((a,b)=>Math.abs(a.cA)-Math.abs(b.cA));
+      // 從水平中線向上、向下分別排開，避免引線跨過相鄰的色塊。
+      let upper=78,lower=82;
+      for(const o of rows){
+        const lines=[];let line='';
+        for(const char of o.p.s.n){
+          if(line&&!fitText(line+char,33,8.2,8.2,true)){lines.push(line);line=''}
+          line+=char;
+        }
+        lines.push(line,o.pct);
+        const height=lines.length*15,ideal=80-91*o.cA;
+        const top=o.cA>=0?Math.min(ideal-height/2,upper-height):Math.max(ideal-height/2,lower);
+        const bottom=top+height;
+        if(o.cA>=0)upper=top-3;else lower=bottom+3;
+        VY0=Math.min(VY0,Math.floor(top)-5);VY1=Math.max(VY1,Math.ceil(bottom)+2);
+        const y=top+height/2,near=Math.max(0,top-80,80-bottom);
+        const edge=80+side*Math.max(Math.abs(86*o.sA),Math.sqrt(Math.max(0,80*80-near*near)));
+        const tx=Math.min(VX1-36,Math.max(VX0+36,edge+side*4)),anchor=side>0?'start':'end';
+        const x0=80+80*o.sA,y0=80-80*o.cA,x1=80+82*o.sA,y1=80-82*o.cA;
+        lab+=`<polyline class="dll" points="${x0},${y0} ${x1},${y1} ${tx-side*2},${y}"/><text class="dlo" data-l="${esc(o.p.s.n)}" x="${tx}" y="${top+9}" text-anchor="${anchor}" font-size="8.2">${lines.map((line,i)=>`<tspan x="${tx}" dy="${i?15:0}"${i===lines.length-1?' class="dp"':''}>${esc(line)}</tspan>`).join('')}</text>`;
+      }
+    }
+  }else for(const side of[false,true]){const L=outs.filter(o=>(o.sA>=0)===side).map(o=>{
       const x1=80+90*o.sA,y1=80-90*o.cA,xl=x1+(side?4:-4),room=(side?VX1-xl:xl-VX0)-2;
-      const nm=fitText(o.p.s.n,room,9.5,7);return{...o,x1,y1,xl,nm,h:nm?22:11,y:y1}}).sort((a,b)=>a.y1-b.y1);
+      const nm=fitText(o.p.s.n,room,9.5,7);return{...o,x1,y1,xl,nm,h:nm?26:15,y:y1}}).sort((a,b)=>a.y1-b.y1);
     for(let i=0;i<L.length;i++){const lo=i?L[i-1].y+(L[i-1].h+L[i].h)/2+2:VY0+L[i].h/2+1;if(L[i].y<lo)L[i].y=lo}
     for(let i=L.length-1;i>=0;i--){const hi=i<L.length-1?L[i+1].y-(L[i+1].h+L[i].h)/2-2:VY1-L[i].h/2-1;if(L[i].y>hi)L[i].y=hi}
     for(const o of L){const x0=80+74*o.sA,y0=80-74*o.cA,tx=o.xl+(side?2:-2),an=side?'start':'end';
@@ -2057,7 +2087,7 @@ function donut(segs,total,label,center){
   /* 圓心：名稱＋總額；有 center 時點圓心＝返回上一層（不顯示文字） */
   let mid=`<text class="dcs" x="80" y="77" text-anchor="middle">${esc(label)}</text><text class="dct" x="80" y="93" text-anchor="middle">${ctrNum(total)}</text>`;
   if(center)mid+=`<circle class="dc" cx="80" cy="80" r="32" data-act="${center}" role="button" aria-label="返回上一層"><title>返回上一層</title></circle>`;
-  return`<svg class="chart ring donut-i" viewBox="-40 -22 240 190" role="img" aria-label="${esc(label)}分布圖">${g}${hit}${lab}${mid}</svg>`;
+  return`<svg class="chart ring donut-i" viewBox="${VX0} ${VY0} ${VX1-VX0} ${VY1-VY0}" role="img" aria-label="${esc(label)}分布圖">${g}${hit}${lab}${mid}</svg>`;
 }
 /* 圖＋明細：明細預設摺疊，開關記在本機（lg-open），下次沿用 */
 function chartBlock(chart,legend,n){
@@ -4830,7 +4860,7 @@ function pageStats(){
   const prevS=sumBuckets([PR],pred)[0];const pv=st.kind==='exp'?prevS.exp:prevS.inc;const chg=allTime?null:(pv?(total-pv)/pv:null);
   const elapsed=Math.max(1,dayDiff(R.from,R.to<td?R.to:td)+1);
   const nav=mode==='C'?`<div class="grid2" style="flex:1;min-width:0"><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="st-from" data-stset="from" value="${R.from}" aria-label="起日"><input class="in calendar-field" type="text" readonly data-act="calendar-picker" aria-haspopup="dialog" id="st-to" data-stset="to" value="${R.to}" aria-label="迄日"></div>`
-    :`<div style="display:flex;align-items:center;gap:2px;min-width:0"><button class="ibtn" data-act="stat-nav" data-d="-1" aria-label="上一期">${IC.l}</button><span class="num" style="font-weight:600;white-space:nowrap">${esc(R.label)}</span><button class="ibtn" data-act="stat-nav" data-d="1" aria-label="下一期">${IC.r}</button></div>`;
+    :`<div style="display:flex;align-items:center;gap:2px;min-width:0"><button class="ibtn" data-act="stat-nav" data-d="-1" aria-label="上一期">${IC.l}</button><button type="button" class="num stat-period" data-act="stat-today" aria-label="${esc(R.label)}，跳回今日所在期間">${esc(R.label)}</button><button class="ibtn" data-act="stat-nav" data-d="1" aria-label="下一期">${IC.r}</button></div>`;
   const quick=mode==='C'?`<div class="chips">${[['近 7 天',-6],['近 30 天',-29],['近 90 天',-89],['近一年',-364]].map(([l,n])=>`<button class="chip" data-act="stat-quick" data-n="${n}">${l}</button>`).join('')}</div>`:'';
   const LIM=st.showAll?400:15;const canDrill=!dr;
   const visibleGroups=arr.slice(0,LIM);
@@ -4854,15 +4884,15 @@ function pageStats(){
     ptable=`<div class="card"><h3>各專案統計<small>${ps.length} 個專案・${allTime?'全部期間':esc(R.label)}・點列看明細</small></h3><div class="tbl ptbl"><div class="tr th"><span>專案</span><span>支出</span><span>收入</span><span>筆數</span></div>${ps.map(o=>`<button class="tr" data-act="stat-drill" data-dim="proj" data-v="${esc(o.n)}"><span><b style="font-weight:500">${esc(o.n)}</b><small class="num">${o.f.replace(/-/g,'/')}${o.l!==o.f?' – '+o.l.replace(/-/g,'/'):''}</small></span><span class="num neg">${o.exp?fmt(Math.round(o.exp)):'–'}</span><span class="num pos">${o.inc?fmt(Math.round(o.inc)):'–'}</span><span class="num">${o.c}</span></button>`).join('')}</div></div>`}
   const showList=mode==='D'||dr;const dimName=DIML[dim]||'分類';
   const pieLabel=dr?dr.v:(st.kind==='exp'?'支出':'收入');
-  const groupTitle=dr?(dr.dim==='cat'?'小項目':'大項目')+'分布':'依'+dimName;
+  const groupTitle=dr?(dr.dim==='cat'?'小項目':'大項目')+'分布':'';
   const navTop=!dr&&!allTime&&mode!=='C';   // 月份列放標題右側（自訂區間的兩個日期欄太寬，維持在內容區）
   return{back:dr?1:0,head:`<h1>${dr?esc(dr.v):'統計'}</h1>${navTop?`<div class="hnav">${nav}</div>`:''}`,
     body:`<div class="stack stctl"><div class="toolbar sx"><div class="seg"><button class="${st.kind==='exp'?'on':''}" data-act="stat-kind" data-k="exp">支出</button><button class="${st.kind==='inc'?'on':''}" data-act="stat-kind" data-k="inc">收入</button></div>${allTime?'':`<div class="seg">${MODES.map(([k,l])=>`<button class="${mode===k?'on':''}" data-act="stat-mode" data-k="${k}">${l}</button>`).join('')}</div>`}</div>
     ${projScope?`<div class="toolbar"><span class="lbl">專案範圍</span><div class="seg"><button class="${allTime?'on':''}" data-act="stat-pall" data-k="1">全部期間</button><button class="${allTime?'':'on'}" data-act="stat-pall" data-k="0">依上方期間</button></div></div>`:''}
     ${allTime?'':`${navTop?'':`<div class="toolbar">${nav}</div>`}${quick}`}
     <div class="toolbar sel2">${dr?'':`<label class="stsel"><span class="lbl">分組</span><select class="in" id="st-dim" aria-label="分組">${DIMS.map(([k,l])=>`<option value="${k}" ${dim===k?'selected':''}>${l}</option>`).join('')}</select></label>`}<label class="stsel"><span class="lbl">商家</span><select class="in" id="st-sh" data-stsh="1" aria-label="商家"><option value="">全部商家</option><option value="__none__" ${st.sh==='__none__'?'selected':''}>其他（未填商家）</option>${shopList().map(([n,c])=>`<option value="${esc(n)}" ${st.sh===n?'selected':''}>${esc(n)}（${c}）</option>`).join('')}</select></label></div></div>
-    <div class="card"><div class="kv"><div><div class="lbl">${!dr&&dim==='proj'?'專案'+(st.kind==='exp'?'總支出':'總收入'):!dr&&omitMissing?'有填'+dimName+'的'+(st.kind==='exp'?'支出':'收入'):st.kind==='exp'?'總支出':'總收入'}</div><div class="v num" style="font-size:var(--fs-xl)">${money(total)}</div></div>${allTime?(spanF?`<div><div class="lbl">期間</div><div class="v num" style="font-size:var(--fs-sm)">${spanF.replace(/-/g,'/')}<br>– ${spanT.replace(/-/g,'/')}</div></div>`:''):mode!=='D'?`<div><div class="lbl">日平均</div><div class="v num">${money(Math.round(total/elapsed))}</div></div>`:''}${chg!=null?`<div><div class="lbl">比上一期</div><div class="v num ${chg>0===(st.kind==='exp')?'neg':'pos'}">${chg>0?'+':''}${(chg*100).toFixed(1)}%</div></div>`:''}<div><div class="lbl">筆數</div><div class="v num">${recs.length}</div></div>${!dr&&dim!=='cat'?`<div><div class="lbl">${dimName}數</div><div class="v num">${arr.filter(([n])=>!isNone(n)).length}</div></div>`:''}</div>
-    ${arr.length?`<h3 style="margin:14px 0 0;font:600 var(--fs-sm) var(--serif)">${groupTitle}</h3>${chartBlock(donut(segs,Math.round(gtotal),pieLabel,dr?'back':''),legend,arr.length)}`:`<div class="empty">${projScope&&!dr?'沒有設定專案的記錄。記帳時在「專案」欄填名稱即可，例如「202610 日本沖繩」。':'這段期間沒有資料'}</div>`}
+    <div class="card"><div class="kv"><div><div class="lbl">${!dr&&dim==='proj'?'專案'+(st.kind==='exp'?'總支出':'總收入'):!dr&&omitMissing?'有填'+dimName+'的'+(st.kind==='exp'?'支出':'收入'):st.kind==='exp'?'總支出':'總收入'}</div><div class="v num" style="font-size:var(--fs-xl)">${money(total)}</div></div>${allTime?(spanF?`<div><div class="lbl">期間</div><div class="v num" style="font-size:var(--fs-sm)">${spanF.replace(/-/g,'/')}<br>– ${spanT.replace(/-/g,'/')}</div></div>`:''):mode!=='D'?`<div><div class="lbl">日平均</div><div class="v num">${money(Math.round(total/elapsed))}</div></div>`:''}${chg!=null?`<div><div class="lbl">比上一期</div><div class="v num ${chg>0===(st.kind==='exp')?'neg':'pos'}">${chg>0?'+':''}${(chg*100).toFixed(1)}%</div></div>`:''}${!dr&&dim!=='cat'?`<div><div class="lbl">${dimName}數</div><div class="v num">${arr.filter(([n])=>!isNone(n)).length}</div></div>`:''}</div>
+    ${arr.length?`${groupTitle?`<h3 style="margin:14px 0 0;font:600 var(--fs-sm) var(--serif)">${groupTitle}</h3>`:''}<div class="stat-distribution">${chartBlock(donut(segs,Math.round(gtotal),pieLabel,dr?'back':'',true),legend,arr.length)}</div>`:`<div class="empty">${projScope&&!dr?'沒有設定專案的記錄。記帳時在「專案」欄填名稱即可，例如「202610 日本沖繩」。':'這段期間沒有資料'}</div>`}
     ${none?`<div class="hint mt">${NONE[dim]}的記錄另有 <span class="num">${money(Math.round(none.v))}</span>（${none.n} 筆），未計入上方金額與圖表</div>`:''}${S.settings.excl.length?`<div class="hint mt">已排除：${S.settings.excl.map(esc).join('、')}（在「設定」調整）</div>`:''}</div>
     ${ptable}${tb.length?`<div class="card"><h3>${trendTitle}${dr?' · '+esc(dr.v):''}<small>${dr?'':'<span class="lgd se"></span>支出 <span class="lgd si"></span>收入'}</small></h3>${multiLine(tb.map(b=>b.short),series,tb.map(bucketTip),GRAN_PREV[tb[0]?.g])}</div>`:''}
     ${table}${showList?dayGroups(recs,'home',300):''}${dr?'':nw}`};
@@ -4883,6 +4913,7 @@ Object.assign(ACT,{
   'stat-drill':el=>{S.stat.drill={dim:el.dataset.dim,v:el.dataset.v};render();window.scrollTo(0,0)},
   'stat-mode':el=>{const k=el.dataset.k;if(k==='C'&&!S.stat.from){const r=periodRange(S.stat.mode==='C'?'M':S.stat.mode,S.stat.anchor);S.stat.from=r.from;S.stat.to=r.to<TODAY()?r.to:TODAY()}S.stat.mode=k;render(true)},
   'stat-nav':el=>{S.stat.anchor=shiftAnchor(S.stat.mode,S.stat.anchor,+el.dataset.d);render(true)},
+  'stat-today':()=>{S.stat.anchor=TODAY();render(true)},
   'stat-goto':el=>{S.stat.mode=el.dataset.m;S.stat.anchor=el.dataset.a;render();window.scrollTo(0,0)},
   'stat-quick':el=>{S.stat.to=TODAY();S.stat.from=addDays(TODAY(),+el.dataset.n);render(true)}
 });
