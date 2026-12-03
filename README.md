@@ -134,3 +134,9 @@ Claude 與 ChatGPT 使用各自的 Firebase 機器人帳號，範圍如下（正
 
 查帳腳本 `scripts/claude-ledger-search.cjs` 一次最多查 5 個月，且只能在當月前 1 個月到後 3 個月（M-1 ~ M+3，台灣時間）內；超出範圍回 `date_out_of_window`（含 `allowed_months` 起迄），不會讀帳本。不需 App 授權。
 取分類清單：`echo '{"catalog":true}' | node scripts/claude-ledger-search.cjs`，回傳 `catalog.expense`／`catalog.income`（每個主分類含 `subs` 子類別）、`catalog.accounts` 與 `catalog.projects`（App 專案清單，`done` 為已結束；App v4.0.18 起同步，舊版 App 尚未同步前為空陣列），讀 `kv/botinfo`，不需日期、不受月份視窗限制。記帳前先取清單，分類與子類別只能從中選。
+
+## 金額正規化（v4.0.23 起）
+
+- App 寫入任何記錄前（`mutate()` → `normAmounts()`），`m`／`f`／`d` 依記錄幣別（有 `cu` 用 `cu`，否則用帳戶幣別）四捨五入：台幣、日圓、韓元為整數，其他幣別最多 2 位，正負對稱。不是有限數字就整批拒寫。
+- 雲端上傳同一次寫入（≤400 筆）不拆批，轉帳兩側、分期與多品項一起成功或一起失敗。
+- 舊資料檢查：`node scripts/migrate-amounts.cjs 記帳備份.json`（dry-run，不寫檔）；確認後加 `--apply` 產生只含修正記錄的檔案，用 App「合併匯入」匯入。可重複執行，修正後再跑為 0 筆。
