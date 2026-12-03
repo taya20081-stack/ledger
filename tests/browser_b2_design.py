@@ -30,24 +30,41 @@ def run():
                 S.byId.set(r.id,r);S.recs.push(r);recompute();render();
             }""")
             a=Ledger(page)
-            expect(a.q('.home-cash')).to_be_visible()
-            expect(a.q('.home-recon')).not_to_contain_text('常用帳戶')
-            expect(a.q('.home-recon')).not_to_contain_text('預算')
-            assert page.evaluate("""()=>{
-                const exp=document.querySelectorAll('.home-cash-totals strong'), ym=S.day.slice(0,7);
-                const sums=sumPeriod(r=>r.dt.startsWith(ym));
-                return exp[0].textContent===fmt(sums.inc)&&exp[1].textContent===fmt(sums.exp);
-            }""")
-            a.tap('.home-recon [data-k="信用卡"]')
-            expect(a.q('.home-recon [data-act="edit-rec"]')).to_have_count(1)
-            expect(a.q('.home-recon [data-id="b2expense"]')).to_be_visible()
-            a.tap('.home-recon [data-k="all"]')
-            expect(a.q('.home-recon [data-act="edit-rec"]').first).to_be_visible()
+            expect(a.q('.home-cash')).to_have_count(0)
+            expect(a.q('.home-recon .chip')).to_have_count(0)
             expect(a.q('.tab.add .home-add-label')).to_be_visible()
-            a.mark('B2 首頁收支與精簡明細')
-            screenshot(page,'00-B2首頁')
-
+            # 上一版留下的快篩值不應悄悄隱藏資料。
+            page.evaluate("S.homeAcctFilter='現金';S.settings.homeProj='其他專案';render()")
+            expect(a.q('.home-recon [data-id="b2expense"]')).to_be_visible()
+            expect(a.q('.home-recon [data-id="單筆"]')).to_be_visible()
+            screenshot(page,'01-記錄頁移除篩選')
+            a.tap('#day-pick')
+            picker=a.q('#date-picker')
+            header=picker.locator('.date-controls')
+            expect(picker.locator('.twhd')).to_have_count(0)
+            close=header.locator('.date-close');today=header.locator('.date-today')
+            month=header.locator('[data-month-title]');start=month.inner_text()
+            left,center,right=[x.bounding_box() for x in (close,month,today)]
+            assert left['x']<center['x']<right['x'] and all(x['height']>=44 for x in (left,right))
+            assert abs(left['y']-right['y'])<1
+            screenshot(page,'03-日期視窗同一列')
+            a.tap('#date-picker [data-month="-1"]')
+            expect(month).not_to_have_text(start)
+            close.tap();expect(picker).to_have_count(0)
+            a.tap('#day-pick');today.tap();expect(picker).to_have_count(0)
+            expect(a.q('#day-pick')).to_have_value(page.evaluate('TODAY()'))
+            # 帳戶頁取台灣當月，不受記錄頁選到過去日期影響。
+            page.evaluate('setDay(addDays(TODAY(),-45))')
             a.view('accts')
+            expect(a.q('#main .home-cash')).to_be_visible()
+            assert page.evaluate("""()=>{
+                const n=document.querySelector('#main .home-cash');
+                const exp=n.querySelectorAll('.home-cash-totals strong'),ym=TODAY().slice(0,7);
+                const sums=sumPeriod(r=>r.dt.startsWith(ym));
+                return n.previousElementSibling?.tagName==='HEADER'&&
+                       exp[0].textContent===fmt(sums.inc)&&exp[1].textContent===fmt(sums.exp);
+            }""")
+            screenshot(page,'02-帳戶頁頂端現金流')
             row=a.q('.acct-chart-period .seg')
             keys=row.locator('button')
             expect(keys).to_have_count(4)
