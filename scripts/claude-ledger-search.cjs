@@ -113,6 +113,7 @@ async function readLedger(args, env, request = globalThis.fetch, now = Date.now(
     return {status:'found',verified:true,catalog:{
       expense:cats.exp??[],income:cats.inc??[],
       accounts:JSON.parse(catalog.accts?.stringValue??'[]'),
+      projects:JSON.parse(catalog.projs?.stringValue??'[]'),
     }};
   }
   const accounts = new Map(JSON.parse(catalog.accts.stringValue).map(account=>[account.id,account]));
