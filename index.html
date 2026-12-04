@@ -949,7 +949,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.14';
+window.APP_VER='v5.0.15';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1620,7 +1620,8 @@ function buildRecords0(fs,sourceIds){
             const foreign=cu&&cu!==accountCurrency;
             const enteredRate=Number(x.xr??fs.xr)||evalAmt(x.xr??fs.xr);
             const xr=foreign?(Number.isFinite(enteredRate)&&enteredRate>0?enteredRate:+(rateOf(cu)/rateOf(accountCurrency)).toPrecision(6)):0;
-            return R({a,t:x.t==='手續費'?'手續費':t,c:x.c,s:x.s,m:sign*evalAmt(x.amt),...(foreign?{cu,xr}:{}),o:base.o+i,n:(x.n||'').trim(),
+            const rowType=x.t==='手續費'||(expense&&fs._edit&&x.t==='利息')?x.t:t;
+            return R({a,t:rowType,c:x.c,s:x.s,m:sign*evalAmt(x.amt),...(foreign?{cu,xr}:{}),o:base.o+i,n:(x.n||'').trim(),
             p:x.p!=null?String(x.p).trim():base.p,sh:(x.sh??fs.sh??'').trim(),g,...(groupName?{gn:groupName}:{}),f:i===0?-fee:0,d:expense&&i===0?disc:0,
             ...(fs._receipt?{rv:1,inv:fs._edit?fs._receipt.inv||'':'',tg:fs._edit?fs._receipt.tg||'':''}: {})});
           });
@@ -1639,7 +1640,9 @@ function buildRecords0(fs,sourceIds){
 }
 function recordToForm(r){
   const f=blankForm();let grp=[r];
-  if(r.k&&D.pairs.get(r.k))grp=D.pairs.get(r.k);else if(r.g&&D.groups.get(r.g))grp=D.groups.get(r.g);
+  if(r.k&&D.pairs.get(r.k))grp=D.pairs.get(r.k);
+  // 分期共用 g；單筆編輯只能帶入當天分項，避免跨期顯示、改寫或刪除。
+  else if(r.g&&D.groups.get(r.g))grp=D.groups.get(r.g).filter(x=>x.dt===r.dt);
   Object.assign(f,{a:r.a,dt:r.dt,tm:r.tm,n:r.n||'',p:r.p||'',ds:r.ds||'',w:r.w||'',sh:r.sh||'',fee:r.f?String(Math.abs(r.f)):'',disc:r.d?String(Math.abs(r.d)):'',cu:r.cu||'',xr:r.xr?String(r.xr):'',ids:grp.map(x=>x.id)});
   if(r.t==='支出'||r.t==='收入'){
     const expense=r.t==='支出',sign=expense?-1:1;
