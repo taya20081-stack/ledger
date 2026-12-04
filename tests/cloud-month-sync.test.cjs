@@ -22,8 +22,15 @@ function fixture(local=[], choices={}) {
   const phase=deferred(), events=[], errors=[], uploads=[], options=[];
   const S={recs:[...local],byId:new Map(local.map(r=>[r.id,r])),kvu:{},settings:{}}, D={live:[...local]};
   let reads=0, sync=null;
+  const recentReads=[]; const recent=new Map();
   const base={collection(name) {
-    if(name==='mon')return {onSnapshot(opts,f){assert.equal(opts.includeMetadataChanges,true);sync=f;return ()=>{}}};
+    if(name==='mon')return {
+      onSnapshot(opts,f){assert.equal(opts.includeMetadataChanges,true);sync=f;return ()=>{}},
+      doc(month){return {get(opts){
+        assert.equal(opts.source,'server');recentReads.push(month);
+        const phase=deferred();recent.set(month,phase);return phase.promise;
+      }}}
+    };
     if(name==='months')return {get(opts){assert.equal(opts.source,'server');reads++;return phase.promise}};
     if(name==='kv')return {doc(){return {set(){return Promise.resolve()}}},get(){return Promise.resolve([])}};
     throw new Error(name);
@@ -34,14 +41,14 @@ function fixture(local=[], choices={}) {
     S.recs=[...S.byId.values()];
     return list.length;
   };
-  const context={navigator:{onLine:true},S,D,Date,Map,Set,Promise,SYNC_KV:[],applyRemoteRecs,refreshCloudUI(){},scheduleRender(){},
+  const context={navigator:{onLine:true},S,D,Date,Map,Set,Promise,TODAY:()=> '2026-12-03',SYNC_KV:[],applyRemoteRecs,refreshCloudUI(){},scheduleRender(){},
     $:()=>null,askSyncMode:(localN,cloudN)=>{options.push([localN,cloudN]);return choices.pick.promise},
     recompute(){D.live=S.recs.filter(r=>!r.x)},render(){},bkAutoSoon(){},toast(){},botInfo(){return {}},
     showBusy(){},hideBusy(){},defaultCats(){return {}}, DB:{clear:()=>choices.clear?.promise,putKV:async()=>{}}};
   const Cloud=vm.runInNewContext(appCode+';Cloud',context);
   Object.assign(Cloud,{base:()=>base,user:{uid:'fixture'},firstK:true,state:'syncing',pushRecs:r=>uploads.push(...r),track(){},backfillSum(){},pollInbox(){}});
   Cloud.listenMonths(e=>errors.push(e));
-  return {Cloud,phase,events,uploads,options,S,errors,get reads(){return reads},emit(docs,changes=docs,cache=false){
+  return {Cloud,phase,events,uploads,options,S,errors,recentReads,recent,get reads(){return reads},emit(docs,changes=docs,cache=false){
     sync({docs,metadata:{fromCache:cache},docChanges(options){
       assert.equal(options.includeMetadataChanges,true);
       return changes.map(doc=>({type:'modified',doc}));
@@ -52,7 +59,7 @@ function fixture(local=[], choices={}) {
 test('快取不能觸發首次同步；只發送中繼資料的伺服器快照仍會完整載入',async()=>{
   const t=fixture(), rows=doc([rec('server')]);
   t.emit([rows],[],true);
-  assert.equal(t.reads,0); assert.equal(t.Cloud.decided,false);
+  assert.equal(t.reads,1); assert.equal(t.Cloud.decided,false);
   t.emit([rows],[]);
   t.phase.resolve([]); await flush();
   assert.deepEqual(t.events,[{ids:['server'],bulk:true}]); assert.equal(t.Cloud.state,'ok');
@@ -120,4 +127,74 @@ test('月份先於設定載入時，後續更新不會漏掉，也不會為同�
   t.Cloud.firstK=true;await t.Cloud.maybeReconcile();
   assert.deepEqual(t.events,[{ids:['initial','added'],bulk:true}]);
   assert.equal(t.S.byId.get('initial').u,2);
+});
+
+test('讀舊帳本與最新月份同時啟動，但舊格式先到也不能提早結案',async()=>{
+  const t=fixture();
+  assert.equal(t.reads,1);
+  t.phase.resolve([doc([rec('legacy')],false,true)]);await flush();
+  assert.equal(t.Cloud.decided,false);assert.deepEqual(t.events,[]);
+  t.emit([doc([rec('current')])]);
+  assert.equal(t.Cloud.decided,true);
+  assert.deepEqual(t.events,[{ids:['current','legacy'],bulk:true}]);
+});
+
+function monthSnapshot(records, options={}){
+  const d=doc(records,!!options.pending);
+  return {...d,exists:options.exists!==false,metadata:{...d.metadata,fromCache:!!options.cache}};
+}
+test('回前景先更新今天和正在看的月份，不重啟既有同步，保護新版本與刪除標記',async()=>{
+  const t=fixture([rec('changed',3),rec('deleted',2)]);
+  t.emit([doc([rec('changed',3),rec('deleted',2)])]);t.phase.resolve([]);await flush();
+  t.Cloud.db={};t.S.view='home';t.S.day='2026-11-14';t.S.stack=[];
+  const wake=t.Cloud.refreshRecent();
+  assert.deepEqual(t.recentReads,['2026-12','2026-11']);
+  await t.Cloud.refreshRecent();assert.equal(t.recentReads.length,2);
+  t.recent.get('2026-12').resolve(monthSnapshot([rec('changed',2),rec('just-saved'),rec('deleted',5,{x:1})]));
+  await flush();
+  assert.equal(t.S.byId.get('just-saved').id,'just-saved');
+  assert.equal(t.S.byId.get('changed').u,3);
+  assert.equal(t.S.byId.get('deleted').x,1);
+  t.recent.get('2026-11').resolve(monthSnapshot([rec('cached')],{cache:true}));
+  await wake;
+  assert.equal(t.S.byId.has('cached'),false);assert.equal(t.Cloud.decided,true);
+  await t.Cloud.refreshRecent();assert.equal(t.recentReads.length,2);
+  t.emit([doc([rec('live-update',7)])]);
+  assert.equal(t.S.byId.get('live-update').u,7);
+});
+
+test('回前景快讀未完成對帳、不在線、待確認、讀取失敗或已切換使用者時不寫入',async()=>{
+  const t=fixture();t.Cloud.db={};
+  await t.Cloud.refreshRecent();assert.equal(t.recentReads.length,0);
+  t.emit([]);t.phase.resolve([]);await flush();
+  t.Cloud.online=false;await t.Cloud.refreshRecent();assert.equal(t.recentReads.length,0);
+  t.Cloud.online=true;
+  const p=t.Cloud.refreshRecent();
+  t.recent.get('2026-12').resolve(monthSnapshot([rec('pending')],{pending:true}));await p;
+  t.Cloud.wakeAt=0;const fail=t.Cloud.refreshRecent();
+  t.recent.get('2026-12').reject(new Error('offline'));await fail;assert.equal(t.Cloud.state,'ok');
+  t.Cloud.wakeAt=0;const q=t.Cloud.refreshRecent();
+  t.Cloud.stop();t.Cloud.user={uid:'new-user'};
+  t.recent.get('2026-12').resolve(monthSnapshot([rec('old-user')]));await q;
+  assert.equal(t.S.byId.size,0);
+});
+
+test('下載 Firebase 不必等本機例行工作，但開始合併一定等本機寫入完成',async()=>{
+  const lib=deferred(),work=deferred(),events=[];
+  const app={};
+  const db={settings(){events.push('settings')}};
+  const auth={onAuthStateChanged(ready){events.push('auth');ready({uid:'fixture'})}};
+  const context={navigator:{onLine:true},window:{FIREBASE_CONFIG:{}},S:{},FB_URLS:['local-app','local-auth','local-db'],
+    warmFirebaseScripts(){events.push('preload')},
+    loadScripts(urls){events.push(urls.join(','));return lib.promise},
+    localStorage:{getItem:()=> '2'},
+    firebase:{apps:[app],app:()=>app,auth:()=>auth,firestore:()=>db},
+    addEventListener(){},refreshCloudUI(){}};
+  const cloud=vm.runInNewContext(appCode+';Cloud',context);cloud.start=()=>events.push('listen');
+  const init=cloud.init(work.promise);
+  assert.deepEqual(events,['preload','local-app,local-auth,local-db']);
+  lib.resolve();await flush();
+  assert.deepEqual(events,['preload','local-app,local-auth,local-db','settings']);
+  work.resolve();await init;
+  assert.deepEqual(events,['preload','local-app,local-auth,local-db','settings','auth','listen']);
 });

@@ -526,7 +526,8 @@ def stats_charts(a):
     a.q('svg.donut-i').scroll_into_view_if_needed()
     def ring_point():
         return a.page.evaluate("""()=>{const svg=document.querySelector('svg.donut-i'),m=svg.getScreenCTM();
-      for(let d=0;d<360;d+=3){const t=(d-90)*Math.PI/180,pt=svg.createSVGPoint();pt.x=80+56*Math.cos(t);pt.y=80+56*Math.sin(t);const q=pt.matrixTransform(m);
+      const ring=svg.querySelector('.dh'),cx=ring.cx.baseVal.value,cy=ring.cy.baseVal.value,r=ring.r.baseVal.value;
+      for(let d=0;d<360;d+=3){const t=(d-90)*Math.PI/180,pt=svg.createSVGPoint();pt.x=cx+r*Math.cos(t);pt.y=cy+r*Math.sin(t);const q=pt.matrixTransform(m);
         if(document.elementFromPoint(q.x,q.y)?.classList.contains('dh'))return [q.x,q.y]}}""")
     point = ring_point()
     assert point, '找不到可點擊的扇形'
@@ -609,23 +610,36 @@ def distribution_and_periods(a):
     }""")
     a.view('stats')
     a.q('#st-dim').select_option('shop')
-    labels = a.q('.distribution-key .distribution-label')
-    expect(labels).to_have_count(10)
-    expect(labels.filter(has_text='Seven-Eleven')).to_be_visible()
-    expect(labels.filter(has_text='BookingSample')).to_be_visible()
-    expect(a.q('svg.donut-i .dll')).to_have_count(0)
-    vb = a.q('svg.donut-i').get_attribute('viewBox').split()
-    assert vb[-2:]==['164','164'],vb
-    bounds=a.q('.distribution-body').evaluate("""(el)=>({ring:el.querySelector('svg').getBoundingClientRect().height,scroll:el.scrollWidth,width:el.clientWidth})""")
-    assert 190<=bounds['ring']<=230 and bounds['scroll']<=bounds['width'],bounds
+    donut = a.q('svg.spread-donut')
+    expect(donut.locator('text[data-l]')).to_have_count(10)
+    expect(donut.locator('[data-l="Seven-Eleven"]')).to_be_visible()
+    expect(donut.locator('[data-l="BookingSample"]')).to_be_visible()
+    expect(donut.locator('.dl[data-l="日常商家"]')).to_have_count(1)
+    expect(a.q('.distribution-key')).to_have_count(0)
+    geometry=donut.evaluate("""svg=>{
+      const vb=svg.viewBox.baseVal, labels=[...svg.querySelectorAll('text[data-l]')];
+      const outside=labels.filter(t=>t.classList.contains('dlo'));
+      const boxes=labels.map(t=>t.getBBox());
+      const left=outside.filter(t=>+t.getAttribute('x')<vb.width/2).length;
+      const overlap=boxes.some((b,i)=>boxes.slice(i+1).some(c=>b.x<c.x+c.width&&c.x<b.x+b.width&&b.y<c.y+c.height&&c.y<b.y+b.height));
+      return {left,right:outside.length-left,overlap,rot:+svg.dataset.rotation,h:vb.height,
+        inView:boxes.every(b=>b.x>=0&&b.x+b.width<=vb.width&&b.y>=0&&b.y+b.height<=vb.height)};
+    }""")
+    assert not geometry['overlap'] and geometry['inView'] and geometry['h']<=240,geometry
+    assert geometry['left']>=3 and geometry['right']>=3 and geometry['rot']>0,geometry
     if os.getenv('LEDGER_CHART_SCREENSHOT'):
         a.q('.stat-distribution').screenshot(path=os.environ['LEDGER_CHART_SCREENSHOT'])
-    a.tap('.distribution-key [data-act="stat-expand-breakdown"]')
+    a.tap('svg.spread-donut [data-act="stat-expand-breakdown"]')
     expect(a.q('.lgdet').first).to_have_attribute('open','')
     expect(a.q('.lgdet .legend').first).to_contain_text('附加商家')
-    a.tap('.distribution-key [data-v="日常商家"]')
+    a.tap('svg.spread-donut rect[data-v="Seven-Eleven"]')
+    expect(a.q('#main h1')).to_have_text('Seven-Eleven')
+    a.tap('#main .top [data-act="back"]')
+    a.open_legend()
+    a.tap('.lgdet [data-v="日常商家"]')
     expect(a.q('#main h1')).to_have_text('日常商家')
-    a.tap('.distribution-key [data-act="stat-sub"]')
+    a.open_legend()
+    a.tap('.lgdet [data-act="stat-sub"]')
     a.visible('#sheet.stat-detail-sheet')
     a.close()
     for mode in ('D','W','M','Q','Y'):
@@ -725,6 +739,69 @@ def stats_editor_return(a):
     expect(a.q('#sheet h2')).to_have_text(title)
     a.close()
     a.mark('統計多類別摘要與單項編輯逐層返回')
+
+
+def search_multi_select(a):
+    a.view('search')
+    a.q('#sq').fill('測試')
+    row1='#sres [data-id="單筆"]'
+    row2='#sres [data-id="分項甲"]'
+    bar='.search-select-bar'
+    dialog='.stat-batch-menu[open]'
+    a.visible(row1)
+    a.tap(row1)
+    expect(a.q('#sheet.ed .sh h2')).to_have_text('編輯記錄')
+    a.close()
+    def select_two():
+        a.hold(row1,bar)
+        a.tap(row2)
+        expect(a.q(bar+' [role="status"]')).to_have_text('已選 2 筆')
+        expect(a.q(row1)).to_have_attribute('aria-pressed','true')
+        expect(a.q(row2)).to_have_attribute('aria-pressed','true')
+    def batch(op):
+        a.tap(bar+f' [data-stat-batch="{op}"]')
+        a.visible(dialog)
+    def submit():
+        a.tap(dialog+' [type="submit"]')
+        expect(a.q(dialog)).to_have_count(0)
+        expect(a.q(bar)).to_be_hidden()
+        expect(a.q('#sq')).to_have_value('測試')
+
+    select_two()
+    expect(a.q(bar+' [data-act="replace-open"]')).to_be_visible()
+    expect(a.q(bar+' [data-act="sel-all-view"]')).to_be_visible()
+    batch('delete')
+    a.page.keyboard.press('Escape')
+    expect(a.q(dialog)).to_have_count(0)
+    expect(a.q(bar+' [role="status"]')).to_have_text('已選 2 筆')
+    batch('shop')
+    a.q(dialog+' #stat-batch-value').fill('測試搜尋商家')
+    submit()
+    assert a.page.evaluate("['單筆','分項甲'].every(id=>S.byId.get(id).sh==='測試搜尋商家')")
+    select_two()
+    batch('project')
+    a.q(dialog+' #stat-batch-value').fill('測試搜尋專案')
+    submit()
+    assert a.page.evaluate("['單筆','分項甲'].every(id=>S.byId.get(id).p==='測試搜尋專案')")
+    select_two()
+    batch('account')
+    a.q(dialog+' #stat-batch-value').select_option('b')
+    submit()
+    assert a.page.evaluate("['單筆','分項甲'].every(id=>S.byId.get(id).a==='b')")
+    select_two()
+    batch('cat')
+    c,sub=a.page.evaluate("(()=>{const c=S.cats.exp[1];return [c.n,c.subs[0]||'']})()")
+    a.q(dialog+' #stat-batch-value').select_option(c+'\x01'+sub)
+    submit()
+    assert a.page.evaluate("([c,s])=>['單筆','分項甲'].every(id=>{const r=S.byId.get(id);return r.c===c&&r.s===s})",[c,sub])
+    a.hold(row1,bar)
+    a.q('#sq').fill('測試另一筆')
+    expect(a.q(bar+' [role="status"]')).to_have_text('已選 0 筆')
+    a.tap(bar+' [data-act="sel-done"]')
+    expect(a.q(bar)).to_be_hidden()
+    a.tap('#main [data-act="back"]')
+    assert a.page.evaluate("!S.search.selMode && S.search.sel.size===0")
+    a.mark('搜尋輕點編輯、長按多選、批次改四欄，保留搜尋條件')
 
 
 def stats_multi_select(a):
@@ -871,7 +948,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
