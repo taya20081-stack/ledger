@@ -424,6 +424,7 @@ def dates(a):
     a.visible('#date-picker')
     a.tap('#date-picker .date-close')
     a.view('search')
+    a.tap('#s-filters summary')  # Dates now sit under the visible filter disclosure.
     calendar('#s-from')
     a.tap('#date-picker .cal-grid .cd.h')
     expect(a.q('#s-from')).not_to_have_value('')
@@ -536,8 +537,12 @@ def stats_charts(a):
     point = ring_point()
     assert point, '找不到可點擊的扇形'
     a.page.touchscreen.tap(*point)
+    expect(a.q('#sheet.stat-detail-sheet h2')).to_have_text(category)
+    assert a.page.evaluate("S.stat.drill===null&&S.stat.mode==='M'&&S.stat.kind==='exp'")
+    a.close()
+    a.open_legend()
+    a.tap('.lgdet [data-act="stat-drill"]')
     expect(a.q('#main h1')).to_have_text(category)
-    assert a.page.evaluate("S.stat.drill.dim==='cat'&&S.stat.mode==='M'&&S.stat.kind==='exp'")
     expect(a.q('#main [data-act="back"]:has-text("返回全部")')).to_have_count(0)
     a.visible('#main header [data-act="back"]')
     # 下鑽頁：點小項目扇形開明細，關閉後選中狀態立即消失；可再點同一個扇形
@@ -615,9 +620,9 @@ def distribution_and_periods(a):
     a.view('stats')
     a.q('#st-dim').select_option('shop')
     donut = a.q('svg.spread-donut')
-    expect(donut.locator('text[data-l]')).to_have_count(10)
-    expect(donut.locator('[data-l="Seven-Eleven"]')).to_be_visible()
-    expect(donut.locator('[data-l="BookingSample"]')).to_be_visible()
+    expect(donut.locator('text[data-l]')).to_have_count(1)
+    expect(a.q('.stat-small-items')).to_contain_text('Seven-Eleven')
+    expect(a.q('.stat-small-items')).to_contain_text('BookingSample')
     expect(donut.locator('.dl[data-l="日常商家"]')).to_have_count(1)
     expect(a.q('.distribution-key')).to_have_count(0)
     geometry=donut.evaluate("""svg=>{
@@ -630,15 +635,14 @@ def distribution_and_periods(a):
         inView:boxes.every(b=>b.x>=0&&b.x+b.width<=vb.width&&b.y>=0&&b.y+b.height<=vb.height)};
     }""")
     assert not geometry['overlap'] and geometry['inView'] and geometry['h']<=240,geometry
-    assert geometry['left']>=3 and geometry['right']>=3 and geometry['rot']>0,geometry
+    assert geometry['left']==0 and geometry['right']==0,geometry
     if os.getenv('LEDGER_CHART_SCREENSHOT'):
         a.q('.stat-distribution').screenshot(path=os.environ['LEDGER_CHART_SCREENSHOT'])
-    a.tap('svg.spread-donut [data-act="stat-expand-breakdown"]')
-    expect(a.q('.lgdet').first).to_have_attribute('open','')
+    a.open_legend()
     expect(a.q('.lgdet .legend').first).to_contain_text('附加商家')
-    a.tap('svg.spread-donut rect[data-v="Seven-Eleven"]')
-    expect(a.q('#main h1')).to_have_text('Seven-Eleven')
-    a.tap('#main .top [data-act="back"]')
+    a.tap('.stat-small-items [data-v="Seven-Eleven"]')
+    expect(a.q('#sheet.stat-detail-sheet h2')).to_have_text('Seven-Eleven')
+    a.close()
     a.open_legend()
     a.tap('.lgdet [data-v="日常商家"]')
     expect(a.q('#main h1')).to_have_text('日常商家')
@@ -938,7 +942,8 @@ def split_item_menu(a):
     hold(0)
     a.tap(menu+' [data-sp-choice="delete"]')
     a.tap('#sheet [data-act="ef-save"]:visible')
-    expect(a.q('#sheet')).to_have_count(0)
+    expect(a.q('#sheet.group-summary')).to_be_visible()
+    a.close()
     assert a.page.evaluate("S.byId.get('分項甲').x && !S.byId.get('分項乙').x && S.byId.get('分項乙').n==='測試分項乙'")
     a.mark('編輯刪除只動指定分項，保留另一項原 ID')
 
@@ -1237,6 +1242,159 @@ def atomic_backup_and_remote_storage(a):
     assert a.page.evaluate("S.byId.get('remote-sample')?.m")==-57
     a.mark('雲端變更拒寫不先顯示、自動重試、重開後仍在本機')
 
+def record_editor_keeps_location(a):
+    a.page.evaluate('''()=>{
+      const seed=S.byId.get('單筆');
+      for(let i=1;i<=30;i++){
+        const r={...seed,id:'return-'+i,n:'定位測試 '+String(i).padStart(2,'0'),tm:'12:'+String(i).padStart(2,'0'),o:i};
+        S.recs.push(r);S.byId.set(r.id,r);
+      }
+      S.calCol=true;recompute();render();
+    }''')
+    row='#main [data-id="return-15"]'
+    def edit_in_list(location):
+        node=a.q(row)
+        node.scroll_into_view_if_needed()
+        before=node.bounding_box()['y']
+        a.tap(row)
+        a.q('#f-n').fill('定位測試 15（已改）')
+        a.tap('#sheet.ed [data-act="ef-save"]:not([data-again])')
+        expect(a.q('#sheet.ed')).to_have_count(0)
+        expect(node).to_have_class(re.compile('record-returned'))
+        if location=='search':
+            a.page.wait_for_timeout(650)  # Past the editor's last keyboard scroll correction.
+        assert abs(node.bounding_box()['y']-before)<=5,(location,before,node.bounding_box()['y'])
+        assert '已改' in node.inner_text()
+    a.view('home')
+    edit_in_list('home')
+    a.view('search');a.q('#sq').fill('定位測試')
+    edit_in_list('search')
+    expect(a.q('#sq')).to_have_value('定位測試')
+    a.view('stats')
+    c=a.page.evaluate('S.cats.exp[0].n')
+    a.action('stat-sub',v=c)
+    target='#sheet .row[data-id="return-15"]'
+    node=a.q(target)
+    node.scroll_into_view_if_needed()
+    before=node.bounding_box()['y']-a.q('#sb').bounding_box()['y']
+    a.tap(target)
+    a.q('#f-n').fill('定位測試 15（統計已改）')
+    a.tap('#sheet.ed [data-act="ef-save"]:not([data-again])')
+    expect(a.q('#sheet.stat-detail-sheet')).to_be_visible()
+    expect(node).to_have_class(re.compile('record-returned'))
+    after=node.bounding_box()['y']-a.q('#sb').bounding_box()['y']
+    assert abs(after-before)<=5,(before,after)
+    expect(node).to_contain_text('統計已改')
+    a.close()
+    a.mark('首頁、搜尋、統計儲存後還在同一筆位置，搜尋條件保留')
+
+
+def design_audit_polish(a):
+    a.view('search')
+    filters=a.q('#s-filters')
+    expect(filters).not_to_have_attribute('open','')
+    a.q('#sq').fill('不可能出現的測試品項')
+    expect(a.q('#sresWrap .empty')).to_contain_text('沒有符合條件')
+    a.q('#sq').fill('')
+    a.tap('#s-filters summary')
+    a.q('#s-type').select_option('支出')
+    expect(a.q('#s-filter-count')).to_contain_text('已套用 1 項')
+    expect(a.q('#s-type')).to_be_visible()
+    a.tap('#s-filters summary')
+    expect(a.q('#s-type')).to_be_hidden()
+    expect(a.q('#s-filter-count')).to_contain_text('已套用 1 項')
+    expect(a.q('#sres [data-id="單筆"]')).to_be_visible()
+    a.view('stats')
+    category=a.page.evaluate('S.cats.exp[0].n')
+    a.action('stat-sub',v=category)
+    a.visible('#sheet .stat-sheet-title .hint')
+    expect(a.q('#sheet .stat-sheet-title .hint')).to_contain_text('支出')
+    a.tap('#sheet .stat-select-trigger')
+    a.tap('#sheet .row[data-id="單筆"]')
+    expect(a.q('#sheet .stat-select-bar [role="status"]')).to_have_text('已選 1 筆')
+    a.tap('#sheet .stat-select-trigger')
+    expect(a.q('#sheet .stat-select-bar')).to_be_hidden()
+    a.tap('#sheet .row[data-id="單筆"]')
+    a.q('#f-n').fill('保留測試草稿')
+    expect(a.q('#scrim')).not_to_have_attribute('data-act','close-sheet')
+    a.page.keyboard.press('Escape')
+    expect(a.q('#f-n')).to_have_value('保留測試草稿')
+    a.tap('#sheet.ed button[data-act="close-sheet"]')
+    a.visible('#sheet.stat-detail-sheet.sheet-restored')
+    assert a.page.evaluate("getComputedStyle(document.querySelector('#sheet')).animationName")=='none'
+    a.close()
+    a.mark('搜尋篩選與空態、統計可見多選、草稿不誤關、回明細不重播動畫')
+
+
+def flow_position_and_reading(a):
+    a.page.evaluate('''()=>{
+      const orig=S.byId.get('單筆'), day=TODAY();
+      for(let i=0;i<35;i++){
+        const r={...orig,id:'flow-'+i,n:'定位帳目 '+i,sh:'很長的測試商家名稱',p:'測試專案名稱',tm:'12:'+String(i).padStart(2,'0'),o:i,m:-115-i};
+        S.recs.push(r);S.byId.set(r.id,r)
+      }
+      S.calCol=true;recompute();render();
+    }''')
+    a.view('home')
+    listbox=a.q('#main.shell.home')
+    row=a.q('#main [data-id="flow-15"]')
+    row.scroll_into_view_if_needed()
+    home_y=listbox.evaluate('e=>e.scrollTop')
+    assert home_y>0
+    a.tap('#main [data-p="search"]')
+    a.q('#sq').fill('定位帳目')
+    meta=a.q('#sres [data-id="flow-15"] .record-meta-pairs > span')
+    expect(meta).to_have_count(4)
+    assert '很長的測試商家名稱' in meta.nth(2).inner_text()
+    pos=[n['y'] for n in (meta.nth(i).bounding_box() for i in range(4))]
+    assert pos[0]==pos[1] and pos[2]==pos[3] and pos[2]>pos[0],pos
+    a.tap('#main header [data-act="back"]')
+    assert abs(listbox.evaluate('e=>e.scrollTop')-home_y)<=3
+    row_top=row.bounding_box()['y']
+    a.tap('#main [data-id="flow-15"]')
+    a.q('#f-n').fill('定位帳目 15 已改')
+    a.tap('#sheet [data-act="ef-save"]:not([data-again])')
+    expect(row).to_have_class(re.compile('record-returned'))
+    # A new sync receipt adds height above the list; measure the visible row, not the scrollbar.
+    assert abs(row.bounding_box()['y']-row_top)<=5,(row_top,row.bounding_box()['y'])
+    a.tap('#main [data-id="flow-15"]')
+    a.tap('#sheet [data-act="ef-copy"]')
+    expect(a.q('#sheet [data-act="ef-save"]:not([data-again])')).to_have_text('儲存副本')
+    a.q('#f-n').fill('副本 確認測試')
+    a.tap('#sheet [data-act="ef-save"]:not([data-again])')
+    if a.q('#ef-dup').is_visible():
+        a.tap('#sheet [data-act="ef-save"]:not([data-again])')
+    expect(a.q('#sheet')).to_have_count(0)
+    expect(row).to_have_class(re.compile('record-returned'))
+    assert abs(row.bounding_box()['y']-row_top)<=5,(row_top,row.bounding_box()['y'])
+    assert a.page.evaluate("D.live.some(r=>r.id!=='flow-15'&&r.n==='副本 確認測試')")
+    a.mark('首頁內層捲動：搜尋返回、編輯、儲存副本均保留；附加欄位每行兩項')
+
+    a.view('stats')
+    a.q('#st-sh').select_option('很長的測試商家名稱')
+    a.tap('[data-act="stat-mode"][data-k="M"]')
+    a.open_legend()
+    item=a.q('.lgdet [data-act="stat-drill"]').first
+    item.scroll_into_view_if_needed()
+    start=a.page.evaluate('window.scrollY')
+    label=item.get_attribute('data-v')
+    a.tap('.lgdet [data-act="stat-drill"]')
+    expect(a.q('#main h1')).to_have_text(label)
+    down=a.q('.tbl [data-act="stat-goto"]').first
+    down.scroll_into_view_if_needed()
+    middle=a.page.evaluate('window.scrollY')
+    a.tap('.tbl [data-act="stat-goto"]')
+    assert a.page.evaluate("S.stat.mode!=='M'")
+    expect(a.q('#main header [data-act="back"]')).to_have_text('上層')
+    a.tap('#main [data-act="back"]')
+    assert a.page.evaluate("S.stat.mode==='M'&&S.stat.drill!==null")
+    assert abs(a.page.evaluate('window.scrollY')-middle)<=5
+    a.tap('#main [data-act="back"]')
+    expect(a.q('#st-sh')).to_have_value('很長的測試商家名稱')
+    expect(item).to_be_focused()
+    assert abs(a.page.evaluate('window.scrollY')-start)<=5
+    a.mark('統計分類、期間逐層返回，保留商家、統計期間、捲動和原入口')
+
 
 def quick_review_save_without_form(a):
     a.view('home')
@@ -1289,6 +1447,54 @@ def quick_review_save_without_form(a):
     a.mark('重複要再確認，本機寫入失敗不跳筆，可原地重試')
 
 
+def latest_save_cloud_receipt(a):
+    a.view('home')
+    badge=a.q('#ledger-save-receipt')
+    expect(badge).to_be_hidden()
+    def save(text):
+        a.tap('.tab.add')
+        a.tap('[data-act="quick-mode"][data-k="ai"]')
+        a.q('#quick-input').fill(text)
+        a.q('#quick-input').press('Enter')
+        expect(a.q('[data-act="quick-save"]')).to_be_enabled()
+        a.tap('[data-act="quick-save"]')
+        expect(a.q('#sheet.ed')).to_have_count(0)
+    save('午餐便當 121 測試現金')
+    expect(badge).to_contain_text('僅存本機')
+    a.page.evaluate('''()=>{
+      window.commits=[];
+      window.firebase={firestore:{FieldPath:class{}}};
+      Object.assign(Cloud,{user:{uid:'receipt-fixture'},decided:true,state:'ok',online:false,
+        markSum:()=>{},pushKV:()=>{},base:()=>({collection:()=>({doc:()=>({})})}),
+        db:{batch:()=>({set(){},commit(){return new Promise((resolve,reject)=>commits.push({resolve,reject}))}})}
+      });
+      refreshCloudUI();
+    }''')
+    expect(badge).to_be_hidden()
+    save('午餐麵 70 測試現金')
+    expect(badge).to_contain_text('離線待上傳')
+    a.page.wait_for_function('commits.length===1')
+    a.page.evaluate('''()=>{
+      Cloud.online=true;
+      Cloud.touch({metadata:{fromCache:false}});
+    }''')
+    expect(badge).to_contain_text('待上傳')
+    expect(badge).not_to_contain_text('已上傳')
+    save('午餐雞腿飯 105 測試現金')
+    a.page.evaluate('()=>commits[0].resolve()')
+    a.page.wait_for_function('commits.length===2')
+    expect(badge).not_to_contain_text('已上傳')   # Earlier record's ack is insufficient.
+    a.page.evaluate("()=>commits[1].reject({code:'permission-denied'})")
+    expect(badge).to_contain_text('上傳尚未完成')
+    a.page.evaluate("()=>{Cloud.err='';Cloud.state='ok';Cloud.drain();}")
+    a.page.wait_for_function('commits.length===3')
+    a.page.evaluate('()=>commits[2].resolve()')
+    expect(badge).to_contain_text('已上傳雲端')
+    a.page.evaluate("()=>{Cloud.user={uid:'different-account'};refreshCloudUI();}")
+    expect(badge).to_be_hidden()
+    a.mark('無帳號、離線、待傳、讀取成功未誤判、拒絕、重試成功、換帳號')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1298,7 +1504,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
