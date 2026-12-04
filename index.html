@@ -1019,7 +1019,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.22';
+window.APP_VER='v5.0.23';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -6102,7 +6102,7 @@ function pageHome(){
   </div>
     <div class="cal-wd">${wdh}</div><div class="cal-grid" id="cal-days">${calCells()}</div></div>
   <div class="hlist home-recon">
-    <div class="home-recon-head"><h2>對帳明細</h2><span class="num">${day.slice(5).replace('-','/')} · ${money(Math.round(dexp))}${dinc?' ／ 收 '+money(Math.round(dinc)):''}</span></div>
+    <div class="home-recon-head"><h2>對帳明細</h2><span class="num">${day.slice(5).replace('-','/')} · 支 ${money(Math.round(dexp))}${dinc?' ／ 收 '+money(Math.round(dinc)):''}</span></div>
     <p class="ledger-save-receipt" id="ledger-save-receipt" role="status" ${ledgerSaveReceipt()?'':'hidden'}>${esc(ledgerSaveReceipt())}</p>
     ${list.length?homeItems(list):`<div class="empty">這天沒有記錄<br><button class="btn pri mt" data-act="add">記一筆</button></div>`}
   </div>`;
