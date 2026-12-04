@@ -965,7 +965,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 .quick-review-dl .quick-inline{min-width:0}
 .quick-review-dl .quick-inline dt{align-self:center}
 .quick-review-dl .quick-inline .in{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:4px 5px;font-size:var(--fs-md);text-align:right}
-.quick-review-dl .quick-inline select.in{font-size:var(--fs-sm);text-align:left}
+.quick-review-dl .quick-inline :is(select,.account-trigger).in{font-size:var(--fs-sm);text-align:left}
 .quick-review-dl .quick-inline input::placeholder{font-size:var(--fs-sm);color:var(--muted)}
 .quick-time-choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .quick-account-choices{display:grid;gap:4px;min-width:0}
@@ -1020,7 +1020,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.24';
+window.APP_VER='v5.0.25';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2826,6 +2826,8 @@ function compactAccountField({id,classes,label,selected,empty='選擇帳戶',att
 }
 function openAccountPicker(button){
   const select=button.nextElementSibling;
+  if(!select?.options||$('#account-picker[open]'))return;
+  dismissCalculator();
   const picker=document.createElement('dialog');picker.className='account-picker';picker.id='account-picker';
   picker.setAttribute('aria-labelledby','account-picker-title');
   const options=Array.from(select.options);
@@ -7539,7 +7541,17 @@ function quickFuzzy(query,entries,limit=3){
 const QUICK_SHOPS=['家樂福','全聯','全家便利商店','全家','7-Eleven','7-11','7 Eleven','Seven Eleven','好市多','Costco','星巴克','蝦皮'];
 const quickShopAlias=s=>/^7[\s-]?(?:eleven|11)$|^seven[\s-]?eleven$/iu.test(s)?'7-Eleven':/^全家(?:便利商店)?$/u.test(s)?'全家':s;
 const QUICK_PLATE=/^[A-Z]{2,3}-\d{3,4}$/iu;
-const quickCardKey=s=>s.replace(/銀行(?=(?:信用卡|卡)$)/u,'').replace(/^國泰世華(?=(?:信用卡|卡)$)/u,'國泰').replace(/(?<=信用)卡卡$/u,'卡');
+const quickAccountKey=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/gu,'').replace(/卡{2,}$/u,'卡');
+const quickCardKey=s=>s.replace(/銀行(?=(?:信用卡|卡)$)/u,'').replace(/^國泰世華(?=(?:信用卡|卡)$)/u,'國泰');
+function quickAccountMatches(text,active){
+  const q=quickAccountKey(text);
+  if(!q)return [];
+  const exact=active.filter(a=>quickAccountKey(a.name)===q);
+  if(exact.length)return exact;
+  if(q==='linepay')return active.filter(a=>quickAccountKey(a.name)==='linepaymoney');
+  const k=quickCardKey(q);
+  return /^.+信用卡$/u.test(k)?active.filter(a=>quickCardKey(quickAccountKey(a.name))===k):[];
+}
 function quickChineseMoney(n){
   const digit={零:0,〇:0,一:1,二:2,兩:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
   const unit={十:10,百:100,千:1000};
@@ -7600,29 +7612,24 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
   }
   const daypart=src.match(/^(?:早上|上午|中午|下午|傍晚|晚上)\s*(?=買|吃|喝|在|去|到|點|用|刷|花)/u);
   if(daypart)src=src.slice(daypart[0].length);
-  const acctKey=s=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,'').replace(/卡卡$/u,'卡');
   const active=accounts.filter(a=>!a.arch);
-  const matchAccount=s=>{
-    const q=acctKey(s),exact=active.filter(a=>acctKey(a.name)===q);
-    if(exact.length===1)return exact[0].id;
-    if(exact.length>1)return '';
-    if(q==='linepay'){const mobile=active.filter(a=>acctKey(a.name)==='linepaymoney');return mobile.length===1?mobile[0].id:'';}
-    // 僅比對已存在、未封存的帳戶，銀行簡稱仍須唯一。
-    const k=quickCardKey(q);
-    if(!/^.+信用卡$/u.test(k))return '';
-    const hits=active.filter(a=>quickCardKey(acctKey(a.name))===k);
-    return hits.length===1?hits[0].id:'';
-  };
+  const matchAccount=s=>{const hits=quickAccountMatches(s,active);return hits.length===1?hits[0].id:'';};
   const suggestAccount=text=>{
-    const options=active.map(a=>({id:a.id,label:a.name,key:quickCardKey(acctKey(a.name))}));
+    const options=active.map(a=>({id:a.id,label:a.name,key:quickCardKey(quickAccountKey(a.name))}));
     if(/^(?:刷卡|卡|信用卡)$/u.test(text))return options.filter(a=>/信用卡|visa|mastercard|jcb/iu.test(a.label)).slice(0,3).map(({id,label})=>({id,label}));
-    return quickFuzzy(quickCardKey(acctKey(text)),options).map(({id,label})=>({id,label}));
+    return quickFuzzy(quickCardKey(quickAccountKey(text)),options).map(({id,label})=>({id,label}));
   };
-  const explicit=src.match(/(?:^|[\s,、])帳戶\s*[:：]\s*([^,、]+)/u);
-  if(explicit){
-    accountText=clean(explicit[1]);account=matchAccount(accountText);
-    if(!account){if(!partial)return error('找不到唯一的帳戶，請使用帳本上的名稱，或稍後手動選。');accountChoices=suggestAccount(accountText);notices.push('帳戶名稱沒有唯一對應');}
-    src=clean(src.replace(explicit[0],' '));
+  const explicit=Array.from(src.matchAll(/(?:^|[\s,、])帳戶\s*[:：]\s*([^,、]+)/gu));
+  if(explicit.length){
+    const typed=explicit.map(m=>clean(m[1])),found=typed.map(matchAccount);
+    accountText=typed.join('、');
+    if(found[0]&&found.every(id=>id===found[0]))account=found[0];
+    else{
+      if(!partial)return error('找不到唯一的帳戶，請使用帳本上的名稱，或稍後手動選。');
+      accountChoices=[...new Map(typed.flatMap(suggestAccount).map(o=>[o.id,o])).values()].slice(0,3);
+      notices.push(typed.length>1?'帳戶有多個可能，請手動確認':'帳戶名稱沒有唯一對應');
+    }
+    src=clean(src.replace(/(?:^|[\s,、])帳戶\s*[:：]\s*[^,、]+/gu,' '));
   }else{
     const parts=src.split(/[,、](?!\d{3}(?:\D|$))/u);
     const alias=active.map(a=>a.name.normalize('NFKC')).concat('LINE Pay','linepay').sort((a,b)=>b.length-a.length);
@@ -7633,6 +7640,15 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
       const before=src.slice(0,-name.length);
       if(!/[\s,、元塊\d]$/u.test(before))continue;
       const id=matchAccount(name);if(id){account=id;src=before;break;}
+    }
+    if(!account){
+      const tailCard=src.match(/(?:[\s,、元塊]|(?<=\d))((?:用|刷)?\s*[\p{L}]{1,22}(?:信用卡+|金融卡+))$/u);
+      if(tailCard&&/\d/u.test(src.slice(0,tailCard.index+1))){
+        accountText=clean(tailCard[1]).replace(/^(?:用|刷)\s*/u,'');
+        account=matchAccount(accountText);
+        if(!account){if(!partial)return error('找不到唯一的帳戶，請使用帳本上的名稱，或稍後手動選。');accountChoices=suggestAccount(accountText);notices.push('帳戶名稱沒有唯一對應');}
+        src=clean(src.slice(0,src.length-tailCard[1].length));
+      }
     }
   }
   const pay=src.match(/^(?:用|刷|以|拿)\s*(.{1,28}?)(?:來)?(?=(?:買了?|購買|支付|付了?|花了?|吃了?|喝了?|點了?|消費)|(?:在|去|到).{1,22}?(?:買|吃|喝|點|付|花))/u);
@@ -7750,13 +7766,13 @@ function parseQuickStory(input,opts={}){
     .replace(chronological,t=>'\n'+({再去:'去',再買:'買',又買:'買',又花:'花'}[t]||''))
     .split(/[,、；;\n。]+/u).map(x=>x.replace(/\u0002/g,',').trim()).filter(Boolean);
   const acc=(opts.accounts||[]).filter(a=>!a.arch);
-  const key=x=>x.normalize('NFKC').toLowerCase().replace(/\s+/g,'').replace(/卡卡$/u,'卡');
-  const acct=new Set(acc.map(a=>key(a.name)));
-  if(acct.has('linepaymoney'))acct.add('linepay');
+  const key=quickAccountKey;
+  const acct=x=>quickAccountMatches(x,acc).length>0;
+  const accountId=x=>{const hits=quickAccountMatches(x,acc);return hits.length===1?hits[0].id:'';};
   const groups=[];
   let dayHint='',pendingTime='',pendingShop='';
   const knownShops=new Set(QUICK_SHOPS.concat(opts.merchants||[]).map(quickMatchKey));
-  const payTag=/^(?:用|刷)?\s*([^\s,、:]{1,22}(?:信用卡|金融卡|現金|錢包))$/u;
+  const payTag=/^(?:用|刷)?\s*([^\s,、:]{1,22}(?:信用卡+|金融卡+|現金|錢包))$/u;
   const amountTag=/^(?:總共|合計|共)?\s*(?:花了?(?:我)?|付了?|金額\s*:)?\s*(?:[$]?\d[\d,]*(?:\.\d{1,2})?\s*(?:元|塊)?|[零〇一二兩三四五六七八九十百千]{1,10}\s*(?:元|塊))$/u;
   // 「錢包80元」是前一筆的付款補充，不是名為「錢包」的另一筆。
   const paymentAmount=/^(?:[+\-−]?\s*(?:\$\s*)?\d[\d,]*(?:\.\d{1,2})?\s*(?:元|塊)?|[零〇一二兩三四五六七八九十百千]{1,10}\s*(?:元|塊))$/u;
@@ -7764,7 +7780,7 @@ function parseQuickStory(input,opts={}){
     const s=part.replace(/^(?:帳戶\s*:\s*|用\s*)/u,'').trim();
     for(let i=Math.min(s.length-1,80);i>0;i--){
       const account=s.slice(0,i).trim().replace(/\s*(?:支付|付了?)$/u,'');
-      if(!acct.has(key(account)))continue;
+      if(!acct(account))continue;
       const money=s.slice(i).trim();if(paymentAmount.test(money))return {account,money};
     }
     return null;
@@ -7772,7 +7788,7 @@ function parseQuickStory(input,opts={}){
   const attachPayment=(group,payment,fragment)=>{
     const {account,money}=payment, parsed=parseQuickEntry(group.prefix+group.text,{...opts,partial:true});
     const typed=parsed.accountText||acc.find(a=>a.id===parsed.account)?.name;
-    const acctIdentity=x=>key(x)==='linepay'?'linepaymoney':key(x);
+    const acctIdentity=x=>accountId(x)||key(x);
     if(parsed.error||parsed.amt||(typed&&acctIdentity(typed)!==acctIdentity(account))){
       result.issues.push({text:fragment,message:parsed.amt?'同一筆已經有金額，請確認這段付款資訊。':'付款帳戶不一致或前一段無法辨識，請確認。'});
       return;
@@ -7807,8 +7823,11 @@ function parseQuickStory(input,opts={}){
     }
     const card=part.match(payTag);
     const isPlate=QUICK_PLATE.test(part)||(/^[A-Z]{2,3}\d{3,4}$/iu.test(part)&&(opts.projects||[]).some(p=>quickMatchKey(p)===quickMatchKey(part)));
-    const tag=/^(?:帳戶|商家|專案)\s*:/u.test(part)||acct.has(key(part))||card||isPlate;
-    if(tag&&groups.length){groups.at(-1).text+=','+(card?'帳戶:'+card[1]:isPlate?'專案:'+part:part);continue;}
+    const bareAccount=part.replace(/^(?:用|刷)\s*/u,'');
+    const marked=/^(?:帳戶|商家|專案)\s*:/u.test(part);
+    if(groups.length&&(marked||acct(bareAccount)||card||isPlate)){
+      groups.at(-1).text+=','+(marked?part:isPlate?'專案:'+part:'帳戶:'+(card?.[1]||bareAccount));continue;
+    }
     if(amountTag.test(part)&&groups.length){
       const prev=groups.at(-1),parsed=parseQuickEntry(prev.prefix+prev.text,{...opts,partial:true});
       if(!parsed.error&&!parsed.amt&&parsed.n){
@@ -7945,7 +7964,7 @@ function quickReviewChoice(e){
     r.s||='';r.source=r.c?'已手動選擇':'';
   }
   st.reviewDuplicate=null;drawQuickResult(st);
-  $('#quick-result [data-quick-review="'+field+'"]')?.focus({preventScroll:true});
+  if(field==='cat')$('#quick-result [data-quick-review="cat"]')?.focus({preventScroll:true});
 }
 function drawQuickResult(state){
   const box=$('#quick-result'),wrap=$('#quick-apply-wrap'),inp=$('#quick-input'),res=state.result;
@@ -7974,9 +7993,12 @@ function drawQuickResult(state){
       const x=f==='n'?r.n:r.amt;
       return '<div class="quick-inline"><dt>'+k+'</dt><dd><input class="in"'+label+(f==='amt'?' inputmode="decimal" maxlength="14"':' maxlength="140"')+' placeholder="待補" value="'+esc(x)+'"></dd></div>';
     }
-    const options=f==='cat'?quickReviewCatOptions(r):acctOptions(a?.id||'');
-    // 缺分類或帳戶時不讓 select 默默選第一項。
-    return '<div class="quick-inline"><dt>'+k+'</dt><dd><select class="in"'+label+'><option value="">請選擇</option>'+options+'</select></dd></div>';
+    // 帳戶與一般記帳共用一次點選的對話框，避免 iOS 在重繪後又聚焦原生選單。
+    if(f==='a'){
+      const field=compactAccountField({id:'quick-review-account',classes:'in',label:k,selected:a?.id||'',empty:'請選擇',attrs:'data-quick-review="a"',options:'<option value="">請選擇</option>'+acctOptions(a?.id||'')});
+      return '<div class="quick-inline"><dt>'+k+'</dt><dd>'+field+'</dd></div>';
+    }
+    return '<div class="quick-inline"><dt>'+k+'</dt><dd><select class="in"'+label+'><option value="">請選擇</option>'+quickReviewCatOptions(r)+'</select></dd></div>';
   };
   box.innerHTML='<div class="quick-preview"><h3>第 '+(state.cursor+1)+' / '+res.rows.length+' 筆</h3><dl class="quick-review-dl">'+rows.map(([k,v])=>inline(k,v)).join('')+'</dl>'+(r.source?'<p class="quick-source">'+esc(r.source==='文字分類'?'分類：原句已寫明':r.source)+'</p>':'')+(msg.length?'<p class="quick-error">'+esc(msg.join('。'))+'</p>':'')+'</div>'+
     (!r.account&&r.accountChoices?.length?'<div class="quick-account-choices"><p class="quick-privacy">可能的帳戶</p>'+r.accountChoices.map(a=>'<button type="button" class="btn" data-act="quick-account" data-a="'+esc(a.id)+'">'+esc(a.label)+'</button>').join('')+'</div>':'')+

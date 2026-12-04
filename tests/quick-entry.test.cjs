@@ -145,3 +145,25 @@ test('逗號後的帳戶與金額附在原品項，不再變成第二筆',()=>{
   assert.equal(conflict.issues.length,1);
   assert.equal(story('晚餐吃水餃，錢包80元',{...c,accounts:[...c.accounts,{id:'secondWallet',name:'錢包'}]}).rows[0].account,'');
 });
+
+test('逗號後的信用卡簡稱與重複尾字仍是同一筆；取消歧義時不猜帳戶',()=>{
+  const c={...cfg,accounts:[
+    {id:'fixture',name:'虛構銀行信用卡'},
+    {id:'fx',name:'虛構外幣帳戶',cur:'JPY'},
+    {id:'archived',name:'虛構信用卡',arch:true}
+  ]};
+  for(const text of ['腳踏車租借，$31，虛構信用卡卡','腳踏車租借，31，虛構信用卡','腳踏車租借 31 虛構信用卡卡','腳踏車租借，31，刷虛構信用卡卡','腳踏車租借，31，帳戶：虛構信用卡卡']){
+    const {rows,issues}=story(text,c);
+    assert.equal(rows.length,1,text);assert.equal(issues.length,0,text);
+    assert.deepEqual([rows[0].n,rows[0].amt,rows[0].account],['腳踏車租借','31','fixture'],text);
+  }
+  const ambiguous=story('腳踏車租借，31，虛構信用卡卡',{...c,accounts:[...c.accounts,{id:'other',name:'虛構銀行信用卡'}]});
+  assert.equal(ambiguous.rows.length,1);
+  assert.equal(ambiguous.rows[0].account,'');
+  assert.equal(ambiguous.rows[0].accountChoices.length,2);
+  const conflict=story('腳踏車租借，31，虛構信用卡卡，虛構外幣帳戶',c);
+  assert.equal(conflict.rows.length,1);
+  assert.equal(conflict.rows[0].account,'');
+  assert.match(conflict.rows[0].notices[0],/多個可能/);
+  assert.equal(story('腳踏車租借，31，未知信用卡卡',c).rows[0].account,'');
+});

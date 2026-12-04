@@ -1422,14 +1422,22 @@ def quick_review_save_without_form(a):
     expect(a.q(save)).to_be_disabled()
     expect(a.q('#quick-result [data-quick-review="n"]')).to_have_value('牛肉麵')
     a.q('#quick-result [data-quick-review="amt"]').fill('88')
-    a.q('#quick-result [data-quick-review="a"]').select_option('a')
+    a.tap('#quick-result .account-trigger')
+    expect(a.q('#account-picker')).to_have_count(1)
+    a.q('#account-picker .account-option').filter(has_text='測試現金').tap()
+    expect(a.q('#account-picker')).to_have_count(0)
+    expect(a.q('#quick-review-account')).to_have_value('a')
     expect(a.q(save)).to_be_enabled()
     assert a.page.evaluate('S.recs.length')==before
     a.tap(save)
     expect(a.q('#quick-result')).to_contain_text('第 2 / 2 筆')
     assert a.page.evaluate("S.recs.some(r=>r.n==='牛肉麵'&&r.m===-88&&r.a==='a')")
     assert a.q('#f-amt').count()==0
-    a.q('#quick-result [data-quick-review="a"]').select_option('b')
+    a.tap('#quick-result .account-trigger')
+    expect(a.q('#account-picker')).to_have_count(1)
+    a.q('#account-picker .account-option').filter(has_text='測試銀行').tap()
+    expect(a.q('#account-picker')).to_have_count(0)
+    expect(a.q('#quick-review-account')).to_have_value('b')
     expect(a.q(save)).to_be_enabled()
     a.tap(save)
     expect(a.q('#sheet.ed')).to_have_count(0)
@@ -1617,6 +1625,43 @@ def quick_payment_clause(a):
     a.mark('付款片段帶入同筆，確認後才寫入唯一一筆')
 
 
+
+def quick_account_one_tap(a):
+    a.view('home')
+    a.page.evaluate('''()=>{
+      S.accts.push({id:'fixture-card',name:'虛構銀行信用卡',grp:'信用卡',cur:'TWD',init:0});
+      recompute();render();
+    }''')
+    a.tap('.tab.add')
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    a.q('#quick-input').fill('腳踏車租借，$31，虛構信用卡卡')
+    a.q('#quick-input').press('Enter')
+    expect(a.q('#quick-result h3')).to_have_text('第 1 / 1 筆')
+    expect(a.q('#quick-review-account')).to_have_value('fixture-card')
+    expect(a.q('#quick-result [data-quick-review="n"]')).to_have_value('腳踏車租借')
+    expect(a.q('#quick-result [data-quick-review="amt"]')).to_have_value('31')
+    a.tap('#quick-result .account-trigger')
+    expect(a.q('#account-picker .account-option[aria-pressed="true"]')).to_contain_text('虛構銀行信用卡')
+    a.tap('#account-picker [data-act="account-picker-close"]')
+    expect(a.q('#quick-review-account')).to_have_value('fixture-card')
+    a.tap('#quick-result .account-trigger')
+    a.q('#account-picker .account-option').filter(has_text='測試現金').tap()
+    expect(a.q('#account-picker')).to_have_count(0)
+    expect(a.q('#quick-review-account')).to_have_value('a')
+    expect(a.q('#quick-result .account-trigger')).to_be_focused()
+    expect(a.q('#quick-result [data-quick-review="amt"]')).to_have_value('31')
+    if os.environ.get('LEDGER_ACCOUNT_SCREENSHOT'):
+        a.page.screenshot(path=os.environ['LEDGER_ACCOUNT_SCREENSHOT'])
+    a.tap('[data-act="quick-mode"][data-k="manual"]')
+    if not a.q('#f-a').count():
+        a.tap('[data-act="ef-pcancel"]')
+    a.tap('.account-trigger:has(+ #f-a)')
+    a.q('#account-picker .account-option').filter(has_text='虛構銀行信用卡').tap()
+    expect(a.q('#account-picker')).to_have_count(0)
+    expect(a.q('#f-a')).to_have_value('fixture-card')
+    a.mark('信用卡重複尾字合併同一筆，快記與一般記帳各一次選定')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1626,7 +1671,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
