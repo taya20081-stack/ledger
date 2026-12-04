@@ -1091,6 +1091,82 @@ def quick_text_entry(a):
     a.mark('三筆依序，缺少金額不跳筆，正確帶入商家和帳戶')
 
 
+def stable_bottom_navigation(a):
+    measure='''() => {
+      const bar=document.querySelector('.tabbar');
+      const plus=bar.querySelector('.plus'), icon=plus.querySelector('svg');
+      const bounds=e=>['x','y','width','height'].map(x=>Math.round(e.getBoundingClientRect()[x]*100)/100);
+      return [bounds(bar),bounds(plus),bounds(icon),...Array.from(bar.querySelectorAll('.tab')).map(bounds)];
+    }'''
+    a.view('home')
+    home=a.page.evaluate(measure)
+    assert home[1][2:]==[50,50],home
+    for view in ('accts','stats','more','home'):
+        a.view(view)
+        assert a.page.evaluate(measure)==home,(view,a.page.evaluate(measure),home)
+        expect(a.q('.tabbar [aria-current]')).to_have_attribute('data-v',view)
+    a.view('search')
+    a.q('#sq').fill('測試')
+    a.hold('#sres [data-id="單筆"]','.search-select-bar')
+    assert a.page.evaluate(measure)==home
+    inset=a.q('.search-select-bar').bounding_box()
+    assert inset['y']+inset['height']<=home[0][1]+0.5
+    a.tap('.tabbar .tab.add')
+    expect(a.q('#sheet.ed .sh h2')).to_have_text('記一筆')
+    a.close()
+    a.mark('四個分頁、搜尋多選導覽位置一樣，加號仍可記帳')
+
+
+def quick_colloquial_payment(a):
+    a.page.evaluate('''()=>{S.accts[0].name='測試銀行信用卡';recompute();render(true)}''')
+    a.view('home')
+    a.tap('.tab.add')
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    before=a.page.evaluate('S.recs.length')
+    a.q('#quick-input').fill('今天去公園玩，用測試信用卡買了88元7-eleven的水')
+    a.q('#quick-input').press('Enter')
+    for value in ('水','88','飲食 / 飲料','測試銀行信用卡','7-Eleven'):
+        expect(a.q('#quick-result')).to_contain_text(value)
+    a.tap('[data-act="quick-apply"]')
+    assert a.page.evaluate('[EF.n,EF.amt,EF.a,EF.sh,EF.c,EF.s]')==['水','88','a','7-Eleven','飲食','飲料']
+    a.close()
+    assert a.page.evaluate('S.recs.length')==before
+    a.mark('付款帳戶、商家、品項與金額填到各自欄位，未儲存不入帳')
+
+def quick_context_and_fuzzy_choices(a):
+    a.page.evaluate('''()=>{
+      S.accts[0].name='晨光銀行信用卡';
+      S.recs[0].p='XYZ-4321';recompute();render(true);
+    }''')
+    a.view('home')
+    a.tap('.tab.add')
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    before=a.page.evaluate('S.recs.length')
+    a.q('#quick-input').fill('三天前的8點，在書店買了一本書，花了我九十元。晨光信用卡')
+    a.q('#quick-input').press('Enter')
+    expect(a.q('#quick-result')).to_contain_text('第 1 / 1 筆')
+    expect(a.q('#quick-result')).to_contain_text('待確認')
+    expect(a.q('[data-act="quick-apply"]')).to_be_disabled()
+    a.tap('[data-act="quick-time"][data-t="20:00"]')
+    a.tap('[data-act="quick-apply"]')
+    assert a.page.evaluate('[EF.amt,EF.sh,EF.tm,EF.dt,EF.a,TODAY(),addDays(TODAY(),-3)]')[0:3]==['90','書店','20:00']
+    assert a.page.evaluate('EF.dt===addDays(TODAY(),-3)&&EF.a==="a"')
+    a.close()
+    a.tap('.tab.add')
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    a.q('#quick-input').fill('用晨光信用在星巴買了88元的咖啡，XYZ-4322')
+    a.q('#quick-input').press('Enter')
+    expect(a.q('#quick-result')).to_contain_text('可能的帳戶')
+    a.tap('[data-act="quick-account"][data-a="a"]')
+    a.tap('[data-act="quick-shop"]')
+    a.tap('[data-act="quick-project"]')
+    a.tap('[data-act="quick-apply"]')
+    assert a.page.evaluate('[EF.n,EF.amt,EF.a,EF.sh,EF.p]')==['咖啡','88','a','星巴克','XYZ-4321']
+    a.close()
+    assert a.page.evaluate('S.recs.length')==before
+    a.mark('時間待確認才可套入，模糊候選須點選，帳目未變更')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1100,7 +1176,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
