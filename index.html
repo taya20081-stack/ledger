@@ -1019,7 +1019,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.23';
+window.APP_VER='v5.0.24';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -5546,7 +5546,7 @@ function enterStatLayer(el,changes){
 function returnToStatDetail(origin){if(origin){render(true);statSubSheet(origin.key,origin)}}
 function statSubSheet(key,previous){const o=STAT_SUB[key]||(previous&&{...previous,l:[],v:0});if(!o)return toast('沒有明細');
   const n=o.l.length,v=Math.round(o.v);
-  openSheet(o.t,`<div class="card" style="margin-top:0"><div class="kv"><div><div class="lbl">${o.kind==='exp'?'支出':'收入'}合計</div><div class="v num">${money(v)}</div></div><div><div class="lbl">筆數</div><div class="v num">${n}</div></div><div><div class="lbl">平均</div><div class="v num">${money(n?Math.round(v/n):0)}</div></div></div><div class="hint">${n?'點一筆可編輯':''}</div></div>${n?dayGroups(o.l,'stats',1000):'<div class="empty">這個範圍沒有帳目</div>'}`,{restore:!!previous});
+  openSheet(o.t,`<div class="card" style="margin-top:0"><div class="kv"><div><div class="lbl">${o.kind==='exp'?'支出':'收入'}合計</div><div class="v num">${money(v)}</div></div><div><div class="lbl">筆數</div><div class="v num">${n}</div></div><div><div class="lbl">平均</div><div class="v num">${money(n?Math.round(v/n):0)}</div></div></div></div>${n?dayGroups(o.l,'stats',1000):'<div class="empty">這個範圍沒有帳目</div>'}`,{restore:!!previous});
   const sheet=$('#sheet'),body=$('#sb');
   const heading=sheet.querySelector('.sh h2');
   const title=document.createElement('div');title.className='stat-sheet-title';
@@ -6102,7 +6102,7 @@ function pageHome(){
   </div>
     <div class="cal-wd">${wdh}</div><div class="cal-grid" id="cal-days">${calCells()}</div></div>
   <div class="hlist home-recon">
-    <div class="home-recon-head"><h2>對帳明細</h2><span class="num">${day.slice(5).replace('-','/')} · 支 ${money(Math.round(dexp))}${dinc?' ／ 收 '+money(Math.round(dinc)):''}</span></div>
+    <div class="home-recon-head"><h2>對帳明細</h2><span class="num">支 ${money(Math.round(dexp))}${dinc?' ／ 收 '+money(Math.round(dinc)):''}</span></div>
     <p class="ledger-save-receipt" id="ledger-save-receipt" role="status" ${ledgerSaveReceipt()?'':'hidden'}>${esc(ledgerSaveReceipt())}</p>
     ${list.length?homeItems(list):`<div class="empty">這天沒有記錄<br><button class="btn pri mt" data-act="add">記一筆</button></div>`}
   </div>`;
@@ -6116,7 +6116,7 @@ function homeScanRow(r,rows=null,key=''){
   if(!rows&&(r.t==='轉出'||r.t==='轉入'))return homeRow(r);
   const group=!!rows,groupAmount=group?receiptAmount(rows):null,from=r.cu||curOf(r);
   const value=group?groupAmount.net:raw(r),name=group?grpTitle(rows):titleOf(r);
-  const amount=group?receiptAmountText(groupAmount):money(Math.abs(value),from);
+  const amount=group?receiptAmountText(groupAmount,true):money(value,from,true);
   const acct=group?aggTxt(rows.map(x=>D.acct.get(x.a)?.name||''),'帳戶'):D.acct.get(r.a)?.name||'';
   const shop=group?aggTxt(rows.map(x=>x.sh),'商家'):r.sh||'';
   const project=group?receiptProjectText(rows):r.p||'';

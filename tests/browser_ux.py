@@ -191,8 +191,14 @@ def records(a):
     expect(a.q('.home-recon .chip')).to_have_count(0)
     a.mark('首頁明細無快篩')
     summary=a.q('.home-recon-head > .num')
+    expect(a.q('#day-pick')).to_be_visible()
+    expect(a.q('#day-pick')).to_have_attribute('value', a.page.evaluate('TODAY()'))
+    expect(summary).not_to_contain_text(a.page.evaluate("TODAY().slice(5).replace('-', '/')"))
     expect(summary).to_contain_text(re.compile(r'支 \$[\d,]+ ／ 收 \$200'))
-    a.mark('首頁對帳明細標示支與收，保留貨幣格式')
+    expect(a.q('.home-recon [data-id="單筆"] .home-scan-amount')).to_have_text('-$123')
+    expect(a.q('.home-recon [data-id="另一筆"] .home-scan-amount')).to_have_text('+$200')
+    expect(a.q('.home-recon [data-g*="test-group"] .home-scan-amount')).to_have_text('-$70')
+    a.mark('首頁保留上方日期，摘要只標支與收，單筆與合併列顯示正負號')
     a.modal('notif','通知')
     a.close()
     a.mark('通知')
@@ -711,6 +717,7 @@ def stats_editor_return(a):
     # 避免其他入口殘留的搜尋多選狀態吞掉明細的輕點。
     a.page.evaluate("S.search.selMode=true;S.search.sel.add('單筆')")
     a.tap('[data-act="stat-sub"]')
+    expect(a.q('#sheet.stat-detail-sheet')).not_to_contain_text('點一筆可編輯')
     title = a.q('#sheet h2').inner_text()
     row = '#sheet [data-id="單筆"]'
     expect(a.q(row)).to_have_attribute('data-act','edit-rec')
