@@ -1564,6 +1564,31 @@ def account_chart_values(a):
     a.mark('帳戶兩張圖按住、左右滑動、放開、四種期間和鍵盤操作')
 
 
+def quick_payment_clause(a):
+    a.page.evaluate("""()=>{
+      S.accts[0].name='錢包';recompute();render();
+    }""")
+    a.view('home')
+    before=a.page.evaluate('S.recs.length')
+    a.page.context.set_offline(True)
+    a.tap('.tab.add')
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    a.q('#quick-input').fill('晚餐吃水餃，錢包80元')
+    a.q('#quick-input').press('Enter')
+    expect(a.q('#quick-result')).to_contain_text('第 1 / 1 筆')
+    for key,value in [('n','水餃'),('amt','80'),('cat','飲食\x01晚餐'),('a','a')]:
+        expect(a.q(f'#quick-result [data-quick-review="{key}"]')).to_have_value(value)
+    assert a.page.evaluate('S.recs.length')==before
+    if os.environ.get('LEDGER_PAYMENT_SCREENSHOT'):
+        a.page.locator('#quick-input').blur()
+        a.page.screenshot(path=os.environ['LEDGER_PAYMENT_SCREENSHOT'])
+    a.tap('[data-act="quick-save"]')
+    expect(a.q('#sheet.ed')).to_have_count(0)
+    assert a.page.evaluate('S.recs.length')==before+1
+    assert a.page.evaluate("S.recs.some(r=>r.n==='水餃'&&r.m===-80&&r.a==='a'&&r.c==='飲食'&&r.s==='晚餐')")
+    a.mark('付款片段帶入同筆，確認後才寫入唯一一筆')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1573,7 +1598,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
