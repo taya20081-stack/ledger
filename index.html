@@ -251,6 +251,8 @@ details.adv[open] summary{margin-bottom:8px}
 .card{background:var(--paper);border:1px solid var(--rule);border-radius:var(--r-lg);padding:14px 16px;margin-top:14px;min-width:0}
 .card h3{margin:0 0 10px;font:600 var(--fs-md) var(--serif);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .card h3 small{font:var(--fs-xs) var(--sans);color:var(--muted)}
+.backup-meta{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:4px}.backup-meta span{white-space:nowrap}
+.btn.backup-append{flex-direction:column;gap:1px;line-height:1.3}.backup-append span,.backup-append small{white-space:nowrap}.backup-append small{font:var(--fs-xs) var(--sans);color:var(--muted)}
 .chart{width:100%;height:auto;display:block;overflow:visible}
 .chart .ax{fill:var(--muted);font:var(--fs-xs) var(--mono)}
 .chart .axc{fill:var(--muted);font:var(--fs-xs) var(--sans)}
@@ -947,7 +949,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.13';
+window.APP_VER='v5.0.14';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1800,7 +1802,7 @@ async function importJSON(mode){
    一次 batch 同時寫入所有塊、刪除多出來的舊塊、更新 bkmeta：全部成功才換新，失敗時雲端仍是上一份完整備份，永遠只有一份。
    機器人規則只開放 kv 的 botinfo／notify，讀不到 bkmeta 與 backup 集合。
    還原：下載→比對 SHA-256→先把目前資料壓縮存到本機 kv「prerestore」→以備份取代→核對總資產與筆數，不一致就自動退回。 */
-const BK_COL='backup',BK_META='bkmeta',BK_PRE='prerestore',BK_CHUNK=900000,BK_AUTO_MS=20*3600e3;
+const BK_COL='backup',BK_META='bkmeta',BK_PRE='prerestore',BK_CHUNK=900000,BK_AUTO_HOURS=12,BK_AUTO_MS=BK_AUTO_HOURS*3600e3;
 const BK={busy:false,err:null,warn:'',pre:undefined,t:0};
 const bkWhen=u=>new Date(u).toLocaleString('zh-TW',{hour12:false});
 async function sha256Hex(str){const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
@@ -1977,7 +1979,7 @@ function closeSheet(silent){
 }
 function askConfirm(msg,ok='確定',danger=true){return new Promise(res=>{openSheet('確認',`<p style="margin:0">${msg}</p><div class="btns fill"><button class="btn" id="cf-no">取消</button><button class="btn ${danger?'danger':'pri'}" id="cf-ok">${esc(ok)}</button></div>`,{onClose:()=>res(false)});
   $('#cf-ok').onclick=()=>{sheetOnClose=null;closeSheet();res(true)};$('#cf-no').onclick=()=>{sheetOnClose=null;closeSheet();res(false)}})}
-function askText(title,init='',label='',type='text'){return new Promise(res=>{openSheet(title,`<label class="field"><span>${esc(label)}</span><input class="in" id="at-in" type="${type}" value="${esc(init)}" ${type==='text'?'':'inputmode="decimal" data-calc'}></label><div class="btns fill"><button class="btn" id="at-no">取消</button><button class="btn pri" id="at-ok">確定</button></div>`,{focus:'#at-in',onClose:()=>res(null)});
+function askText(title,init='',label='',type='text',hintText=''){return new Promise(res=>{openSheet(title,`<label class="field"><span>${esc(label)}</span><input class="in" id="at-in"${hintText?' aria-describedby="at-hint"':''} type="${type}" value="${esc(init)}" ${type==='text'?'':'inputmode="decimal" data-calc'}></label>${hintText?`<div class="hint" id="at-hint">${esc(hintText)}</div>`:''}<div class="btns fill"><button class="btn" id="at-no">取消</button><button class="btn pri" id="at-ok">確定</button></div>`,{focus:'#at-in',onClose:()=>res(null)});
   const done=v=>{sheetOnClose=null;closeSheet();res(v)};$('#at-ok').onclick=()=>done($('#at-in').value);$('#at-no').onclick=()=>done(null);$('#at-in').onkeydown=e=>{if(e.key==='Enter')done($('#at-in').value)}})}
 
 const IC={
@@ -2534,15 +2536,15 @@ function pageRates(){
 function pageBackup(){
   const bk=S.settings.lastBackup?new Date(S.settings.lastBackup).toLocaleString('zh-TW',{hour12:false}):'從未備份';
   bkLoadPre();const m=synced()&&Cloud.bkMeta;const pre=BK.pre;
-  const cloudCard=window.__ARTIFACT__?'':`<div class="card stack" style="margin-top:0"><h3 style="margin:0">雲端備份<small>${m&&m.u?'上次：'+bkWhen(m.u)+' · '+(m.live||0).toLocaleString()+' 筆 · '+Math.max(1,Math.round((m.gz||0)/1024)).toLocaleString()+' KB':'尚未備份'}</small></h3>
-  <div class="hint">${synced()?'每天自動備份一次（資料有變動才上傳），雲端永遠只保留最新一份，新的覆蓋舊的，手機上不會產生檔案。':'登入雲端同步後會自動備份到雲端。'}</div>
+  const cloudCard=window.__ARTIFACT__?'':`<div class="card stack" style="margin-top:0"><div><h3 style="margin:0">雲端備份</h3><div class="hint backup-meta">${m&&m.u?`<span>上次：${esc(bkWhen(m.u))}</span><span>${(m.live||0).toLocaleString()} 筆</span><span>${Math.max(1,Math.round((m.gz||0)/1024)).toLocaleString()} KB</span>`:'尚未備份'}</div></div>
+  <div class="hint">${synced()?`滿 ${BK_AUTO_HOURS} 小時後，開啟 App 自動備份。`:'登入雲端同步後會自動備份到雲端。'}</div>
   ${synced()&&BK.err?`<div class="note alert"><div class="grow">雲端備份失敗：${esc(BK.err.msg)}（${esc(bkWhen(BK.err.at))}）。雲端仍保留上一份備份。</div></div>`:''}${synced()&&BK.warn?`<div class="note alert"><div class="grow">${esc(BK.warn)}</div></div>`:''}
   ${synced()?`<div class="btns fill"><button class="btn pri" data-act="bk-now"${BK.busy?' disabled':''}>${BK.busy?'備份中…':'立即備份'}</button><button class="btn" data-act="bk-restore"${BK.busy||!(m&&m.n)?' disabled':''}>從雲端還原</button></div>`:''}${pre&&pre.at?`<button class="btn" data-act="bk-undo">回到還原前（${esc(bkWhen(pre.at))}）</button>`:''}</div>`;
   return{back:1,head:`<h1>備份與同步</h1>`,body:`${cloudCard}${window.__ARTIFACT__?`<div class="card stack" style="margin-top:0"><h3 style="margin:0">備份檔（JSON）<small>上次：${bk}</small></h3><div class="hint">包含所有記錄、帳戶、分類、預算、週期、範本與匯率。手機與公司電腦之間用這個檔案同步。</div>
   <div class="btns fill"><button class="btn${synced()?'':' pri'}" data-act="export-json">匯出備份</button><button class="btn" data-act="import-json" data-m="merge">合併匯入</button></div><button class="btn danger" data-act="import-json" data-m="replace">以備份檔取代全部資料</button>
   <div class="lbl">手機與電腦同步步驟</div><ol class="steps"><li>在記帳較多的那台按「匯出備份」，iPhone 會跳出分享選單，可存到「檔案」、OneDrive，或傳到 LINE Keep / Email。</li><li>在另一台開啟 App，按「合併匯入」並選擇該檔案。</li><li>合併以每筆記錄的最後修改時間為準，兩邊各自新增的記錄都會保留，刪除也會同步。</li></ol></div>`:''}
   <div class="card stack"><h3 style="margin:0">CSV<small>16 欄格式</small></h3><div class="hint">匯入會保留帳戶、初始金額、主/子類別、手續費與折扣、專案、對象、描述；轉帳會依日期時間自動配對。</div>
-  <div class="btns fill"><button class="btn" data-act="import-moze" data-m="append">附加匯入（略過重複）</button><button class="btn danger" data-act="import-moze" data-m="replace">取代全部</button></div><button class="btn" data-act="export-csv">匯出 CSV（Excel 可開）</button></div>`};
+  <div class="btns fill"><button class="btn backup-append" data-act="import-moze" data-m="append"><span>附加匯入</span><small>略過重複</small></button><button class="btn danger" data-act="import-moze" data-m="replace">取代全部</button></div><button class="btn" data-act="export-csv">匯出 CSV（Excel 可開）</button></div>`};
 }
 function pageSettings(){
   const ex=S.settings.excl;const persisted=S.persisted;
@@ -3238,7 +3240,7 @@ const ACT={
   'save-budget':async()=>{const roll=!!$('#bg-roll')?.checked;const B={total:evalAmt($('#bg-total').value)||0,cats:{},u:Date.now(),roll,since:roll?(S.budgets.roll&&S.budgets.since?S.budgets.since:TODAY().slice(0,7)):''};document.querySelectorAll('[data-bc]').forEach(i=>{const v=evalAmt(i.value);if(v>0)B.cats[i.dataset.bc]=v});S.budgets=B;await saveKV('budgets');render(true);toast('已儲存預算')},
   'proj-done':async el=>{const k=el.dataset.id;const m={...(S.settings.projDone||{})};const o={...(S.settings.projOpen||{})};if(el.dataset.on){m[k]=TODAY();delete o[k]}else{delete m[k];o[k]=1}S.settings.projDone=m;S.settings.projOpen=o;await saveKV('settings');render(true);toast(el.dataset.on?'已標記為完成':'已重新開啟')},
   'proj-done-list':()=>{S.projDoneOpen=!S.projDoneOpen;render(true)},
-  'proj-rename':async el=>{const old=el.dataset.id;const v=await askText('重新命名專案（輸入已有的專案名稱＝合併）',old,'新名稱');if(!v||!v.trim()||v.trim()===old)return;const n=await renProj(old,v.trim());S.stack[S.stack.length-1].id=v.trim();render();toast((n.merge?'已合併到「'+v.trim()+'」：':'已更新 ')+n.recs+' 筆'+(n.rules?'、週期 '+n.rules+' 個':''))},
+  'proj-rename':async el=>{const old=el.dataset.id;const v=await askText('重新命名專案',old,'新名稱','text','輸入已有的名稱會合併專案');if(!v||!v.trim()||v.trim()===old)return;const n=await renProj(old,v.trim());S.stack[S.stack.length-1].id=v.trim();render();toast((n.merge?'已合併到「'+v.trim()+'」：':'已更新 ')+n.recs+' 筆'+(n.rules?'、週期 '+n.rules+' 個':''))},
   'rule-new':()=>{const f=blankForm('exp');f.rep='M';f.mode='rep';openEditor(f)},
   'rule-toggle':async el=>{const r=S.rules.find(x=>x.id===el.dataset.id);r.on=r.on?0:1;r.u=Date.now();const td=TODAY();
     if(!r.on){const ids=[];let first=-1;for(let q=0;q<r.done;q++){if(ruleOccDate(r,q)>td){if(first<0)first=q;S.recs.forEach(x=>{if(!x.x&&x.id.startsWith(r.id+'_'+q+'_'))ids.push(x.id)})}}if(first>=0)r.done=first;await saveKV('rules');if(ids.length)await mutate([],ids)}

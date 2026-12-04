@@ -191,3 +191,25 @@ test('取消確認不會動到資料', async () => {
   assert.equal(JSON.stringify(t.S.recs), snap);
   assert.equal(t.idb.get('prerestore'), undefined);
 });
+
+test('距上次備份滿 12 小時且 App 在前景、連線正常時才自動檢查', () => {
+  const t = load();
+  let callback, delay, uploads = 0;
+  t.ctx.setTimeout = (fn, ms) => {callback = fn;delay = ms;return 1};
+  t.ctx.clearTimeout = () => {};
+  t.ctx.Date = {now: () => 200_000_000};
+  t.ctx.cloudBackup = auto => {assert.equal(auto, true);uploads++};
+  const trigger = vm.runInContext('bkAutoSoon', t.ctx);
+  const run = () => {trigger();callback()};
+  t.Cloud.bkMeta = {u: 200_000_000 - 12*3600e3 + 1};
+  run();assert.equal(uploads, 0);
+  t.Cloud.bkMeta.u--;
+  t.ctx.document.visibilityState = 'hidden';
+  run();assert.equal(uploads, 0);
+  t.ctx.document.visibilityState = 'visible';
+  t.Cloud.online = false;
+  run();assert.equal(uploads, 0);
+  t.Cloud.online = true;
+  run();assert.equal(uploads, 1);
+  assert.equal(delay,20_000);
+});
