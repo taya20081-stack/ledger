@@ -1024,8 +1024,9 @@ def quick_text_entry(a):
     expect(a.q('#quick-input')).to_be_focused()
     a.q('#quick-input').fill('午餐牛肉麵 180')
     a.q('#quick-input').press('Enter')
-    expect(a.q('#quick-result')).to_contain_text('飲食 / 午餐')
-    expect(a.q('#quick-result')).to_contain_text('待補：帳戶、商家（可略）')
+    expect(a.q('#quick-result [data-quick-review="cat"]')).to_have_value('飲食\x01午餐')
+    expect(a.q('#quick-save-hint')).to_have_text('請選帳戶。')
+    expect(a.q('#quick-result')).to_contain_text('可略')
     assert a.page.evaluate('S.recs.length')==before
     path=os.environ.get('LEDGER_QUICK_SCREENSHOT')
     if path:
@@ -1052,7 +1053,7 @@ def quick_text_entry(a):
     a.q('#quick-input').fill('牛肉麵 160')
     a.q('#quick-input').press('Enter')
     expect(a.q('#quick-result')).to_contain_text('依你的記帳歷史')
-    expect(a.q('#quick-result')).to_contain_text('飲食 / 午餐')
+    expect(a.q('#quick-result [data-quick-review="cat"]')).to_have_value('飲食\x01午餐')
     a.close()
     assert a.page.evaluate('S.recs.length')==before+1
     a.mark('依確認入帳的同名品項建議，關閉不寫入')
@@ -1062,7 +1063,7 @@ def quick_text_entry(a):
     a.q('#quick-input').fill(story)
     a.q('#quick-input').press('Enter')
     expect(a.q('#quick-result')).to_contain_text('第 1 / 3 筆')
-    expect(a.q('#quick-result')).to_contain_text('待補：金額、帳戶、商家（可略）')
+    expect(a.q('#quick-save-hint')).to_have_text('請填有效金額。')
     assert a.q('#quick-input').bounding_box()['x']<a.q('#quick-result').bounding_box()['x']
     a.tap('[data-act="quick-apply"]')
     expect(a.q('#f-n')).to_have_value('咖啡')
@@ -1125,8 +1126,9 @@ def quick_colloquial_payment(a):
     before=a.page.evaluate('S.recs.length')
     a.q('#quick-input').fill('今天去公園玩，用測試信用卡買了88元7-eleven的水')
     a.q('#quick-input').press('Enter')
-    for value in ('水','88','飲食 / 飲料','測試銀行信用卡','7-Eleven'):
-        expect(a.q('#quick-result')).to_contain_text(value)
+    for key,value in [('n','水'),('amt','88'),('cat','飲食\x01飲料'),('a','a')]:
+        expect(a.q(f'#quick-result [data-quick-review="{key}"]')).to_have_value(value)
+    expect(a.q('#quick-result')).to_contain_text('7-Eleven')
     a.tap('[data-act="quick-apply"]')
     assert a.page.evaluate('[EF.n,EF.amt,EF.a,EF.sh,EF.c,EF.s]')==['水','88','a','7-Eleven','飲食','飲料']
     a.close()
@@ -1166,6 +1168,56 @@ def quick_context_and_fuzzy_choices(a):
     assert a.page.evaluate('S.recs.length')==before
     a.mark('時間待確認才可套入，模糊候選須點選，帳目未變更')
 
+def quick_review_save_without_form(a):
+    a.view('home')
+    before=a.page.evaluate('S.recs.length')
+    a.page.context.set_offline(True)
+    def recognize(text):
+        a.q('#quick-input').fill(text)
+        a.q('#quick-input').press('Enter')
+    def start(text):
+        a.tap('.tab.add')
+        a.tap('[data-act="quick-mode"][data-k="ai"]')
+        recognize(text)
+    save='[data-act="quick-save"]'
+    start('午餐牛肉麵 80，咖啡60')
+    expect(a.q(save)).to_be_disabled()
+    expect(a.q('#quick-result [data-quick-review="n"]')).to_have_value('牛肉麵')
+    a.q('#quick-result [data-quick-review="amt"]').fill('88')
+    a.q('#quick-result [data-quick-review="a"]').select_option('a')
+    expect(a.q(save)).to_be_enabled()
+    assert a.page.evaluate('S.recs.length')==before
+    a.tap(save)
+    expect(a.q('#quick-result')).to_contain_text('第 2 / 2 筆')
+    assert a.page.evaluate("S.recs.some(r=>r.n==='牛肉麵'&&r.m===-88&&r.a==='a')")
+    assert a.q('#f-amt').count()==0
+    a.q('#quick-result [data-quick-review="a"]').select_option('b')
+    expect(a.q(save)).to_be_enabled()
+    a.tap(save)
+    expect(a.q('#sheet.ed')).to_have_count(0)
+    assert a.page.evaluate("S.recs.some(r=>r.n==='咖啡'&&r.m===-60&&r.a==='b')")
+    assert a.page.evaluate('S.recs.length')==before+2
+    a.mark('原地更正金額並選帳戶，多筆不用跳到完整表單')
+    start('08:00 午餐麵 123 測試現金')
+    expect(a.q(save)).to_be_enabled()
+    a.tap(save)
+    expect(a.q('#quick-save-hint')).to_contain_text('可能重複')
+    assert a.page.evaluate('S.recs.length')==before+2
+    expect(a.q(save)).to_have_text('仍要儲存這筆')
+    a.close()
+    start('午餐便當 108 測試現金')
+    a.page.evaluate("()=>{window.testPut=DB.putRecs;DB.putRecs=()=>Promise.reject(Error('test storage denial'))}")
+    a.tap(save)
+    expect(a.q('#toast')).to_contain_text('記錄未能寫入此裝置')
+    expect(a.q(save)).to_be_enabled()
+    assert a.page.evaluate('S.recs.length')==before+2
+    assert a.q('#f-amt').count()==0
+    a.page.evaluate("()=>{DB.putRecs=window.testPut;delete window.testPut}")
+    a.tap(save)
+    expect(a.q('#sheet.ed')).to_have_count(0)
+    assert a.page.evaluate('S.recs.length')==before+3
+    a.mark('重複要再確認，本機寫入失敗不跳筆，可原地重試')
+
 
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
@@ -1176,7 +1228,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')

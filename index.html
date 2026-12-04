@@ -960,6 +960,11 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 .quick-source{margin-top:5px}
 #quick-apply-wrap:empty{display:none}
 #quick-apply-wrap button{min-height:44px;width:100%;margin-top:5px}
+.quick-review-dl .quick-inline{min-width:0}
+.quick-review-dl .quick-inline dt{align-self:center}
+.quick-review-dl .quick-inline .in{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:4px 5px;font-size:var(--fs-md);text-align:right}
+.quick-review-dl .quick-inline select.in{font-size:var(--fs-sm);text-align:left}
+.quick-review-dl .quick-inline input::placeholder{font-size:var(--fs-sm);color:var(--muted)}
 .quick-time-choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .quick-account-choices{display:grid;gap:4px;min-width:0}
 .quick-account-choices button{min-height:44px;padding-inline:5px;white-space:normal;overflow-wrap:anywhere;font-size:var(--fs-sm)}
@@ -969,7 +974,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.17';
+window.APP_VER='v5.0.18';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -7342,8 +7347,8 @@ function renderQuickEditor(sh,state){
   sb.innerHTML='<div class="quick-pane"><p class="quick-privacy" id="quick-privacy">只在本機辨識，確認後才記帳。</p><div class="quick-compare"><form id="quick-entry" class="quick-composer"><div class="quick-colhead"><label for="quick-input">原句</label><button type="submit" class="btn">辨識</button></div><textarea class="in" id="quick-input" aria-describedby="quick-privacy" enterkeyhint="go" autocomplete="off" maxlength="360" rows="7" placeholder="例如：午餐牛肉麵 180">'+esc(state.text)+'</textarea></form><section class="quick-right" aria-labelledby="quick-result-title"><div class="quick-colhead" id="quick-result-title">辨識結果</div><div id="quick-result" aria-live="polite"></div></section></div><div id="quick-apply-wrap"></div></div>';
   const inp=sb.querySelector('#quick-input'),form=sb.querySelector('#quick-entry');
   form.onsubmit=e=>{
-    e.preventDefault();if(state.composing||state.cursor>0||state.active!=null)return;
-    state.text=inp.value;
+    e.preventDefault();if(state.composing||state.cursor>0||state.active!=null||state.saving)return;
+    state.text=inp.value;state.reviewDuplicate=null;
     state.result=parseQuickStory(state.text,{kind:EF.kind,accounts:S.accts,cats:S.cats,today:TODAY(),history:quickHistory,merchants:[...shopIndex().keys()],projects:D.projs});
     state.originalDate=EF.dt;state.originalTime=EF.tm;state.originalAccount=EF._quickAcct?EF.a:'';
     inp.blur();drawQuickResult(state);
@@ -7351,17 +7356,80 @@ function renderQuickEditor(sh,state){
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!state.composing){e.preventDefault();form.requestSubmit();}});
   inp.addEventListener('compositionstart',()=>state.composing=true);
   inp.addEventListener('compositionend',()=>state.composing=false);
-  inp.addEventListener('input',()=>{state.text=inp.value;if(state.result){state.result=null;drawQuickResult(state)}});
+  inp.addEventListener('input',()=>{state.text=inp.value;if(state.result){state.result=null;state.reviewDuplicate=null;drawQuickResult(state)}});
+  sb.querySelector('#quick-result').addEventListener('input',quickReviewInput);
+  sb.querySelector('#quick-result').addEventListener('change',quickReviewChoice);
   drawQuickResult(state);
+}
+function quickReviewAccount(state,r){
+  const a=D.acct.get(r.account||(!r.accountText?state.originalAccount:''));
+  return a&&!a.arch?a:null;
+}
+function quickReviewForm(state,r){
+  const n=blankForm(r.kind),a=quickReviewAccount(state,r),main=S.cats[r.kind]?.find(x=>x.n===r.c);
+  return Object.assign(n,{a:a?.id||'',n:r.n.trim(),amt:r.amt,sh:r.sh,p:r.project&&D.projs.includes(r.project)?r.project:'',
+    c:main?.n||'',s:main?.subs.includes(r.s)?r.s:'',cu:r.cu===a?.cur?'':r.cu,xr:'',
+    dt:r.dt||state.originalDate||n.dt,tm:r.tm||state.originalTime||n.tm,_tab:r.kind==='exp'?'full':'',
+    _cs:'',_spCat:!main,_pickNew:0,_reop:0,_catT:main?1:0,_autoC:0,_quickAcct:!!a,_edit:false});
+}
+function quickReviewIssue(state,r){
+  if(r.timeOptions.length&&!r.tm)return '請先確認時間。';
+  if(r.projectText&&!r.project)return '專案待確認，可選候選或到完整表單調整。';
+  if(r.shopChoices.length)return '商家待確認，可選候選或到完整表單調整。';
+  if(!r.n.trim())return '請填品項。';
+  if(!/^\d+(?:\.\d{1,2})?$/u.test(r.amt)||!(+r.amt>0&&+r.amt<=1e9))return '請填有效金額。';
+  const f=quickReviewForm(state,r);
+  if(!f.a)return '請選帳戶。';
+  if(!f.c)return '請選分類。';
+  if(!f.cu&&wholeCur(f.a)&&!Number.isInteger(+r.amt))return '此帳戶使用整數金額，請先確認金額。';
+  // 涉及匯率或額外扣款，完整表單有清楚的幣別、匯率與手續費選項。
+  if(f.cu||f.kind==='exp'&&canAutoOsFee(f)&&osFeeOf(+f.amt)>0)return '涉及換匯或額外費用，請先到完整表單確認。';
+  return '';
+}
+function quickReviewControls(state,r){
+  const save=$('[data-act="quick-save"]'),hint=$('#quick-save-hint');
+  const issue=state.active!=null&&!state.saving?'':quickReviewIssue(state,r);
+  if(save){save.disabled=!!issue||!!state.saving;save.textContent=state.saving?'儲存中…':state.reviewDuplicate?'仍要儲存這筆':'確認並儲存';}
+  if(hint)hint.textContent=state.reviewDuplicate&&!issue?'可能重複：'+state.reviewDuplicate.msg:issue;
+}
+function quickReviewInput(e){
+  const field=e.target.dataset.quickReview;
+  if(field!=='n'&&field!=='amt')return;
+  const st=e.target.closest('#sheet')?.quickEntry,r=st?.result?.rows[st.cursor];
+  if(!r||st.saving||st.active!=null)return;
+  r[field]=e.target.value.trim().normalize(field==='amt'?'NFKC':'NFC');
+  st.reviewDuplicate=null;quickReviewControls(st,r);
+}
+function quickReviewCatOptions(r){
+  return (S.cats[r.kind]||[]).map(c=>'<optgroup label="'+esc(c.n)+'">'+['',...c.subs].map(sub=>
+    '<option value="'+esc(c.n+'\u0001'+sub)+'" '+(c.n===r.c&&sub===r.s?'selected':'')+'>'+esc(sub?c.n+' / '+sub:c.n)+'</option>'
+  ).join('')+'</optgroup>').join('');
+}
+function quickReviewChoice(e){
+  const field=e.target.dataset.quickReview;
+  if(field!=='a'&&field!=='cat')return;
+  const st=e.target.closest('#sheet')?.quickEntry,r=st?.result?.rows[st.cursor];
+  if(!r||st.saving||st.active!=null)return;
+  if(field==='a'){
+    const a=D.acct.get(e.target.value);
+    r.account=a&&!a.arch?a.id:'';
+    r.accountText=r.account?a.name:'未選擇';
+    r.notices=r.notices.filter(m=>!m.startsWith('帳戶'));
+  }else{
+    [r.c,r.s]=e.target.value.split('\u0001');
+    r.s||='';r.source=r.c?'已手動選擇':'';
+  }
+  st.reviewDuplicate=null;drawQuickResult(st);
+  $('#quick-result [data-quick-review="'+field+'"]')?.focus({preventScroll:true});
 }
 function drawQuickResult(state){
   const box=$('#quick-result'),wrap=$('#quick-apply-wrap'),inp=$('#quick-input'),res=state.result;
   if(!box||!wrap||!inp)return;
-  inp.readOnly=state.cursor>0||state.active!=null;
+  inp.readOnly=state.cursor>0||state.active!=null||!!state.saving;
   const button=$('#quick-entry button[type="submit"]');if(button)button.disabled=inp.readOnly;
   if(!res){box.innerHTML='<p class="quick-privacy">辨識後會列在這裡。</p>';wrap.innerHTML='';return;}
   if(res.error){box.innerHTML='<p class="quick-error">'+esc(res.error)+'</p>';wrap.innerHTML='';return;}
-  const r=res.rows[state.cursor],a=r&&D.acct.get(r.account||(!r.accountText?state.originalAccount:''));
+  const r=res.rows[state.cursor],a=r&&quickReviewAccount(state,r);
   const cur=r?.cu||a?.cur;
   const unclear=res.issues.map(x=>'<p class="quick-error">'+esc(x.text)+'：'+esc(x.message)+'</p>').join('');
   if(!r){box.innerHTML=unclear||'<p class="quick-privacy">這段沒有待儲存的記錄。</p>';wrap.innerHTML='';return;}
@@ -7371,28 +7439,40 @@ function drawQuickResult(state){
     ['帳戶',a?.name||''],['商家',r.sh]
   ];
   if(r.projectText||r.project)rows.push(['專案',r.project]);
-  if(r.dt||r.tm||r.timeOptions.length)rows.push(['日期時間',[r.dt,r.tm||(r.timeOptions.length?'待確認':'')].filter(Boolean).join(' ')]);
-  const needs=rows.filter(pair=>!pair[1]).map(pair=>pair[0]==='商家'?'商家（可略）':pair[0]);
-  if(r.c&&!r.s&&S.cats[r.kind]?.find(c=>c.n===r.c)?.subs.length)needs.push('細分類（可略）');
-  const msg=[...(needs.length?['待補：'+needs.join('、')]:[]),...(r.timeOptions.length&&!r.tm?['未寫明上午或晚上，請選時間']:[]),...r.notices];
-  box.innerHTML='<div class="quick-preview"><h3>第 '+(state.cursor+1)+' / '+res.rows.length+' 筆</h3><dl>'+rows.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+esc(v||'未提供')+'</dd></div>').join('')+'</dl>'+(r.source?'<p class="quick-source">'+esc(r.source==='文字分類'?'分類：原句已寫明':r.source)+'</p>':'')+(msg.length?'<p class="quick-error">'+esc(msg.join('。'))+'</p>':'')+'</div>'+
+  rows.push([r.tm||r.timeOptions.length?'日期時間':'日期',[r.dt||state.originalDate||TODAY(),r.tm||(r.timeOptions.length?'待確認':'')].filter(Boolean).join(' ')]);
+  const msg=[...(r.timeOptions.length&&!r.tm?['未寫明上午或晚上，請選時間']:[]),...r.notices];
+  const locked=state.active!=null||state.saving,inline=(k,v)=>{
+    const f={品項:'n',金額:'amt',分類:'cat',帳戶:'a'}[k];
+    if(!f||locked)return '<div><dt>'+k+'</dt><dd>'+esc(v||(k==='商家'?'可略':'未提供'))+'</dd></div>';
+    const label=' aria-label="'+k+'" data-quick-review="'+f+'"';
+    if(f==='n'||f==='amt'){
+      const x=f==='n'?r.n:r.amt;
+      return '<div class="quick-inline"><dt>'+k+'</dt><dd><input class="in"'+label+(f==='amt'?' inputmode="decimal" maxlength="14"':' maxlength="140"')+' placeholder="待補" value="'+esc(x)+'"></dd></div>';
+    }
+    const options=f==='cat'?quickReviewCatOptions(r):acctOptions(a?.id||'');
+    // 缺分類或帳戶時不讓 select 默默選第一項。
+    return '<div class="quick-inline"><dt>'+k+'</dt><dd><select class="in"'+label+'><option value="">請選擇</option>'+options+'</select></dd></div>';
+  };
+  box.innerHTML='<div class="quick-preview"><h3>第 '+(state.cursor+1)+' / '+res.rows.length+' 筆</h3><dl class="quick-review-dl">'+rows.map(([k,v])=>inline(k,v)).join('')+'</dl>'+(r.source?'<p class="quick-source">'+esc(r.source==='文字分類'?'分類：原句已寫明':r.source)+'</p>':'')+(msg.length?'<p class="quick-error">'+esc(msg.join('。'))+'</p>':'')+'</div>'+
     (!r.account&&r.accountChoices?.length?'<div class="quick-account-choices"><p class="quick-privacy">可能的帳戶</p>'+r.accountChoices.map(a=>'<button type="button" class="btn" data-act="quick-account" data-a="'+esc(a.id)+'">'+esc(a.label)+'</button>').join('')+'</div>':'')+
     (r.shopChoices?.length?'<div class="quick-account-choices"><p class="quick-privacy">可能的商家</p>'+r.shopChoices.map((s,i)=>'<button type="button" class="btn" data-act="quick-shop" data-i="'+i+'">'+esc(s)+'</button>').join('')+'</div>':'')+
     (!r.project&&r.projectChoices?.length?'<div class="quick-account-choices"><p class="quick-privacy">可能的專案</p>'+r.projectChoices.map((p,i)=>'<button type="button" class="btn" data-act="quick-project" data-i="'+i+'">'+esc(p)+'</button>').join('')+'</div>':'')+
     (res.ignored.length?'<p class="quick-privacy">未列入：'+esc(res.ignored.join('、'))+'</p>':'')+unclear;
-  wrap.innerHTML=state.active!=null
+  wrap.innerHTML=state.saving?'<button type="button" class="btn pri" disabled>儲存中…</button>':state.active!=null
     ?'<button type="button" class="btn pri" data-act="quick-mode" data-k="manual">回表單繼續編輯</button><button type="button" class="btn" data-act="quick-unapply">放棄這次表單修改</button>'
     :(r.timeOptions.length?'<div class="quick-time-choices" role="group" aria-label="確認時間">'+r.timeOptions.map(t=>'<button type="button" class="btn'+(r.tm===t?' pri':'')+'" aria-pressed="'+(r.tm===t)+'" data-act="quick-time" data-t="'+t+'">'+t+'</button>').join('')+'</div>':'')+
-      '<button type="button" class="btn pri" data-act="quick-apply" '+(r.timeOptions.length&&!r.tm?'disabled':'')+'>套入'+(res.rows.length>1?'第 '+(state.cursor+1)+' 筆':'表單')+'</button>';
+      '<p id="quick-save-hint" class="quick-error" aria-live="polite"></p><button type="button" class="btn pri" data-act="quick-save" aria-describedby="quick-save-hint">確認並儲存</button>'+
+      '<button type="button" class="btn" data-act="quick-apply" '+(r.timeOptions.length&&!r.tm?'disabled':'')+'>編輯完整表單</button>';
+  if(state.active==null)quickReviewControls(state,r);
 }
 function quickAdvance(sheet){
   const st=sheet?.quickEntry;
   if(st?.active==null||st.active!==st.cursor||!st.result)return false;
   const hasReview=st.result.issues.length>0;
   if(st.cursor+1>=st.result.rows.length&&!hasReview){st.active=null;st.result=null;st.text='';st.cursor=0;return false;}
-  ++st.cursor;st.active=null;st.before=null;st.mode='ai';
+  ++st.cursor;st.active=null;st.before=null;st.mode='ai';st.reviewDuplicate=null;st.saving=false;
   EF=blankForm('exp');EF.a='';EF.c='';EF.s='';EF.dt=st.originalDate||TODAY();EF.tm=st.originalTime||NOWTM();
-  renderEditor();
+  renderEditor();drawQuickResult(st);
   sheet.querySelector('[data-act="quick-mode"][data-k="ai"]')?.focus({preventScroll:true});
   return true;
 }
@@ -7411,7 +7491,7 @@ function quickAllowed(f){return f&&!f._edit&&!f._receipt&&!f.splits&&!f.dep&&!f.
 Object.assign(ACT,{
   'quick-mode':el=>{
     const sh=$('#sheet.ed'),state=sh?.quickEntry,k=el.dataset.k;
-    if(!state||!quickAllowed(EF)||k===state.mode)return;
+    if(!state||!quickAllowed(EF)||k===state.mode||state.saving)return;
     clearTimeout(_acT);dismissCalculator();state.mode=k;state.composing=false;
     renderEditor();
     if(k==='ai')$('#quick-input')?.focus({preventScroll:true});
@@ -7426,29 +7506,48 @@ Object.assign(ACT,{
   'quick-account':el=>{
     const st=$('#sheet.ed')?.quickEntry,r=st?.result?.rows[st.cursor],id=el.dataset.a;
     if(!r||st.active!=null||!r.accountChoices.some(a=>a.id===id)||!D.acct.has(id)||D.acct.get(id).arch)return;
-    r.account=id;r.notices=r.notices.filter(m=>!m.startsWith('帳戶'));drawQuickResult(st);
+    st.reviewDuplicate=null;r.account=id;r.notices=r.notices.filter(m=>!m.startsWith('帳戶'));drawQuickResult(st);
     $('#quick-apply-wrap [data-act="quick-apply"]:not(:disabled),#quick-apply-wrap [data-act="quick-time"]')?.focus({preventScroll:true});
   },
   'quick-shop':el=>{
     const st=$('#sheet.ed')?.quickEntry,r=st?.result?.rows[st.cursor],shop=r?.shopChoices[+el.dataset.i];
     if(!shop||st.active!=null)return;
-    r.sh=shop;r.shopChoices=[];drawQuickResult(st);
+    st.reviewDuplicate=null;r.sh=shop;r.shopChoices=[];drawQuickResult(st);
     $('#quick-apply-wrap [data-act="quick-apply"]:not(:disabled),#quick-apply-wrap [data-act="quick-time"]')?.focus({preventScroll:true});
   },
   'quick-project':el=>{
     const st=$('#sheet.ed')?.quickEntry,r=st?.result?.rows[st.cursor],p=r?.projectChoices[+el.dataset.i];
     if(!p||st.active!=null||!D.projs.includes(p))return;
-    r.project=p;r.projectChoices=[];r.notices=r.notices.filter(m=>!m.startsWith('專案'));drawQuickResult(st);
+    st.reviewDuplicate=null;r.project=p;r.projectChoices=[];r.notices=r.notices.filter(m=>!m.startsWith('專案'));drawQuickResult(st);
     $('#quick-apply-wrap [data-act="quick-apply"]:not(:disabled),#quick-apply-wrap [data-act="quick-time"]')?.focus({preventScroll:true});
   },
   'quick-time':el=>{
     const st=$('#sheet.ed')?.quickEntry,r=st?.result?.rows[st.cursor],t=el.dataset.t;
     if(!r||st.active!=null||!r.timeOptions.includes(t))return;
-    r.tm=t;drawQuickResult(st);$('#quick-apply-wrap [data-act="quick-time"][aria-pressed="true"]')?.focus({preventScroll:true});
+    st.reviewDuplicate=null;r.tm=t;drawQuickResult(st);$('#quick-apply-wrap [data-act="quick-time"][aria-pressed="true"]')?.focus({preventScroll:true});
+  },
+  'quick-save':async()=>{
+    const sh=$('#sheet.ed'),st=sh?.quickEntry,r=st?.result?.rows[st.cursor];
+    if(!r||!quickAllowed(EF)||st.saving||st.active!=null||quickReviewIssue(st,r))return;
+    const old=EF,draft=quickReviewForm(st,r),cursor=st.cursor;
+    if(st.reviewDuplicate)draft._dupSig=st.reviewDuplicate.sig;
+    st.saving=true;st.active=cursor;clearTimeout(_acT);EF=draft;drawQuickResult(st);
+    try{
+      await saveEditor(false);
+      if(!sh.isConnected&&!$('#sheet.ed'))savedFx();
+    }finally{
+      st.saving=false;
+      if(sh.isConnected&&EF===draft&&st.cursor===cursor){
+        EF=old;st.active=null;
+        st.reviewDuplicate=draft._dupMsg?{sig:draft._dupSig,msg:draft._dupMsg}:null;
+        drawQuickResult(st);
+        $('#quick-apply-wrap [data-act="quick-save"]:not(:disabled)')?.focus({preventScroll:true});
+      }
+    }
   },
   'quick-apply':()=>{
     const sh=$('#sheet.ed'),state=sh?.quickEntry,r=state?.result?.rows[state.cursor];
-    if(!r||state.active!=null||(r.timeOptions.length&&!r.tm)||!quickAllowed(EF))return;
+    if(!r||state.active!=null||state.saving||(r.timeOptions.length&&!r.tm)||!quickAllowed(EF))return;
     state.before={...EF};state.active=state.cursor;
     const account=D.acct.get(r.account),existing=D.acct.get(state.originalAccount);
     const a=account&&!account.arch?account.id:!r.accountText&&existing&&!existing.arch?existing.id:'';
