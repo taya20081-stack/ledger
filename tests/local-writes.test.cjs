@@ -1089,7 +1089,7 @@ test('精確修改只更新合成測試帳本的唯一原記錄，兩台裝置�
   for(const device of [fixture(),fixture()]){
     device.context.incoming=[structuredClone(confirmed)];
     vm.runInContext(section('function applyRemoteRecs(', 'let rT;'),device.context);
-    device.run('applyRemoteRecs(incoming)');
+    await device.run('applyRemoteRecs(incoming)');
     assert.equal(device.S.byId.get(row.id).dt,confirmed.dt);
     assert.equal(device.S.byId.get(row.id).m,row.m);
   }
@@ -1183,12 +1183,12 @@ test('通知面板：別台裝置經雲端同步收到的 AI 新增／修改／�
   const now = Date.now();
   const rec = {id: 'ib_r1', a: 'cash', t: '收入', c: '薪資', s: '薪資', f: 0, d: 0, n: '協助處理事務', dt: '2026-12-02', tm: '16:33', m: 1500, tg: 'claude', ae: 'claude', u: now};
   // 別台處理的 Claude 新增
-  f.run('applyRemoteRecs(' + JSON.stringify([rec]) + ')');
+  await f.run('applyRemoteRecs(' + JSON.stringify([rec]) + ')');
   let list = f.run('recentActivity(5)');
   assert.equal(list.length, 1);
   assert.deepEqual([list[0].src, list[0].act, list[0].m], ['claude', 'add', 1500]);
   // 別台 Claude 修改金額
-  f.run('applyRemoteRecs(' + JSON.stringify([{...rec, m: 1200, u: now + 5}]) + ')');
+  await f.run('applyRemoteRecs(' + JSON.stringify([{...rec, m: 1200, u: now + 5}]) + ')');
   list = f.run('recentActivity(5)');
   assert.deepEqual([list.length, list[0].act, list[0].m], [2, 'edit', 1200]);
   // 手動修改（mutate 無 actSource）：清掉 ae，不列入
@@ -1196,12 +1196,12 @@ test('通知面板：別台裝置經雲端同步收到的 AI 新增／修改／�
   assert.equal(f.S.byId.get('ib_r1').ae, undefined);
   assert.equal(f.run('recentActivity(5)').length, 2);
   // 別台 Claude 刪除（刪除標記帶 ae）
-  f.run('applyRemoteRecs(' + JSON.stringify([{id: 'ib_r1', x: 1, dt: '2026-12-02', ae: 'claude', u: Date.now() + 100}]) + ')');
+  await f.run('applyRemoteRecs(' + JSON.stringify([{id: 'ib_r1', x: 1, dt: '2026-12-02', ae: 'claude', u: Date.now() + 100}]) + ')');
   list = f.run('recentActivity(5)');
   assert.deepEqual([list.length, list[0].act], [3, 'del']);
   // 沒有 ae（別台手動）或整批初次同步：不列入
-  f.run('applyRemoteRecs(' + JSON.stringify([{...rec, id: 'm1', ae: undefined, tg: '', u: now + 9}]) + ')');
-  f.run('applyRemoteRecs(' + JSON.stringify([{...rec, id: 'b1', u: now + 9}]) + ',true)');
+  await f.run('applyRemoteRecs(' + JSON.stringify([{...rec, id: 'm1', ae: undefined, tg: '', u: now + 9}]) + ')');
+  await f.run('applyRemoteRecs(' + JSON.stringify([{...rec, id: 'b1', u: now + 9}]) + ',true)');
   assert.equal(f.run('recentActivity(5)').length, 3);
 });
 

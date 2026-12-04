@@ -1168,6 +1168,76 @@ def quick_context_and_fuzzy_choices(a):
     assert a.page.evaluate('S.recs.length')==before
     a.mark('時間待確認才可套入，模糊候選須點選，帳目未變更')
 
+def atomic_backup_and_remote_storage(a):
+    a.page.evaluate('''async()=>{
+      await DB.putRecs(S.recs);
+      await DB.putKV('accts',S.accts);
+      await DB.putKV('prerestore',{originalRecovery:true});
+      window.replacement=backupObj();
+      window.replacement.recs=window.replacement.recs.slice(0,2);
+    }''')
+    rejected=a.page.evaluate('''async()=>{
+      const original=DB.run;
+      DB.run=function(stores,fn){
+        return original.call(this,stores,tx=>{
+          if(stores.length===2){
+            const handle=tx.objectStore.bind(tx);
+            tx.objectStore=name=>{
+              const store=handle(name);
+              if(name==='kv'){
+                const put=store.put.bind(store);
+                store.put=(value,key)=>{
+                  if(key==='settings')throw Error('synthetic database rejection after clearing records');
+                  return put(value,key);
+                };
+              }
+              return store;
+            };
+          }
+          fn(tx);
+        });
+      };
+      try{await restoreFrom(window.replacement,true);return false;}
+      catch(e){return e.name==='Error'&&e.message.includes('原有帳目未變更')}
+      finally{DB.run=original}
+    }''')
+    assert rejected
+    assert a.page.evaluate('''async()=>{
+      const persisted=await DB.load();
+      return persisted.recs.length===6&&S.recs.length===6&&persisted.kv.prerestore.originalRecovery===true;
+    }''')
+    a.page.reload()
+    a.page.wait_for_function('S.ready')
+    assert a.page.evaluate('S.recs.length')==6
+    result=a.page.evaluate('''async()=>{
+      const next=backupObj();next.recs=next.recs.slice(0,2);
+      await restoreFrom(next,true);
+      const d=await DB.load();
+      const pre=d.kv.prerestore;
+      return [d.recs.length,S.recs.length,pre.live];
+    }''')
+    assert result==[2,2,6]
+    a.mark('真 IndexedDB：還原中途失敗回滾、重開維持原帳，正常還原有復原點')
+    a.page.evaluate('''()=>{
+      window.fixturePutRecs=DB.putRecs;DB.putRecs=()=>Promise.reject(Error('synthetic storage denial'));
+      Cloud.user={uid:'fake-user'};Cloud.state='ok';Cloud.online=true;Cloud.markSum=()=>{};
+    }''')
+    rejected=a.page.evaluate('''async()=>{
+      const row={...S.recs[0],id:'remote-sample',m:-57,u:20};
+      await Cloud.queueIncomingRows([row]); return [S.byId.has(row.id),Cloud.localIncoming.size,Cloud.label()];
+    }''')
+    assert rejected[:2]==[False,1] and '尚未存到' in rejected[2]
+    a.page.evaluate('''()=>{
+      DB.putRecs=window.fixturePutRecs;delete window.fixturePutRecs;
+    }''')
+    a.page.wait_for_function("!Cloud.localIncoming.size && S.byId.has('remote-sample')",timeout=5500)
+    assert a.page.evaluate("async()=> (await DB.load()).recs.some(r=>r.id==='remote-sample'&&r.m===-57)")
+    a.page.reload()
+    a.page.wait_for_function('S.ready')
+    assert a.page.evaluate("S.byId.get('remote-sample')?.m")==-57
+    a.mark('雲端變更拒寫不先顯示、自動重試、重開後仍在本機')
+
+
 def quick_review_save_without_form(a):
     a.view('home')
     before=a.page.evaluate('S.recs.length')
@@ -1228,7 +1298,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
