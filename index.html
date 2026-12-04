@@ -272,9 +272,9 @@ details.adv[open] summary{margin-bottom:8px}
 .mlw{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}
 .mlw .mlx,.mlw .mlh{visibility:hidden;pointer-events:none}.mlw.on .mlx,.mlw.on .mlh{visibility:visible}
 .mlw .mlx{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
-.mlw .mlh{fill:var(--paper);stroke-width:2.5}.mlw .mlh.se{stroke:var(--exp)}.mlw .mlh.si{stroke:var(--inc)}.mlw .mlh.sa{stroke:var(--accent)}
+.mlw .mlh{fill:var(--paper);stroke-width:2.5}.mlw .mlh.se{stroke:var(--exp)}.mlw .mlh.si{stroke:var(--inc)}.mlw .mlh.sa{stroke:var(--accent)}.mlw .mlh.nw{stroke:var(--nw)}
 .mltip{position:absolute;top:0;left:0;z-index:2;pointer-events:none;display:grid;gap:2px;min-width:132px;padding:8px 10px;border:1px solid var(--rule);border-radius:var(--r-md);background:var(--paper);box-shadow:var(--shadow);font:var(--fs-xs) var(--sans);color:var(--ink);white-space:nowrap}
-.mltip[hidden]{display:none}.mltip b{font-weight:600;font-size:var(--fs-xs)}.mltip span{display:flex;align-items:center;gap:6px}.mltip .lgd{margin:0}.mltip .lgd.sa{background:var(--accent)}.mltip em{font-style:normal;margin-left:auto;padding-left:12px}.mltip .mlnet{border-top:1px solid var(--rule);padding-top:3px;margin-top:2px}
+.mltip[hidden]{display:none}.mltip b{font-weight:600;font-size:var(--fs-xs)}.mltip span{display:flex;align-items:center;gap:6px}.mltip .lgd{margin:0}.mltip .lgd.sa{background:var(--accent)}.mltip .lgd.nw{background:var(--nw)}.mltip em{font-style:normal;margin-left:auto;padding-left:12px}.mltip .mlnet{border-top:1px solid var(--rule);padding-top:3px;margin-top:2px}
 .chart .dl,.chart .dlo{font-family:var(--sans);font-weight:600;pointer-events:none}.chart .dlo{fill:var(--ink)}.chart .dll{fill:none;stroke:var(--muted);stroke-width:.8;pointer-events:none}.chart .dp{font-weight:500}
 .chart .dcs{fill:var(--muted);font:var(--fs-xs) var(--sans)}.chart .dct{fill:var(--ink);font:600 var(--fs-xs) var(--mono)}
 .donutwrap svg.ring{max-width:340px;margin:0 auto}
@@ -1019,7 +1019,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.20';
+window.APP_VER='v5.0.21';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2476,32 +2476,37 @@ function acctXLabels(labels,L,R,W,y,ln){
   let k=1;while(k<n&&k*gw<mw+8)k++;
   let g='';for(let i=n-1;i>=0;i-=k){const cx=ln?(n>1?L+gw*i:L+(W-L-R)/2):L+gw*i+gw/2,hw=wd[i]/2;const x=Math.min(Math.max(cx,hw+1),W-hw-1);g+=`<text class="axs" x="${x.toFixed(1)}" y="${y}" text-anchor="middle">${esc(labels[i])}</text>`}
   return g}
-function acctBarsSvg(labels,exp,inc){
+function acctBarsSvg(labels,exp,inc,tips){
   const W=340,H=150,L=52,R=8,T=8,B=22;const bmax=Math.max(1,...exp,...inc);const step=niceStep(bmax);const top=Math.max(step,Math.ceil(bmax/step)*step);
   const yb=v=>T+(H-T-B)*(1-v/top);const n=labels.length,gw=(W-L-R)/n,bw=Math.max(2,Math.min(10,(gw-3)/2));
   let g='';for(let v=0;v<=top+1e-9;v+=step)g+=`<line class="${v===0?'gl0':'gl'}" x1="${L}" x2="${W-R}" y1="${yb(v)}" y2="${yb(v)}"/><text class="axs" x="${L-5}" y="${yb(v)+4}" text-anchor="end">${axNum(v)}</text>`;
   labels.forEach((lb,i)=>{const cx=L+gw*i+gw/2;
     g+=`<rect class="be" x="${cx-bw-.5}" y="${yb(exp[i])}" width="${bw}" height="${Math.max(0,yb(0)-yb(exp[i]))}" rx="1.5"><title>${esc(lb)} 支出 ${fmt(exp[i])}</title></rect><rect class="bi" x="${cx+.5}" y="${yb(inc[i])}" width="${bw}" height="${Math.max(0,yb(0)-yb(inc[i]))}" rx="1.5"><title>${esc(lb)} 收入 ${fmt(inc[i])}</title></rect>`;
   });g+=acctXLabels(labels,L,R,W,H-5);
-  return`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="收支走勢">${g}</svg>`}
-function acctNwSvg(labels,nw){
+  return trendInspector(W,H,L,R,T,B,g,'收支走勢',tips,[
+    {n:'支出',c:'se',v:exp,y:exp.map(yb),dx:-(bw+1)/2},
+    {n:'收入',c:'si',v:inc,y:inc.map(yb),dx:(bw+1)/2}
+  ],{centered:true,showNet:false})}
+function acctNwSvg(labels,nw,tips){
   const W=340,H=120,L=52,R=8,T=10,B=22;let lo=Math.min(...nw),hi=Math.max(...nw);if(lo===hi){lo-=1;hi+=1}const pad=(hi-lo)*.1;lo-=pad;hi+=pad;
   const yn=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));const n=labels.length,gw=(W-L-R)/n;let g='';
   {const st=niceStep(hi-lo,2);for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)g+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${yn(v)}" y2="${yn(v)}"/><text class="axs" x="${L-5}" y="${yn(v)+4}" text-anchor="end">${axNum(v)}</text>`}
   g+=acctXLabels(labels,L,R,W,H-5);
   const pts=nw.map((v,i)=>(L+gw*i+gw/2).toFixed(1)+','+yn(v).toFixed(1));
   g+=`<path class="ln nw" d="M${pts.join(' L')}"/>`;nw.forEach((v,i)=>{g+=`<circle class="md nw" cx="${L+gw*i+gw/2}" cy="${yn(v)}" r="${i===n-1?4:2.2}"><title>${esc(labels[i])} 淨資產 ${fmt(v)}</title></circle>`});
-  return`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="淨資產走勢">${g}</svg>`}
+  return trendInspector(W,H,L,R,T,B,g,'淨資產走勢',tips,[
+    {n:'淨資產',c:'nw',v:nw,y:nw.map(yn)}
+  ],{centered:true})}
 function acctChartHTML(){
   const mode=S.acctMode||'M',td=TODAY();const bks=trendBuckets(mode,td);const ts=sumBuckets(bks);
   const act=new Set(S.accts.filter(a=>!a.arch).map(a=>a.id));let base=S.accts.reduce((x,a)=>x+(a.arch?0:(a.init||0)*rateOf(a.cur)),0);
   const asc=D.live.slice().reverse();let j=0;const nw=[];
   for(const b of bks){const lim=b.to<td?b.to:td;while(j<asc.length&&asc[j].dt<=lim){const r=asc[j];if(act.has(r.a)&&r.dt<=td)base+=val(r)*rateOf(curOf(r));j++}nw.push(Math.round(base))}
-  const last=ts[ts.length-1]||{exp:0,inc:0};const lb=bks[bks.length-1];const names={D:'按日',W:'按週',M:'按月',Y:'按年'};
+  const last=ts[ts.length-1]||{exp:0,inc:0};const lb=bks[bks.length-1];const names={D:'按日',W:'按週',M:'按月',Y:'按年'};const tips=bks.map(bucketTip);
   return`<div class="card" style="margin-top:12px"><div class="toolbar acct-chart-period"><div class="seg">${['D','W','M','Y'].map(k=>`<button class="${mode===k?'on':''}" data-act="acct-chart" data-k="${k}">${names[k]}</button>`).join('')}</div></div><div class="hint" style="margin:10px 0 6px"><i class="lgd se" style="margin-left:0"></i>支出<i class="lgd si"></i>收入</div>
-  ${acctBarsSvg(bks.map(b=>b.short),ts.map(x=>x.exp),ts.map(x=>x.inc))}
+  ${acctBarsSvg(bks.map(b=>b.short),ts.map(x=>x.exp),ts.map(x=>x.inc),tips)}
   <div class="hint" style="margin:10px 0 6px"><i class="lgd" style="background:var(--nw);margin-left:0"></i>淨資產 <span class="num" style="color:var(--ink)">${money(nw[nw.length-1]||0)}</span></div>
-  ${acctNwSvg(bks.map(b=>b.short),nw)}
+  ${acctNwSvg(bks.map(b=>b.short),nw,tips)}
   <div class="toolbar" style="margin-top:6px"><span class="num" style="font-weight:600">${esc(periodRange(mode,lb.anchor).label)}</span><span class="num"><span class="neg">支 ${fmt(last.exp)}</span>　<span class="pos">收 ${fmt(last.inc)}</span></span></div></div>`;
 }
 function pageInst(id){
@@ -5351,10 +5356,17 @@ function multiLine(labels,series,tips,unit){
     if(s.area)g+=`<path class="ar2 ${s.cls}" d="M${x(0)},${y(Math.max(lo,0))} L${pts.join(' L')} L${x(n-1)},${y(Math.max(lo,0))} Z"/>`;
     g+=`<path class="ml ${s.cls}" d="M${pts.join(' L')}"/>`;
     s.vals.forEach((v,i)=>{if(n<=31||i===n-1)g+=`<circle class="md ${s.cls}" cx="${x(i)}" cy="${y(v)}" r="${i===n-1?4.5:2.6}"><title>${esc(labels[i])} ${esc(s.name)} ${fmt(v)}</title></circle>`})}
-  /* 互動：按住（觸控）或滑過（滑鼠）顯示十字線與該點收支，見 mlShow() */
-  g+=`<line class="mlx" x1="0" x2="0" y1="${T}" y2="${H-B}"/>`+series.map(s=>`<circle class="mlh ${s.cls}" cx="0" cy="0" r="5"/>`).join('');
-  const meta={W,L,R,n,u:unit||'',tips:labels.map((lb,i)=>tips?.[i]||lb),s:series.map(s=>({n:s.name,c:s.cls,v:s.vals,y:s.vals.map(v=>+y(v).toFixed(1))}))};
-  return`<div class="mlw" tabindex="0" role="group" aria-label="趨勢圖，按左右鍵或按住滑動查看數值" data-ml="${esc(JSON.stringify(meta))}"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="趨勢線">${g}</svg><div class="mltip" hidden></div><span class="sr-only" aria-live="polite"></span></div>`;
+  return trendInspector(W,H,L,R,T,B,g,'趨勢線',labels.map((lb,i)=>tips?.[i]||lb),
+    series.map(s=>({n:s.name,c:s.cls,v:s.vals,y:s.vals.map(v=>+y(v).toFixed(1))})),{u:unit||''});
+}
+/* 共用提示框：帳戶圖用等寬區間中心，統計折線圖用端點。 */
+function trendInspector(W,H,L,R,T,B,g,label,tips,series,opts){
+  g+=`<line class="mlx" x1="0" x2="0" y1="${T}" y2="${H-B}"/>`+series.map(s=>`<circle class="mlh ${s.c}" cx="0" cy="0" r="5"/>`).join('');
+  const meta={W,L,R,n:tips.length,tips,s:series,...opts};
+  return`<div class="mlw" tabindex="0" role="group" aria-label="${esc(label)}，按左右鍵或按住滑動查看數值" data-ml="${esc(JSON.stringify(meta))}"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}</svg><div class="mltip" hidden></div><span class="sr-only" aria-live="polite"></span></div>`;
+}
+function mlPoint(o,i){
+  return o.L+(o.W-o.L-o.R)*(o.centered?(i+.5)/o.n:o.n>1?i/(o.n-1):.5);
 }
 /* 折線圖提示框的完整期間名稱：日＝2026/12/02（週三）、月＝2026 年 12 月 */
 const GRAN_PREV={D:'前一日',W:'前一週',M:'前一月',Q:'前一季',Y:'前一年'};
@@ -5364,14 +5376,14 @@ function mlShow(w,clientX){
   const o=mlMeta(w);if(!o)return;
   const svg=w.querySelector('svg'),rc=svg.getBoundingClientRect();if(!rc.width||!o.n)return;
   const span=o.W-o.L-o.R,sx=(clientX-rc.left)*o.W/rc.width;
-  const i=o.n<2?0:Math.max(0,Math.min(o.n-1,Math.round((sx-o.L)/span*(o.n-1))));
-  const px=o.L+span*(o.n<2?0.5:i/(o.n-1));
+  const i=o.n<2?0:Math.max(0,Math.min(o.n-1,(o.centered?Math.floor((sx-o.L)/span*o.n):Math.round((sx-o.L)/span*(o.n-1)))));
+  const px=mlPoint(o,i);
   w.classList.add('on');const ln=svg.querySelector('.mlx');ln.setAttribute('x1',px);ln.setAttribute('x2',px);
-  svg.querySelectorAll('.mlh').forEach((c,k)=>{c.setAttribute('cx',px);c.setAttribute('cy',o.s[k].y[i])});
+  svg.querySelectorAll('.mlh').forEach((c,k)=>{c.setAttribute('cx',px+(o.s[k].dx||0));c.setAttribute('cy',o.s[k].y[i])});
   if(w.dataset.i!==String(i)){w.dataset.i=i;const v={};o.s.forEach(s=>v[s.c]=s.v[i]);
     const tip=w.querySelector('.mltip');
     tip.innerHTML=`<b>${esc(o.tips[i])}</b>`+o.s.map(s=>`<span><i class="lgd ${s.c}"></i>${esc(s.n)}<em class="num">${fmt(s.v[i])}</em></span>`).join('')
-      +('se' in v&&'si' in v?`<span class="mlnet">結餘<em class="num ${v.si-v.se<0?'neg':'pos'}">${fmt(v.si-v.se,'TWD',true)}</em></span>`:'')
+      +(o.showNet!==false&&'se' in v&&'si' in v?`<span class="mlnet">結餘<em class="num ${v.si-v.se<0?'neg':'pos'}">${fmt(v.si-v.se,'TWD',true)}</em></span>`:'')
       /* 與前一個資料點比較，文字依點的時間單位：比前一日／週／月／季／年、淨資產為比前一月底 */
       +(o.u&&i>0?o.s.map((s,k)=>{const d=s.v[i]-s.v[i-1];return`<span class="${k?'':'mlnet'}">${o.s.length>1?esc(s.n):''}比${esc(o.u)}<em class="num ${d<0?'neg':d>0?'pos':''}">${fmt(d,'TWD',true)}</em></span>`}).join(''):'');
     tip.hidden=false}
@@ -5389,7 +5401,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){mlHide(w);spoken.textContent='';return}
   const old=w.dataset.i==null?null:Number(w.dataset.i);
   const i=e.key==='Home'?0:e.key==='End'?o.n-1:old===null?(e.key==='ArrowLeft'?o.n-1:0):Math.max(0,Math.min(o.n-1,old+(e.key==='ArrowLeft'?-1:1)));
-  const r=w.querySelector('svg').getBoundingClientRect(),pos=o.L+(o.W-o.L-o.R)*(o.n>1?i/(o.n-1):.5);
+  const r=w.querySelector('svg').getBoundingClientRect(),pos=mlPoint(o,i);
   mlShow(w,r.left+r.width*pos/o.W);
   spoken.textContent=[o.tips[i],...o.s.map(s=>s.n+' '+fmt(s.v[i]))].join('，');
 });
