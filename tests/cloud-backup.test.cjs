@@ -29,22 +29,31 @@ function fakeFirestore() {
 
 function load({synced = true} = {}) {
   const fs = fakeFirestore();
-  const idb = new Map();
+  const idb = new Map(),disk=new Map();let fault=null;
   const S = {recs: [], byId: new Map(), accts: [], cats: {exp: [], inc: [], u: 0}, budgets: {total: 0, cats: {}, u: 0},
     rules: [], tpls: [], rates: {r: {}, u: 0}, sellers: {}, settings: {theme: 'dark', lastBackup: 5, u: 0}, kvu: {}, stack: [], view: 'more'};
   const D = {live: []};
   const pushed = [];
   const Cloud = {online: true, state: 'ok', bkMeta: null, db: fs.db, base: () => fs.base,
-    pushRecs(rows) {pushed.push(...rows)}, markSum() {}};
+    pushRecs(rows) {pushed.push(...rows)}, markSum() {}, pushKV(){},decided:true,user:{uid:'test'}};
   const ctx = {
     S, D, Cloud, LOCAL_SETTINGS: ['theme', 'lastA', 'lastBackup', 'sample'],
     TODAY: () => '2026-12-03', val: r => r.m + (r.f || 0) + (r.d || 0),
-    synced: () => synced, ensureCats() {}, recompute() {D.live = S.recs.filter(r => !r.x)},
+    synced: () => synced, ensureCatsFor() {}, localWrite:(work)=>work(),queueRecordWrite:work=>Promise.resolve().then(work), recompute() {D.live = S.recs.filter(r => !r.x)},
     async saveKV() {}, scheduleRender() {}, render() {}, toast(m) {ctx.toasts.push(m)}, toasts: [],
     showBusy() {}, hideBusy() {}, esc: String, confirmAnswer: true, async askConfirm() {return ctx.confirmAnswer},
     backupObj: () => ({app: 'passbook-ledger', ver: 1, exported: new Date().toISOString(), accts: S.accts, cats: S.cats, budgets: S.budgets,
       rules: S.rules, tpls: S.tpls, rates: S.rates, sellers: S.sellers, settings: {...S.settings}, recs: S.recs}),
-    DB: {mem: false, async putRecs() {}, async run() {}, async putKV(k, v) {idb.set(k, structuredClone(v))}, async getKV(k) {return idb.get(k)}},
+    DB: {mem: false, async putRecs() {}, async run(stores,fn) {
+      const records=new Map(disk),settings=new Map(idb),requests=[];
+      const tx={abort(){throw Error('aborted')},objectStore(n){
+        if(n==='rec')return {clear(){records.clear()},put(v){records.set(v.id,structuredClone(v));if(fault==='rec')throw Error('test rejection');}};
+        return {put(v,key){settings.set(key,structuredClone(v));if(fault===key)throw Error('test rejection')},
+          get(key){const req={result:settings.get(key)};requests.push(req);return req}};
+      }};
+      fn(tx);for(const r of requests)r.onsuccess?.();
+      disk.clear();records.forEach((v,k)=>disk.set(k,v));idb.clear();settings.forEach((v,k)=>idb.set(k,v));
+    }, async putKV(k, v) {idb.set(k, structuredClone(v))}, async getKV(k) {return idb.get(k)}},
     firebase: {firestore: {Blob: {fromUint8Array: u8 => ({u8, toUint8Array() {return this.u8}})}}},
     document: {addEventListener() {}, visibilityState: 'visible'}, window: {APP_VER: 'test'},
     crypto: globalThis.crypto, TextEncoder, TextDecoder, Blob, Response, CompressionStream, DecompressionStream,
@@ -52,7 +61,7 @@ function load({synced = true} = {}) {
   };
   vm.createContext(ctx);
   const api = vm.runInContext(SRC + ';({BK,packBackup,unpackBackup,assetTotals,sameTotals,backupReplaceState,applyBackupReplace,restoreFrom,cloudBackup,cloudRestore,bkUndo,bkSub})', ctx);
-  return {...api, S, D, Cloud, fs, idb, pushed, ctx};
+  return {...api, S, D, Cloud, fs, idb,disk,pushed,ctx,setFault:name=>{fault=name}};
 }
 
 // 假資料：台幣＋美元帳戶、收支、轉帳（轉出／轉入成對）、手續費、未來預排、刪除標記
@@ -134,14 +143,30 @@ test('還原前自動保留，「回到還原前」後總資產回到原值', as
   assert.equal(t.idb.get('prerestore'), null);
 });
 
-test('套用後總資產不一致：自動退回還原前並回報失敗', async () => {
-  const t = load();
-  setState(t, dataset(5));
-  const orig = t.assetTotals(t.S.accts, t.S.recs);
-  let broken = true;
-  t.ctx.ensureCats = () => {if(broken){broken = false;t.S.recs = t.S.recs.filter(r => r.id !== 'e1')}};
-  await assert.rejects(t.restoreFrom(backupOf(dataset(9)), true), /已退回/);
-  assert.ok(t.sameTotals(t.assetTotals(t.S.accts, t.S.recs), orig));
+test('損壞備份重複 ID：替換前拒絕，保留目前帳目與還原點', async () => {
+  const t=load();setState(t,dataset(5));
+  const orig=t.assetTotals(t.S.accts,t.S.recs), old=t.S.recs;
+  const bk=backupOf(dataset(9));bk.recs.push({...bk.recs[0]});
+  await assert.rejects(t.restoreFrom(bk,true),/ID 重複/);
+  assert.equal(t.S.recs,old);assert.ok(t.sameTotals(t.assetTotals(t.S.accts,t.S.recs),orig));
+  assert.equal(t.idb.has('prerestore'),false);assert.equal(t.pushed.length,0);
+});
+
+test('清空後中途拒寫設定，整批回滾、保留先前還原點、不推上雲端', async()=>{
+  for(const synced of [true,false]){
+    const t=load({synced});setState(t,dataset(5));
+    for(const r of t.S.recs)t.disk.set(r.id,structuredClone(r));
+    t.idb.set('prerestore',{previous:true});
+    t.idb.set('cats',{old:true});
+    const old=t.S.recs;
+    t.setFault('settings');
+    await assert.rejects(t.restoreFrom(backupOf(dataset(9)),true),/test/);
+    assert.equal(t.S.recs,old);
+    assert.deepEqual(t.disk.get('e10'),old.find(x=>x.id==='e10'));
+    assert.deepEqual(t.idb.get('cats'),{old:true});
+    assert.deepEqual(t.idb.get('prerestore'),{previous:true});
+    assert.equal(t.pushed.length,0);
+  }
 });
 
 test('雲端備份覆蓋同一份：多出來的舊塊刪掉、bkmeta 與塊同一批寫入；還原後與備份一致', async () => {

@@ -969,7 +969,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.17';
+window.APP_VER='v5.0.19';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1140,21 +1140,26 @@ function recompute(){
   D.ci=new Map();for(const k of['exp','inc'])S.cats[k].forEach(c=>D.ci.set(k+':'+c.n,c.ci));
 }
 function partner(r){const p=r.k&&D.pairs.get(r.k);return p?p.find(x=>x.id!==r.id):null}
-function ensureCats(){
-  if(!S.cats)S.cats={exp:[],inc:[],u:0};
-  const add=(k,c,s)=>{if(!c)return;let m=S.cats[k].find(x=>x.n===c);if(!m){m={n:c,subs:[],ci:S.cats[k].length%11};S.cats[k].push(m)}if(s&&!m.subs.includes(s))m.subs.push(s)};
-  for(const r of S.recs){if(r.x)continue;if(r.t==='支出')add('exp',r.c,r.s);else if(r.t==='收入')add('inc',r.c,r.s)}
+function ensureCatsFor(cats,recs){
+  const add=(k,c,s)=>{if(!c)return;let m=cats[k].find(x=>x.n===c);if(!m){m={n:c,subs:[],ci:cats[k].length%11};cats[k].push(m)}if(s&&!m.subs.includes(s))m.subs.push(s)};
+  for(const r of recs){if(r.x)continue;if(r.t==='支出')add('exp',r.c,r.s);else if(r.t==='收入')add('inc',r.c,r.s)}
 }
+function ensureCats(){if(!S.cats)S.cats={exp:[],inc:[],u:0};ensureCatsFor(S.cats,S.recs)}
 function catColor(r){
   if(r.t==='支出')return'var(--c'+(D.ci.get('exp:'+r.c)??11)+')';
   if(r.t==='收入')return'var(--c'+(D.ci.get('inc:'+r.c)??2)+')';
   return null;
 }
 let recordWrites=Promise.resolve();
+function queueRecordWrite(work){
+  const pending=recordWrites.then(work);
+  recordWrites=pending.catch(()=>{});
+  return pending;
+}
 function mutate(add=[],del=[],ruleUpdate){
   const additions=add.map(r=>({...r,...(isOverseasFee(r.n)?{sh:''}:{})}));
   const deletions=[...del];
-  const pending=recordWrites.then(()=>{
+  return queueRecordWrite(()=>{
     const out=new Map(),extra=[];
     additions.forEach(normAmounts);
     for(const r of additions){
@@ -1206,8 +1211,6 @@ function mutate(add=[],del=[],ruleUpdate){
       if(confirmedShops.length)await storeOsShops([...osShops(),...confirmedShops]).catch(()=>toast('交易已儲存，海外商家未能加入清單'));
     });
   });
-  recordWrites=pending.catch(()=>{});
-  return pending;
 }
 /* 金額防呆：寫入前把 m／f／d 依記錄幣別（有 cu 用 cu，否則用帳戶幣別）的小數位數四捨五入，正負對稱（-0.5 與 0.5 同樣進位），
    台幣、日圓、韓元一律整數，其他幣別最多 2 位；不是有限數字就整批拒寫，本機與雲端都不變動。刪除標記不檢查。 */
@@ -1868,26 +1871,56 @@ function backupReplaceState(cur,o,now,sy){
   st.recs=recs;st.push=push;return st;
 }
 const BK_KEYS=['accts','cats','budgets','rules','tpls','rates','sellers','settings'];
-async function applyBackupReplace(o){
-  const sy=synced();const st=backupReplaceState(S,o,Date.now(),sy);
-  if(!sy)await DB.run(['rec'],t=>t.objectStore('rec').clear());
-  S.recs=st.recs;S.byId=new Map(S.recs.map(r=>[r.id,r]));for(const k of BK_KEYS)S[k]=st[k];
-  ensureCats();recompute();
-  await DB.putRecs(st.push);for(const k of BK_KEYS)await saveKV(k);
-  if(sy&&st.push.length){Cloud.pushRecs(st.push);Cloud.markSum?.(st.push.map(r=>r.dt))}
-  return st.push.length;
+function checkRestoreInput(o){
+  const ids=list=>Array.isArray(list)&&list.every(r=>r&&typeof r.id==='string'&&r.id)&&new Set(list.map(r=>r.id)).size===list.length;
+  if(!o||!ids(o.accts)||!ids(o.recs)||o.recs.some(r=>!r.x&&!Number.isFinite(val(r)))||
+     o.accts.some(a=>a.init!=null&&!Number.isFinite(a.init)))throw new Error('備份資料有缺漏或 ID 重複，未更動目前帳目');
+}
+// 清除、替換、設定版本、還原前快照皆在同一筆 IndexedDB 交易。
+function commitLedgerReplace({recs,values,kvu,clear=false,pre,raiseVersions=false,current=()=>true}){
+  return localWrite(()=>DB.run(['rec','kv'],tx=>{
+    if(!current())throw new Error('同步帳號已切換');
+    const rs=tx.objectStore('rec'),ks=tx.objectStore('kv');
+    if(clear)rs.clear();
+    for(const r of recs)rs.put(r);
+    for(const[k,v]of Object.entries(values))ks.put(v,k);
+    if(pre!==undefined)ks.put(pre,BK_PRE);
+    const req=ks.get('kvu');
+    req.onsuccess=()=>{
+      if(!current()){tx.abort();return}
+      const next={...(req.result||{})};
+      for(const[k,u]of Object.entries(kvu)){
+        if(raiseVersions)kvu[k]=Math.max(Date.now(),(next[k]||0)+1,u);
+        next[k]=kvu[k];
+      }
+      ks.put(next,'kvu');
+    };
+  }),'未能寫入此裝置，原有帳目未變更');
+}
+function applyBackupReplace(o,savePre=false){
+  return queueRecordWrite(async()=>{
+    checkRestoreInput(o);
+    const sy=synced(),user=sy?Cloud.user:null,st=backupReplaceState(S,o,Date.now(),sy);
+    st.cats=structuredClone(st.cats);
+    ensureCatsFor(st.cats,st.recs);
+    if(st.recs.filter(r=>!r.x).length!==o.recs.filter(r=>!r.x).length||
+       !sameTotals(assetTotals(st.accts,st.recs),assetTotals(o.accts,o.recs)))throw new Error('備份的筆數或總資產不一致，未更動目前帳目');
+    const pre=savePre?await snapshotNow():undefined;
+    const values=Object.fromEntries(BK_KEYS.map(k=>[k,st[k]]));
+    const kvu=Object.fromEntries(BK_KEYS.map(k=>[k,(S.kvu[k]||0)+1]));
+    await commitLedgerReplace({recs:st.push,values,kvu,clear:!sy,pre,raiseVersions:true,current:()=>!sy||Cloud.user===user});
+    S.recs=st.recs;S.byId=new Map(S.recs.map(r=>[r.id,r]));Object.assign(S,values);Object.assign(S.kvu,kvu);
+    if(savePre)BK.pre=pre;
+    recompute();
+    if(sy&&Cloud.user===user&&Cloud.decided){
+      for(const k of BK_KEYS)Cloud.pushKV(k,values[k],kvu[k]);
+      if(st.push.length){Cloud.pushRecs(st.push);Cloud.markSum?.(st.push.map(r=>r.dt))}
+    }
+    return st.push.length;
+  });
 }
 async function snapshotNow(){const pk=await packBackup(JSON.stringify(backupObj()));return{at:Date.now(),enc:pk.enc,sz:pk.sz,gz:pk.gz,h:pk.h,n:1,live:D.live.length,b:bkConcat(pk.parts)}}
-/* 還原（雲端備份或「回到還原前」共用）：savePre 時先保留目前狀態；套用後核對總資產與筆數，不一致就退回保留的狀態。 */
-async function restoreFrom(o,savePre){
-  const want=assetTotals(o.accts,o.recs),wantN=o.recs.filter(r=>!r.x).length;
-  let pre=null;
-  if(savePre){pre=await snapshotNow();BK.pre=pre;await DB.putKV(BK_PRE,pre)}
-  await applyBackupReplace(o);
-  if(sameTotals(want,assetTotals(S.accts,S.recs))&&D.live.length===wantN)return true;
-  if(pre){await applyBackupReplace(await unpackBackup(pre,[pre.b]))}
-  throw new Error(pre?'還原後總資產與備份不一致，已退回還原前的資料':'還原後總資產與備份不一致');
-}
+async function restoreFrom(o,savePre){await applyBackupReplace(o,savePre);return true;}
 function bkErrMsg(e){const c=e&&e.code||'';return c==='permission-denied'?'沒有權限':c==='unavailable'?'無法連線到雲端':c==='resource-exhausted'?'已達 Firestore 用量上限':c==='deadline-exceeded'||c==='timeout'?'上傳逾時':String(e&&e.message||e)}
 function bkRefresh(){const top=S.stack[S.stack.length-1];if(top&&top.p==='backup'||S.view==='more'&&!top||S.view==='home'&&!top)scheduleRender()}
 function bkSub(){if(BK.busy)return'雲端備份中…';if(synced()&&BK.err)return'雲端備份失敗：'+BK.err.msg;const m=synced()&&Cloud.bkMeta;return'上次備份：'+(m&&m.u?bkWhen(m.u):S.settings.lastBackup?bkWhen(S.settings.lastBackup):'從未備份')}
@@ -1895,6 +1928,7 @@ const bkTimeout=(p,ms)=>{let t;return Promise.race([p,new Promise((_,rej)=>{t=se
 async function cloudBackup(auto){
   if(BK.busy)return false;
   if(!synced()){if(!auto)toast('登入雲端同步後才能備份到雲端');return false}
+  if(Cloud.localReadError||Cloud.localReceiveBusy){if(!auto)toast('請等同步資料存到此裝置後再備份');return false}
   if(!Cloud.online||Cloud.state!=='ok'){if(!auto){BK.err={at:Date.now(),msg:'目前離線'};toast('雲端備份失敗：目前離線');bkRefresh()}return false}
   BK.busy=true;bkRefresh();
   try{
@@ -3555,10 +3589,40 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
           const snap=await col.doc(month).get({source:'server'});
           if(!current()||snap.metadata.fromCache||snap.metadata.hasPendingWrites||!snap.exists)return;
           const rows=this.readMonthRows([snap]);
-          if(rows.length&&applyRemoteRecs(rows))scheduleRender();
+          if(rows.length)await this.queueIncomingRows(rows);
         }catch(e){/* 加速讀取失敗時由既有監聽器接手，不把部分查詢當全帳本錯誤。 */}
       }));
     }finally{if(this.wakeRead===token)this.wakeRead=null}
+  },
+  queueIncomingRows(rows){
+    const incoming=this.localIncoming||=new Map();
+    for(const r of rows)if(!incoming.has(r.id)||(incoming.get(r.id).u||0)<(r.u||0))incoming.set(r.id,r);
+    return this.flushIncomingRows();
+  },
+  async flushIncomingRows(){
+    const user=this.user,queue=this.q,rows=this.localIncoming;
+    if(!user||!rows?.size||this.localReceiveBusy||this.deleting)return;
+    const current=()=>this.user===user&&this.q===queue&&this.localIncoming===rows&&!this.deleting;
+    clearTimeout(this.localReceiveTimer);
+    this.localReceiveBusy=true;refreshCloudUI();
+    const batch=[...rows.values()];
+    let failed=false;
+    try{
+      const n=await applyRemoteRecs(batch,false,current);
+      if(!current())return;
+      for(const x of batch)if(rows.get(x.id)===x)rows.delete(x.id);
+      this.localReadError=false;
+      if(n)scheduleRender();
+    }catch(e){
+      if(!current())return;
+      failed=this.localReadError=true;
+      this.localReceiveTimer=setTimeout(()=>{if(current())this.flushIncomingRows()},3000);
+    }finally{
+      if(current()){
+        this.localReceiveBusy=false;refreshCloudUI();
+        if(!failed&&rows.size)this.flushIncomingRows();
+      }
+    }
   },
   listenMonths(onErr){
     const base=this.base(),queue=this.q,user=this.user;
@@ -3592,7 +3656,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
       full=false;
       const incoming=this.readMonthRows(docs),pending=this.reconcilingIncoming||this.firstIncoming;
       if(pending)stage(pending,incoming);
-      else if(incoming.length&&applyRemoteRecs(incoming))scheduleRender();
+      else if(incoming.length)this.queueIncomingRows(incoming);
       this.touch(snap);
     },e=>{if(current())onErr(e)});
     this.unsub.push(()=>{active=false;unsub()});
@@ -3608,8 +3672,8 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     const user=this.user,queue=this.q;
     const cloudCount=()=>[...pending.values()].filter(r=>!r.x).length;
     const needsChoice=()=>cloudCount()&&D.live.length&&D.live.filter(r=>pending.has(r.id)).length<D.live.length*0.5;
-    let mode='merge';
-    if(needsChoice()){
+    let mode=this.localReconcileMode||'merge';
+    if(!this.localReconcileMode&&needsChoice()){
       // 避免首次同步的選擇視窗蓋掉正在使用的表單。
       while($('#sheet, #date-picker, #account-picker')){
         await new Promise(resolve=>setTimeout(resolve,500));
@@ -3618,10 +3682,40 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
       if(needsChoice())mode=await askSyncMode(D.live.length,cloudCount());
       if(this.user!==user||this.q!==queue)return;
     }
-    if(mode==='cloud'){showBusy('以雲端資料取代本機…');await DB.clear();S.recs=[];S.byId=new Map();S.kvu={};for(const k of SYNC_KV)S.kvu[k]=0;
-      S.accts=[];S.cats=defaultCats();S.rules=[];S.tpls=[];S.budgets={total:0,cats:{},u:0};S.settings.sample=0;await DB.putKV('settings',S.settings);hideBusy();
-      const snap=await this.base().collection('kv').get();snap.forEach(d=>{if(SYNC_KV.includes(d.id))applyKV(d.id,d.data())})}
-    if(pending.size)applyRemoteRecs([...pending.values()],true);
+    this.localReconcileMode=mode;
+    const current=()=>this.user===user&&this.q===queue&&this.reconcilingIncoming===pending&&!this.deleting;
+    let busy=false;
+    try{
+      if(mode==='cloud'&&!this.localCloudReplaced){
+        // 不覆蓋目前正在編輯的表單；等到可安全保留還原點才以雲端取代。
+        while($('#sheet, #date-picker, #account-picker')){
+          await new Promise(resolve=>setTimeout(resolve,500));
+          if(!current())return;
+        }
+        showBusy('以雲端資料取代本機…');busy=true;
+        const snap=await this.base().collection('kv').get({source:'server'});
+        if(!current())return;
+        const used=await replaceFromCloud(()=>[...pending.values()],snap,current);
+        if(!current()||!used)return;
+        this.localCloudReplaced=true;
+        for(const x of used)if(pending.get(x.id)===x)pending.delete(x.id);
+      }
+      // 寫入途中可能來了另一份快照；持續收完並保存才宣布首次同步完成。
+      while(pending.size&&current()){
+        const batch=[...pending.values()];
+        await applyRemoteRecs(batch,true,current);
+        for(const x of batch)if(pending.get(x.id)===x)pending.delete(x.id);
+      }
+      if(!current())return;
+    }catch(e){
+      if(current()){
+        this.localReadError=true;this.firstIncoming=pending;this.reconcilingIncoming=null;refreshCloudUI();
+        clearTimeout(this.localReconcileTimer);
+        this.localReconcileTimer=setTimeout(()=>{if(this.user===user&&this.q===queue)this.maybeReconcile()},3000);
+      }
+      return;
+    }finally{if(busy&&this.user===user&&this.q===queue)hideBusy()}
+    this.localReadError=false;this.localReconcileMode=null;
     this.reconcilingIncoming=null;this.decided=true;
     // push what the cloud lacks or has older
     const push=S.recs.filter(r=>(this.cloudU.get(r.id)||0)<(r.u||0)||!this.cloudU.has(r.id));
@@ -3632,7 +3726,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     if(push.length&&mode!=='cloud')toast('已排入雲端上傳 '+push.length.toLocaleString()+' 筆');
     this.pollInbox();
   },
-  stop(){this.unsub.forEach(f=>{try{f()}catch(e){}});this.unsub=[];this.wakeRead=null;this.wakeAt=0;this.inboxOk=0;this.inboxConnectionError=false;this.inboxErr='';this.inboxSplits=[]},
+  stop(){clearTimeout(this.localReceiveTimer);clearTimeout(this.localReconcileTimer);this.localIncoming=new Map();this.localReceiveBusy=false;this.localReadError=false;this.localReconcileMode=null;this.localCloudReplaced=false;this.unsub.forEach(f=>{try{f()}catch(e){}});this.unsub=[];this.wakeRead=null;this.wakeAt=0;this.inboxOk=0;this.inboxConnectionError=false;this.inboxErr='';this.inboxSplits=[]},
   pushRecs(list){
     if(!this.user||!this.decided||!list.length)return;
     const call=++this.qCall;let size=0;
@@ -3699,6 +3793,8 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
   track(commits,sizes){if(!commits.length)return;this.writing+=commits.length;commits.forEach((c,i)=>{const k=sizes?sizes[i]||0:0;this.wTot+=k;c.then(()=>{this.wDone+=k;refreshCloudUI()},()=>{})});refreshCloudUI();
     Promise.all(commits).then(()=>{this.lastSync=Date.now()}).catch(e=>{this.err='寫入失敗：'+(e.code||e.message);this.state='error'}).finally(()=>{this.writing-=commits.length;if(!this.writing){this.wTot=this.wDone=0}refreshCloudUI()})},
   label(){
+    if(this.localReadError)return '同步資料尚未存到此裝置，將自動重試';
+    if(this.localReceiveBusy)return '正在將同步資料存到此裝置…';
     switch(this.state){
       case'na':return'雲端同步只在安裝版提供';case'off':return'尚未設定';case'loading':return'連線中…';case'signedout':return'尚未登入';case'error':return this.err||'同步錯誤';
       case'syncing':return'同步中…';
@@ -3730,14 +3826,54 @@ function monthSummary(recs,ym){
   for(const[c,b]of Object.entries(cur)){const q=x=>sumRound(x,DEC[c]??2);b.exp=q(b.exp);b.inc=q(b.inc);for(const g of['ec','ic'])for(const k in b[g])b[g][k]=q(b[g][k])}
   return{ym,v:SUM_V,n,cur};
 }
-function applyRemoteRecs(list,bulk){
-  const put=[],logRows=[];
-  for(const x of list){const l=S.byId.get(x.id);if(l&&(l.u||0)>=(x.u||0))continue;
-    /* 別台裝置（或 AI 在別處執行）寫入的變更：帶 ae 標記且為近 3 天內才列入通知 */
-    if(!bulk&&x.ae&&(x.u||0)>Date.now()-3*864e5)logRows.push({old:l?{...l}:null,r:{...x}});
-    if(l){Object.keys(l).forEach(k=>delete l[k]);Object.assign(l,x);put.push(l)}else{S.recs.push(x);S.byId.set(x.id,x);put.push(x)}}
-  if(put.length){DB.putRecs(put).catch(()=>{});ensureCats();recompute();if(logRows.length)actLogAdd(logRows);Cloud.markSum?.(put.map(r=>r.dt))}
-  return put.length;
+function applyRemoteRecs(list,bulk,current=()=>true){
+  return queueRecordWrite(async()=>{
+    if(!current())return 0;
+    const latest=new Map();
+    for(const x of list){
+      if(!x?.id||(latest.get(x.id)?.u||0)>(x.u||0))continue;
+      latest.set(x.id,x);
+    }
+    const put=[...latest.values()].filter(x=>!S.byId.has(x.id)||(S.byId.get(x.id).u||0)<(x.u||0));
+    if(!put.length)return 0;
+    if(DB.mem)throw new Error('IndexedDB 無法使用');
+    await DB.putRecs(put);
+    if(!current())return 0;
+    const logs=[];
+    for(const x of put){
+      const old=S.byId.get(x.id);
+      if(!bulk&&x.ae&&(x.u||0)>Date.now()-3*864e5)logs.push({old:old?{...old}:null,r:{...x}});
+      if(old){Object.keys(old).forEach(k=>delete old[k]);Object.assign(old,x)}else{S.recs.push(x);S.byId.set(x.id,x)}
+    }
+    ensureCats();recompute();if(logs.length)actLogAdd(logs);Cloud.markSum?.(put.map(r=>r.dt));
+    return put.length;
+  });
+}
+async function replaceFromCloud(rows,snap,current){
+  return queueRecordWrite(async()=>{
+    if(!current())return;
+    const values={accts:[],cats:defaultCats(),rules:[],tpls:[],budgets:{total:0,cats:{},u:0},rates:{...S.rates},sellers:{},settings:{...S.settings,sample:0}};
+    const kvu=Object.fromEntries(SYNC_KV.map(k=>[k,0]));
+    snap.forEach(doc=>{
+      if(!SYNC_KV.includes(doc.id))return;
+      const d=doc.data();const v=JSON.parse(d.j);
+      if(doc.id==='settings'){
+        const local={};for(const key of LOCAL_SETTINGS)local[key]=values.settings[key];
+        values.settings={...values.settings,...v,...local,sample:0};
+      }else values[doc.id]=v;
+      kvu[doc.id]=d.u||0;
+    });
+    const all=rows();
+    checkRestoreInput({accts:values.accts,recs:all});
+    ensureCatsFor(values.cats,all);
+    values.rates.r={...DEFAULT_RATES,...values.rates.r};
+    const pre=await snapshotNow();
+    await commitLedgerReplace({recs:all,values,kvu,clear:true,pre,current});
+    if(!current())return;
+    S.recs=all;S.byId=new Map(all.map(r=>[r.id,r]));S.kvu=kvu;Object.assign(S,values);
+    BK.pre=pre;applyTheme();recompute();
+    return all;
+  });
 }
 let rT;function scheduleRender(){if(rT)return;rT=requestAnimationFrame(()=>{rT=0;if(!$('#sheet'))render(true)})}
 function refreshCloudUI(){refreshInboxUI();const top=S.stack[S.stack.length-1];const key=Cloud.state+'|'+!!Cloud.user;if(Cloud._rs!==key){Cloud._rs=key;if(top&&top.p==='cloud'||S.view==='home'&&!top){scheduleRender();return}}const el=document.getElementById('cloud-dot');if(el){el.dataset.st=Cloud.state==='ok'&&!Cloud.online?'offline':Cloud.state;el.title=Cloud.label()}
