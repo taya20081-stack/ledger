@@ -47,3 +47,77 @@ test('缺少欄位保留草稿，歧義單獨提示，不捏造金額',()=>{
   assert.equal(r.rows[1].account,'cash');assert.equal(r.rows[1].amt,'30');
   assert.equal(r.issues.length,1);assert.match(r.issues[0].message,/多個可能的金額/);
 });
+
+test('口語價金的「的」、付款詞及名稱含數字的商家分開取值',()=>{
+  const c={...cfg,accounts:[{id:'fixture',name:'測試銀行信用卡'},{id:'stock',name:'測試證券戶'}]};
+  for(const [original,account,shop] of [
+    ['今天去公園玩，買了88的水','',''],
+    ['今天去公園玩，用測試信用卡買了88的水','fixture',''],
+    ['今天去公園玩，用測試信用卡買了88元7-eleven的水','fixture','7-Eleven']
+  ]){
+    const r=story(original,c).rows[0];
+    assert.deepEqual([r.n,r.amt,r.c,r.s,r.account,r.sh,r.dt],['水','88','飲食','飲料',account,shop,'2026-12-04']);
+  }
+  const ambiguous=story('用測試信用卡買了88元7-11的水',{...c,accounts:[...c.accounts,{id:'two',name:'測試銀行信用卡'}]}).rows[0];
+  assert.equal(ambiguous.account,'');
+  assert.equal(ambiguous.accountText,'測試信用卡');
+  assert.match(ambiguous.notices[0],/沒有唯一相符/);
+  assert.equal(ambiguous.sh,'7-Eleven');
+  assert.equal(ambiguous.amt,'88');
+});
+
+// 以公開產品說明的句型重組測試，不用真實帳目。
+// Moneypet: https://moneypet.app/howto/zh-hant/voice-entry
+// Wallet Story / Voice Ledger: App Store 上的開發者示範多筆、中文數字、口語付款及收入句型。
+const publicFixture={...cfg,accounts:[...cfg.accounts,{id:'ride',name:'悠遊卡'},{id:'testcard',name:'晨光銀行信用卡'}],projects:['XYZ-4321','假日旅行']};
+const independentCases=[
+  ['晚上吃牛排 360',[['牛排','360','','','','exp']]],
+  ['全家買拿鐵 六十五元',[['拿鐵','65','全家','','','exp']]],
+  ['昨天在超市花了420元',[['','420','超市','','2026-12-03','exp']]],
+  ['午餐雞肉飯 75塊悠遊卡',[['雞肉飯','75','','ride','','exp']]],
+  ['咖啡 70 元、午餐 95 元',[['咖啡','70','','','','exp'],['午餐','95','','','','exp']]],
+  ['下午8點半吃便當 134',[['便當','134','','','','exp']]],
+  ['打工薪水 7000 入帳',[['打工薪水','7000','','','','inc']]],
+  ['昨天20點15分，在書店買了一本雜誌，花了我三百二十元。現金',[['一本雜誌','320','書店','cash','2026-12-03','exp']]],
+  ['下午8點499元的牛排',[['牛排','499','','','','exp']]],
+  ['雞肉飯，75，7-11',[['雞肉飯','75','7-Eleven','','','exp']]],
+  ['在7－11買水 20',[['水','20','7-Eleven','','','exp']]],
+  ['全家',[['','','全家','','','exp']]],
+  ['全家便利商店，水，22',[['水','22','全家','','','exp']]],
+  ['飯糰 39 7-eleven',[['飯糰','39','7-Eleven','','','exp']]],
+  ['用晨光信用卡在全家買水 20',[['水','20','全家','testcard','','exp']]]
+];
+for(const [i,[sentence,want]] of independentCases.entries()){
+  test('獨立口語例句 '+(i+1),()=>{
+    const r=story(sentence,publicFixture);
+    assert.equal(r.issues.length,0);
+    const rows=Array.from(r.rows,row=>[row.n,row.amt,row.sh,row.account,row.dt,row.kind]);
+    assert.deepEqual(rows,want);
+  });
+}
+test('口語日期與時間不各自拆筆；未明寫上下午不猜測',()=>{
+  const r=story('我三天前的8點，在網路書店買了一本書，花了我98。晨光信用卡',publicFixture);
+  assert.equal(r.rows.length,1);assert.equal(r.issues.length,0);
+  const [x]=r.rows;
+  assert.deepEqual([x.n,x.amt,x.sh,x.account,x.dt,x.tm],['一本書','98','網路書店','testcard','2026-12-01','']);
+  assert.deepEqual(Array.from(x.timeOptions),['08:00','20:00']);
+  assert.equal(story('昨天晚上8點，在書店買雜誌80',publicFixture).rows[0].tm,'20:00');
+  assert.equal(story('下午8點半吃便當 134',publicFixture).rows[0].tm,'20:30');
+});
+test('模糊帳戶和商家只列候選，缺資料與非支出不亂填',()=>{
+  const x=story('用晨光信用買水20',publicFixture).rows[0];
+  assert.equal(x.account,'');assert.equal(x.accountChoices[0].id,'testcard');
+  const y=story('在星巴買拿鐵69',publicFixture).rows[0];
+  assert.equal(y.sh,'星巴');assert.equal(y.shopChoices[0],'星巴克');
+  assert.equal(story('今天沒花錢',publicFixture).rows.length,0);
+  assert.equal(story('悠遊卡加值600',publicFixture).rows.length,0);
+  assert.match(story('悠遊卡加值600',publicFixture).issues[0].message,/轉帳/);
+});
+test('車牌只套帳本既有專案，不當成交易品名或金額',()=>{
+  const result=story('蔬食便當，83，全家，xyz-4321',publicFixture);
+  assert.equal(result.rows.length,1);
+  assert.deepEqual([result.rows[0].n,result.rows[0].sh,result.rows[0].amt,result.rows[0].project],['蔬食便當','全家','83','XYZ-4321']);
+  const other=story('蔬食便當，83，全家，XYZ-4322',publicFixture).rows[0];
+  assert.equal(other.project,'');assert.equal(other.projectChoices[0],'XYZ-4321');
+  assert.equal(story('XYZ-4321',publicFixture).rows[0].project,'XYZ-4321');
+});

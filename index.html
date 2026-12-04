@@ -404,8 +404,9 @@ input[type=date].in,input[type=time].in{min-width:0;width:100%;display:block;-we
   .tab .tl{display:none}
   .tab{padding:8px 0}
   .tab svg{width:27px;height:27px}
-  .tab.add span.plus{width:66px;height:66px;margin-top:-30px;border-radius:50%;background:var(--paper);border:3px solid var(--accent);box-shadow:0 4px 14px rgba(30,41,64,.16)}
-  .tab.add svg{stroke:var(--accent);width:30px;height:30px;stroke-width:2}
+  .tab.add{justify-content:center}
+  .tab.add span.plus{width:50px;height:50px;margin-top:0;border-radius:50%;background:var(--paper);border:2px solid var(--accent);box-shadow:none}
+  .tab.add svg{stroke:var(--ink);width:24px;height:24px;stroke-width:2}
 }
 .srt{display:grid;gap:6px;margin-top:10px}
 #projList .li,.catcard,.subrow,.hdList .li,.srt-row{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -467,7 +468,6 @@ h1{font-weight:700}
 
 .pcard{border:0;box-shadow:0 2px 10px rgba(40,44,60,.05)}
 .row.hrow{border-bottom:0}
-@media (max-width:959px){.tab.add span.plus{border-width:4px;width:70px;height:70px;margin-top:-34px}.tab.add svg{stroke:var(--ink)}}
 .seg.dims{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}.seg.dims::-webkit-scrollbar{display:none}.seg.dims button{white-space:nowrap;flex:none}
 .seg.full{display:flex}.seg.full button{flex:1}
 .li.sch small{display:block}
@@ -658,7 +658,6 @@ body.calc-on #sb{padding-bottom:370px}
 .stat-select-head .btn{padding-inline:8px}
 .search-selecting{padding-bottom:calc(178px + env(safe-area-inset-bottom,0px))}
 .search-select-bar{position:fixed;left:0;right:0;bottom:var(--search-select-bottom,0px);z-index:26;padding-bottom:7px}
-@media(max-width:959px){.search-selecting~.tabbar .tab.add .plus{width:48px;height:48px;margin-top:0}}
 @media(min-width:960px){.search-select-bar{padding-bottom:calc(7px + env(safe-area-inset-bottom,0px))}}
 .search-select-head .btns{gap:4px;justify-content:flex-end}
 .search-select-head .btn{padding-inline:5px}
@@ -735,7 +734,6 @@ details.grp>summary{list-style:none;cursor:pointer}details.grp>summary::-webkit-
   .tabbar{padding-top:3px}
   .tab{padding:4px 0}
   .tab svg{width:22px;height:22px}
-  .tab.add span.plus{width:46px;height:46px;margin-top:-12px}
   .sheet .sh{flex:none}
   .sheet .sb{min-height:0;overscroll-behavior-y:contain}
   .calc-g button{height:32px;font-size:var(--fs-lg)}
@@ -937,11 +935,6 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 .home-cash-totals strong{font-size:var(--fs-xl);overflow-wrap:anywhere}
 .shell.home>.home-recon{flex:0 0 auto;overflow:visible;border:1px solid var(--rule);border-radius:var(--r-lg);background:var(--paper);padding:12px 10px 3px;margin:10px 0 0}
 .home-recon h2{font-size:var(--fs-md);margin:0}
-@media (max-width:959px){
-  #main.home~.tabbar .tab.add{justify-content:center}
-  #main.home~.tabbar .tab.add .plus{width:50px;height:50px;margin-top:0;border-width:2px;box-shadow:none}
-  #main.home~.tabbar .tab.add svg{width:24px;height:24px}
-}
 @media (min-width:720px){.shell.home>.home-recon{min-width:0}}
 
 #quick-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:none;box-sizing:border-box;padding:3px;gap:4px;margin:6px 16px 0;background:var(--paper2);border:1px solid var(--rule);border-radius:var(--r-lg)}
@@ -967,13 +960,16 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 .quick-source{margin-top:5px}
 #quick-apply-wrap:empty{display:none}
 #quick-apply-wrap button{min-height:44px;width:100%;margin-top:5px}
+.quick-time-choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.quick-account-choices{display:grid;gap:4px;min-width:0}
+.quick-account-choices button{min-height:44px;padding-inline:5px;white-space:normal;overflow-wrap:anywhere;font-size:var(--fs-sm)}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.16';
+window.APP_VER='v5.0.17';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -7007,49 +7003,128 @@ PAGES.more=function(){
 
 /* ================= 裝置端一句話記帳 ================= */
 const QUICK_HINTS=[
+  [/^(?:水|飲用水|礦泉水|瓶裝水|純水)(?:\s*[*×]\s*\d+)?$/u,'飲食','飲料'],
   [/珍珠|奶茶|咖啡|紅茶|烏龍|手搖|飲料|拿鐵|豆漿|氣泡水|砲泡水|汽水/,'飲食','飲料'],
   [/捷運|公車|火車|高鐵|計程車|停車|加油/,'交通',''],
-  [/便當|牛肉麵|咖哩飯|水餃|丼飯|麵包|火鍋|炒飯|拉麵/,'飲食','']
+  [/便當|牛肉麵|咖哩飯|水餃|丼飯|麵包|火鍋|炒飯|拉麵|牛排/,'飲食','']
 ];
-function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},today='',history=()=>null,merchants=[],partial=false}={}){
+const QUICK_REL=/^(?:我\s*)?(今天|昨天|前天|明天|([一二兩三四五六七八九十\d]{1,3})\s*天前)\s*(?:的\s*)?/u;
+const QUICK_CLOCK=/^(?:的\s*)?(凌晨|早上|上午|中午|下午|傍晚|晚上)?\s*(\d{1,2})\s*(?:點|时|時)(?:\s*(半)|\s*(\d{1,2})\s*分)?(?:\s*的)?/u;
+function quickNumber(n){
+  const digits={一:1,二:2,兩:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
+  if(/^\d+$/u.test(n))return +n;
+  if(n.includes('十')){const [a,b]=n.split('十');return (a?digits[a]:1)*10+(b?digits[b]:0);}
+  return digits[n]??NaN;
+}
+function quickMatchKey(x){return String(x||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');}
+function quickDistance(a,b){
+  const x=Array.from(a),y=Array.from(b);let p=Array.from({length:y.length+1},(_,i)=>i);
+  for(let j=0;j<x.length;j++){
+    const t=[j+1];
+    for(let i=0;i<y.length;i++)t.push(Math.min(t[i]+1,p[i+1]+1,p[i]+(x[j]===y[i]?0:1)));
+    p=t;
+  }
+  return p[y.length];
+}
+function quickFuzzy(query,entries,limit=3){
+  const q=quickMatchKey(query);
+  if(q.length<2||q.length>30)return [];
+  return entries.slice(0,400).flatMap(e=>{
+    const k=quickMatchKey(e.key||e.label);
+    if(!k||k.length>40)return [];
+    const shorter=Math.min(k.length,q.length);
+    const shared=Array.from(q).some(c=>k.includes(c));
+    const d=Math.abs(q.length-k.length)<=2&&shorter>=3&&shared?quickDistance(q,k):9;
+    const score=k===q?100:k.startsWith(q)?86+(q.length/k.length):k.includes(q)?78+(q.length/k.length):d===1?69:d===2&&shorter>=6?61:0;
+    return score?[{...e,score}]:[];
+  }).sort((a,b)=>b.score-a.score).slice(0,limit);
+}
+const QUICK_SHOPS=['家樂福','全聯','全家便利商店','全家','7-Eleven','7-11','7 Eleven','Seven Eleven','好市多','Costco','星巴克','蝦皮'];
+const quickShopAlias=s=>/^7[\s-]?(?:eleven|11)$|^seven[\s-]?eleven$/iu.test(s)?'7-Eleven':/^全家(?:便利商店)?$/u.test(s)?'全家':s;
+const QUICK_PLATE=/^[A-Z]{2,3}-\d{3,4}$/iu;
+const quickCardKey=s=>s.replace(/銀行(?=(?:信用卡|卡)$)/u,'').replace(/^國泰世華(?=(?:信用卡|卡)$)/u,'國泰').replace(/(?<=信用)卡卡$/u,'卡');
+function quickChineseMoney(n){
+  const digit={零:0,〇:0,一:1,二:2,兩:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
+  const unit={十:10,百:100,千:1000};
+  if(n.length===1&&n in digit)return digit[n];
+  if(!/[十百千]/u.test(n))return NaN;
+  let total=0,last=10000,pending=null,zero=false;
+  for(const x of n){
+    if(x in digit){if(pending!==null)return NaN;pending=digit[x];if(!pending){zero=true;pending=null;}continue;}
+    const u=unit[x];if(!u||u>=last||(pending===null&&u!==10))return NaN;
+    total+=(pending??1)*u;pending=null;last=u;
+  }
+  return total+(pending===null?0:pending*(zero||last===10000?1:Math.max(1,last/10)));
+}
+function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},today='',history=()=>null,merchants=[],projects=[],partial=false}={}){
   let src=String(input??'').normalize('NFKC').trim();
   const error=msg=>({error:msg});
   if(!src||src.length>140)return error('請輸入一筆、140 字以內。');
   if(/[\r\n]/.test(src))return error('請一次輸入一筆記錄。');
-  if(/^(?:轉帳|退款|分期|借款|還款)(?=\s|[:，,]|[\p{Script=Han}])/u.test(src))return error('這類記錄請切回一般記帳。');
+  if(/^(?:轉帳|退款|分期|借款|還款)(?=\s|[:，,\d]|[\p{Script=Han}])/u.test(src)||/(?:悠遊卡|一卡通|電子票證).{0,10}(?:加值|儲值)/u.test(src))return error('轉帳、退款、分期等請切回一般記帳。');
   src=src.replace(/^(收入|支出)\s*[:：]?\s*/,(m,k)=>{kind=k==='收入'?'inc':'exp';return ''});
-  if(/^(?:薪資|獎金|股利)(?:[\s:：]|\d)/u.test(src))kind='inc';
+  if(/^(?:(?:打工|兼職)?(?:薪資|薪水)|獎金|股利)(?:[\s:：]|\d)/u.test(src))kind='inc';
+  if(kind==='inc')src=src.replace(/\s*入帳$/u,'').trim();
+  src=src.replace(/([零〇一二兩三四五六七八九十百千]{1,10})(?=\s*(?:元|塊))/gu,(str,word,ix,all)=>{
+    if(word.length===1&&ix>0&&/\d/u.test(all[ix-1]))return str;
+    const v=quickChineseMoney(word);return Number.isFinite(v)?String(v):str;
+  });
   const clean=s=>s.trim().replace(/^[,、:; ]+|[,、:; ]+$/gu,'').trim();
-  let dt='',tm='',account='',cu='',sh='';const notices=[];
+  let dt='',tm='',account='',accountText='',cu='',sh='';const notices=[],timeOptions=[];let accountChoices=[],shopChoices=[],project='',projectText='',projectChoices=[];
   const date=src.match(/(?:^|[\s,、])(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})(?=\s|[,、]|$)/u);
   if(date&&(date[1]||date[0].includes('/'))){
     const [,y0,mo,da]=date,y=+(y0||today.slice(0,4)),m=+mo,d=+da,o=new Date(Date.UTC(y,m-1,d));
     if(y<1900||o.getUTCFullYear()!==y||o.getUTCMonth()!==m-1||o.getUTCDate()!==d)return error('日期有誤，請用 YYYY/MM/DD。');
     dt=o.toISOString().slice(0,10);src=src.replace(date[0],' ');
   }else{
-    const relative=src.match(/^(今天|昨天|前天|明天)\s*/u);
+    const relative=src.match(QUICK_REL);
     if(relative&&today){
-      const o=new Date(today+'T12:00:00Z');o.setUTCDate(o.getUTCDate()+({今天:0,昨天:-1,前天:-2,明天:1})[relative[1]]);
-      dt=o.toISOString().slice(0,10);src=src.slice(relative[0].length);
+      const day=relative[2]?-quickNumber(relative[2]):({今天:0,昨天:-1,前天:-2,明天:1})[relative[1]];
+      if(!Number.isFinite(day)||day< -365)return error('日期看不懂，請確認。');
+      const o=new Date(today+'T12:00:00Z');o.setUTCDate(o.getUTCDate()+day);
+      dt=o.toISOString().slice(0,10);src=src.slice(relative[0].length).trim();
     }
   }
   const time=src.match(/(?:^|[\s,、])(\d{1,2}):(\d{2})(?=[\s,、]|$)/u);
   if(time){
     if(+time[1]>23||+time[2]>59)return error('時間有誤，請用 24 小時制，例如 12:30。');
-    tm=time[1].padStart(2,'0')+':'+time[2];src=src.replace(time[0],' ');
+    tm=time[1].padStart(2,'0')+':'+time[2];src=src.replace(time[0],' ').trim();
+  }else{
+    const clock=src.match(QUICK_CLOCK);
+    if(clock){
+      const [,period,h0,half,min0]=clock,h=+h0,min=half?30:+(min0||0);
+      if(h>23||min>59||(period&&h>12))return error('時間有誤，請確認時分。');
+      const stamp=n=>String(n).padStart(2,'0')+':'+String(min).padStart(2,'0');
+      if((!period&&h>=1&&h<=12)||(h===12&&/^(晚上|傍晚)$/u.test(period||'')))timeOptions.push(stamp(h%12),stamp(h%12+12));
+      else if(/^(下午|傍晚|晚上|中午)$/u.test(period||''))tm=stamp(h%12+12);
+      else tm=stamp(period?h%12:h);
+      src=src.slice(clock[0].length).trim();
+    }
   }
+  const daypart=src.match(/^(?:早上|上午|中午|下午|傍晚|晚上)\s*(?=買|吃|喝|在|去|到|點|用|刷|花)/u);
+  if(daypart)src=src.slice(daypart[0].length);
   const acctKey=s=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,'').replace(/卡卡$/u,'卡');
   const active=accounts.filter(a=>!a.arch);
   const matchAccount=s=>{
     const q=acctKey(s),exact=active.filter(a=>acctKey(a.name)===q);
     if(exact.length===1)return exact[0].id;
-    if(exact.length>1||q!=='linepay')return '';
-    const mobile=active.filter(a=>acctKey(a.name)==='linepaymoney');return mobile.length===1?mobile[0].id:'';
+    if(exact.length>1)return '';
+    if(q==='linepay'){const mobile=active.filter(a=>acctKey(a.name)==='linepaymoney');return mobile.length===1?mobile[0].id:'';}
+    // 僅比對已存在、未封存的帳戶，銀行簡稱仍須唯一。
+    const k=quickCardKey(q);
+    if(!/^.+信用卡$/u.test(k))return '';
+    const hits=active.filter(a=>quickCardKey(acctKey(a.name))===k);
+    return hits.length===1?hits[0].id:'';
+  };
+  const suggestAccount=text=>{
+    const options=active.map(a=>({id:a.id,label:a.name,key:quickCardKey(acctKey(a.name))}));
+    if(/^(?:刷卡|卡|信用卡)$/u.test(text))return options.filter(a=>/信用卡|visa|mastercard|jcb/iu.test(a.label)).slice(0,3).map(({id,label})=>({id,label}));
+    return quickFuzzy(quickCardKey(acctKey(text)),options).map(({id,label})=>({id,label}));
   };
   const explicit=src.match(/(?:^|[\s,、])帳戶\s*[:：]\s*([^,、]+)/u);
   if(explicit){
-    account=matchAccount(clean(explicit[1]));
-    if(!account){if(!partial)return error('找不到唯一的帳戶，請使用帳本上的名稱，或稍後手動選。');notices.push('帳戶名稱沒有唯一對應');}
+    accountText=clean(explicit[1]);account=matchAccount(accountText);
+    if(!account){if(!partial)return error('找不到唯一的帳戶，請使用帳本上的名稱，或稍後手動選。');accountChoices=suggestAccount(accountText);notices.push('帳戶名稱沒有唯一對應');}
     src=clean(src.replace(explicit[0],' '));
   }else{
     const parts=src.split(/[,、](?!\d{3}(?:\D|$))/u);
@@ -7059,27 +7134,68 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
     else for(const name of alias){
       if(!name||!src.toLowerCase().endsWith(name.toLowerCase()))continue;
       const before=src.slice(0,-name.length);
-      if(!/[\s,、元\d]$/u.test(before))continue;
+      if(!/[\s,、元塊\d]$/u.test(before))continue;
       const id=matchAccount(name);if(id){account=id;src=before;break;}
     }
   }
-  const merchantText=src.match(/(?:^|[\s,、])商家\s*[:：]\s*([^,、]+)$/u);
+  const pay=src.match(/^(?:用|刷|以|拿)\s*(.{1,28}?)(?:來)?(?=(?:買了?|購買|支付|付了?|花了?|吃了?|喝了?|點了?|消費)|(?:在|去|到).{1,22}?(?:買|吃|喝|點|付|花))/u);
+  if(pay){
+    const typed=clean(pay[1]).replace(/^(?:刷了?|使用)\s*/u,'');
+    const match=matchAccount(typed);
+    const candidates=match?[]:suggestAccount(typed);
+    if(match||candidates.length||/(?:信用卡?|金融卡|現金|錢包|行動支付|pay|^卡)$/iu.test(typed)){
+      if(!accountText){accountText=typed;account=match;accountChoices=candidates;if(!account)notices.push('帳本沒有唯一相符的帳戶「'+typed+'」');}
+      else if(match&&match!==account){account='';notices.push('句中出現不同帳戶，請手動確認');}
+      src=clean(src.slice(pay[0].length));
+    }
+  }
+  const cardTail=src.match(/(?:^|[\s元塊\d])(?:用)?刷卡$/u);
+  if(cardTail&&!accountText){accountText='刷卡';accountChoices=suggestAccount('刷卡');src=src.slice(0,src.length-'刷卡'.length).replace(/用\s*$/u,'');}
+  const merchantText=src.match(/(?:^|[\s,、])商家\s*[:：]\s*([^,、]+)/u);
   if(merchantText){sh=clean(merchantText[1]);src=clean(src.replace(merchantText[0],' '));}
-  const named=merchants.concat(['家樂福','全聯','全家','7-Eleven','7-11','好市多','Costco','星巴克']).sort((a,b)=>b.length-a.length);
+  const sameShop=s=>merchants.find(m=>quickShopAlias(m).toLowerCase()===quickShopAlias(s).toLowerCase())||quickShopAlias(s);
+  if(sh)sh=sameShop(sh);
+  const named=merchants.concat(QUICK_SHOPS).sort((a,b)=>b.length-a.length);
   const leadShop=src.match(/^\s*(早餐|午餐|晚餐|宵夜)?\s*(?:去|到|在|於)\s*([^\s,、]{1,22}?)(?=買了?|吃了?|喝了?|點了?|消費|花了?)/u);
-  if(leadShop&&!sh){sh=leadShop[2];src=(leadShop[1]||'')+' '+src.slice(leadShop[0].length);}
+  if(leadShop&&!sh){sh=sameShop(leadShop[2]);src=(leadShop[1]||'')+' '+src.slice(leadShop[0].length);}
   else if(!sh)for(const name of named){
     if(!name||!src.toLowerCase().startsWith(name.toLowerCase()))continue;
     const rest=src.slice(name.length);
-    if(!/^(?:\s|買|吃|喝|點|花|消費)/u.test(rest))continue;
-    sh=name;src=rest;break;
+    if(rest&&!/^(?:[\s\d]|買|吃|喝|點|花|消費|的)/u.test(rest))continue;
+    sh=sameShop(name);src=rest.replace(/^的/u,'');break;
+  }
+  if(!sh)for(const name of named){
+    const ix=src.toLowerCase().indexOf(name.toLowerCase()+'的');
+    if(ix<0)continue;
+    const before=src.slice(0,ix);
+    if(!/(?:^|[ \d元塊])$/u.test(before))continue;
+    sh=sameShop(name);src=before+' '+src.slice(ix+name.length+1);break;
+  }
+  if(!sh)for(const name of named){
+    if(!name||!src.toLowerCase().endsWith(name.toLowerCase()))continue;
+    const before=src.slice(0,-name.length);
+    if(!/[\s元塊\d]$/u.test(before))continue;
+    sh=sameShop(name);src=clean(before);break;
+  }
+  if(sh&&!named.some(n=>quickShopAlias(n).toLowerCase()===quickShopAlias(sh).toLowerCase())){
+    const labels=[...new Set(named.map(sameShop))].map(label=>({label}));
+    shopChoices=quickFuzzy(sh,labels).map(e=>e.label);
+  }
+  const projectTag=src.match(/(?:^|[\s,、])專案\s*:\s*([^,、]+)/u);
+  const plate=src.match(/(?:^|[\s,、])([A-Z]{2,3}-\d{3,4})(?=$|[\s,、])/iu);
+  if(projectTag||plate){
+    const f=projectTag||plate;projectText=clean(f[1]);src=clean(src.replace(f[0],' '));
+    const opts=projects.map(label=>({label}));
+    const hits=opts.filter(e=>quickMatchKey(e.label)===quickMatchKey(projectText));
+    if(hits.length===1)project=hits[0].label;
+    else {projectChoices=quickFuzzy(projectText,opts).map(e=>e.label);notices.push('專案「'+projectText+'」未找到唯一相符項目');}
   }
   const curr={TWD:'TWD',USD:'USD',JPY:'JPY',EUR:'EUR',CNY:'CNY',HKD:'HKD',台幣:'TWD',新台幣:'TWD',新臺幣:'TWD',美元:'USD',日圓:'JPY',日幣:'JPY',歐元:'EUR'};
   const number=/(?:((?:新[台臺]幣|台幣|美元|日[圓幣]|歐元|TWD|USD|JPY|EUR|CNY|HKD))\s*|(\$)\s*)?[-−+]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?(?:\s*(元|塊))?/giu;
   const candidates=Array.from(src.matchAll(number)).filter(m=>{
     const text=m[0],head=src.slice(0,m.index),tail=src.slice(m.index+text.length);
     if(/[*×xX]\s*$/u.test(head)||/^\s*(?:份|杯|瓶|個|盒|包|入|寸|吋|代|[xX×*]\s*\d)/u.test(tail))return false;
-    if(/[A-Za-z0-9./-]$/u.test(head)&&!/^\s/u.test(text)||/^[A-Za-z0-9./-]/u.test(tail))return false;
+    if(/[A-Za-z0-9./-]$/u.test(head)&&!/^\s/u.test(text)||(!m[3]&&/^[A-Za-z0-9./-]/u.test(tail)))return false;
     return true;
   });
   if(candidates.length>1)return error('這一段有多個可能的金額，請用逗號分開每筆，或標明各筆金額。');
@@ -7090,10 +7206,11 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
     notices.push('金額需要是大於 0 的數字');amt='';
   }
   if(m?.[1])cu=curr[m[1].toUpperCase()]||'';else if(m?.[3])cu='TWD';
-  let n=clean(m?src.slice(0,m.index)+' '+src.slice(m.index+m[0].length):src).replace(/\s{2,}/g,' ');
-  const verb='(?:買了?|購買|吃了?|喝了?|點了?|支付了?|付了?|花了?|收到|消費)';
+  let n=clean(m?src.slice(0,m.index)+' '+src.slice(m.index+m[0].length).replace(/^\s*的(?=\S)/u,''):src).replace(/\s{2,}/g,' ');
+  const verb='(?:買了?|購買|吃了?|喝了?|點了?|支付了?|付了?|花了?(?:我)?|收到|消費)';
   n=n.replace(new RegExp('^(?:'+verb+'\\s*)+','u'),'').replace(new RegExp('(?:\\s*'+verb+')+$','u'),'').trim();
   if(n.includes('砲泡水')){n=n.replaceAll('砲泡水','氣泡水');notices.push('「砲泡水」先辨識為「氣泡水」，請確認');}
+  if(kind==='inc')n=n.replace(/\s*入帳$/u,'').trim();
   const pool=cats[kind]||[];
   const choose=(c,s='')=>{const e=pool.find(x=>x.n===c);return e&&(!s||e.subs.includes(s))?{c,s}:null};
   const explicitRows=pool.flatMap(({n:c,subs})=>[{label:c,c,s:''},...subs.map(s=>({label:s,c,s}))]).sort((a,b)=>b.label.length-a.label.length);
@@ -7112,15 +7229,19 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
   }
   if(!cat&&n){
     const seen=history(n,kind);
-    if(seen?.c){cat=choose(seen.c,seen.s);if(cat)source='依你的記帳歷史';}
-    else if(!seen?.conflict&&kind==='exp'){
+    if(seen?.c){cat=choose(seen.c,seen.s);if(cat)source=seen.fuzzy?'相似品項，請確認分類':'依你的記帳歷史';}
+    if(!cat&&kind==='inc'&&/薪資|薪水|薪酬/u.test(n)){
+      const salary=pool.filter(x=>x.subs.includes('薪資'));
+      if(salary.length===1){cat=choose(salary[0].n,'薪資');source='依品項建議';}
+    }
+    if(!cat&&!seen?.conflict&&kind==='exp'){
       for(const [re,c,s] of QUICK_HINTS)if(re.test(n)){
         const sub=s||(c==='交通'?(n.match(re)||[])[0]:'');
         cat=choose(c,sub)||choose(c);if(cat){source='依品項建議';break;}
       }
     }
   }
-  return {kind,amt:amt?String(+amt):'',n,account,cu,dt,tm,sh,c:cat?.c||'',s:cat?.s||'',source,notices};
+  return {kind,amt:amt?String(+amt):'',n,account,accountText,accountChoices,cu,dt,tm,timeOptions,sh,shopChoices,project,projectText,projectChoices,c:cat?.c||'',s:cat?.s||'',source,notices};
 }
 function parseQuickStory(input,opts={}){
   const text=String(input??'').normalize('NFKC').trim();
@@ -7136,35 +7257,70 @@ function parseQuickStory(input,opts={}){
   const acct=new Set(acc.map(a=>key(a.name)));
   if(acct.has('linepaymoney'))acct.add('linepay');
   const groups=[];
-  let dayHint='';
+  let dayHint='',pendingTime='',pendingShop='';
+  const knownShops=new Set(QUICK_SHOPS.concat(opts.merchants||[]).map(quickMatchKey));
+  const payTag=/^(?:用|刷)?\s*([^\s,、:]{1,22}(?:信用卡|金融卡|現金|錢包))$/u;
+  const amountTag=/^(?:總共|合計|共)?\s*(?:花了?(?:我)?|付了?|金額\s*:)?\s*(?:[$]?\d[\d,]*(?:\.\d{1,2})?\s*(?:元|塊)?|[零〇一二兩三四五六七八九十百千]{1,10}\s*(?:元|塊))$/u;
   for(let i=0;i<parts.length;i++){
     let part=parts[i];
-    const relative=part.match(/^(今天|昨天|前天|明天)\s*/u);
+    const relative=part.match(QUICK_REL);
     if(relative)dayHint=relative[1];
-    const tag=/^(?:帳戶|商家)\s*:/u.test(part)||acct.has(key(part));
-    if(tag&&groups.length){groups.at(-1).text+=','+part;continue;}
+    const rest=(relative?part.slice(relative[0].length):part).trim();
+    if(/^(?:沒有?花錢|沒消費|沒支出|無支出|零支出|花多少|花了多少|總共花多少)[!?？。]?$/u.test(rest)){result.ignored.push(part);continue;}
+    const clock=rest.match(QUICK_CLOCK);
+    if((relative||clock)&&(!rest||clock?.[0].trim()===rest)){if(clock)pendingTime=rest;continue;}
+    if(knownShops.has(quickMatchKey(rest))&&!clock){
+      if(groups.length&&!pendingTime){
+        const prev=groups.at(-1),parsed=parseQuickEntry(prev.prefix+prev.text,{...opts,partial:true});
+        if(!parsed.error&&!parsed.sh){prev.text+=',商家:'+rest;continue;}
+      }
+      pendingShop=rest;continue;
+    }
+    const card=part.match(payTag);
+    const isPlate=QUICK_PLATE.test(part)||(/^[A-Z]{2,3}\d{3,4}$/iu.test(part)&&(opts.projects||[]).some(p=>quickMatchKey(p)===quickMatchKey(part)));
+    const tag=/^(?:帳戶|商家|專案)\s*:/u.test(part)||acct.has(key(part))||card||isPlate;
+    if(tag&&groups.length){groups.at(-1).text+=','+(card?'帳戶:'+card[1]:isPlate?'專案:'+part:part);continue;}
+    if(amountTag.test(part)&&groups.length){
+      const prev=groups.at(-1),parsed=parseQuickEntry(prev.prefix+prev.text,{...opts,partial:true});
+      if(!parsed.error&&!parsed.amt&&parsed.n){
+        const paid=part.replace(/^(?:總共|合計|共)\s*/u,'').replace(/^金額\s*:\s*/u,'');
+        const meta=prev.text.indexOf(',');
+        prev.text=meta<0?prev.text+' '+paid:prev.text.slice(0,meta)+' '+paid+prev.text.slice(meta);
+        continue;
+      }
+    }
     if(i+1<parts.length&&!verb.test(part)&&!/\d/u.test(part)&&/^\s*(?:[$＋+-]?\s*\d[\d,.]*(?:元|塊)?)\s*$/u.test(parts[i+1]))part+=' '+parts[++i];
-    if(/^\s*(?:去|到|在)\S+(?:玩|散步|逛|走走)\s*$/u.test(part.replace(/^(今天|昨天|前天|明天)\s*/u,''))&&!/\d/u.test(part)&&!verb.test(part)){
+    if(/^\s*(?:去|到|在)\S+(?:玩|散步|逛|走走)\s*$/u.test(rest)&&!/\d/u.test(rest)&&!verb.test(rest)){
       result.ignored.push(part);continue;
     }
-    groups.push({text:part,prefix:relative?'':dayHint});
+    groups.push({text:(relative?rest:part)+(pendingShop?',商家:'+pendingShop:''),prefix:[dayHint,pendingTime].filter(Boolean).join(' ')+(dayHint||pendingTime?' ':'')});
+    pendingTime='';pendingShop='';
   }
+  if(pendingShop)groups.push({text:'商家:'+pendingShop,prefix:dayHint?dayHint+' ':''});
   if(groups.length>8)return {...result,error:'一次最多整理 8 筆，請分段輸入。'};
   for(const g of groups){
     const r=parseQuickEntry(g.prefix+g.text,{...opts,partial:true});
     if(r.error)result.issues.push({text:g.text,message:r.error});
-    else if(r.n||r.amt||r.sh)result.rows.push({...r,original:g.text});
+    else if(r.n||r.amt||r.sh||r.projectText)result.rows.push({...r,original:g.text});
     else result.issues.push({text:g.text,message:'沒有辨識到品項或金額'});
   }
   if(!result.rows.length&&!result.issues.length)result.error='沒看到需要記帳的內容。';
   return result;
 }
 function quickHistory(name,kind){
-  const o=nameIndex().by[kind].get(name);
+  const set=nameIndex().by[kind];
+  const plain=name.replace(/^[一二兩三四五六七八九十\d]+\s*(?:箱|盒|瓶|杯|袋|份|包|個)\s*/u,'');
+  const key=set.has(name)?name:plain!==name&&set.has(plain)?plain:'';
+  let o=key&&set.get(key),fuzzy=false;
+  if(!o){
+    const candidates=quickFuzzy(plain,[...set.keys()].slice(0,400).map(label=>({label})),2);
+    if(candidates.length!==1&&(!candidates[0]||candidates[0].score-candidates[1].score<8))return candidates.length?{conflict:true}:null;
+    o=set.get(candidates[0]?.label);fuzzy=!!o;
+  }
   if(!o)return null;
   const entries=[...o.cats.entries()].sort((a,b)=>b[1]-a[1]);
   if(entries.length>1&&(entries[0][1]<=entries[1][1]||entries[0][1]/o.cnt<.7))return {conflict:true};
-  const [c,s]=(entries[0]?.[0]||'').split('\u0001');return {c,s};
+  const [c,s]=(entries[0]?.[0]||'').split('\u0001');return {c,s,fuzzy};
 }
 const QUICK_ICONS={
   manual:'<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 6.5l4 4m-10 7l.8-4.2L17 4.6a2.8 2.8 0 0 1 4 4l-8.7 8.7L8 18m13-4v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>',
@@ -7188,7 +7344,7 @@ function renderQuickEditor(sh,state){
   form.onsubmit=e=>{
     e.preventDefault();if(state.composing||state.cursor>0||state.active!=null)return;
     state.text=inp.value;
-    state.result=parseQuickStory(state.text,{kind:EF.kind,accounts:S.accts,cats:S.cats,today:TODAY(),history:quickHistory,merchants:[...shopIndex().keys()]});
+    state.result=parseQuickStory(state.text,{kind:EF.kind,accounts:S.accts,cats:S.cats,today:TODAY(),history:quickHistory,merchants:[...shopIndex().keys()],projects:D.projs});
     state.originalDate=EF.dt;state.originalTime=EF.tm;state.originalAccount=EF._quickAcct?EF.a:'';
     inp.blur();drawQuickResult(state);
   };
@@ -7205,7 +7361,7 @@ function drawQuickResult(state){
   const button=$('#quick-entry button[type="submit"]');if(button)button.disabled=inp.readOnly;
   if(!res){box.innerHTML='<p class="quick-privacy">辨識後會列在這裡。</p>';wrap.innerHTML='';return;}
   if(res.error){box.innerHTML='<p class="quick-error">'+esc(res.error)+'</p>';wrap.innerHTML='';return;}
-  const r=res.rows[state.cursor],a=r&&D.acct.get(r.account||state.originalAccount);
+  const r=res.rows[state.cursor],a=r&&D.acct.get(r.account||(!r.accountText?state.originalAccount:''));
   const cur=r?.cu||a?.cur;
   const unclear=res.issues.map(x=>'<p class="quick-error">'+esc(x.text)+'：'+esc(x.message)+'</p>').join('');
   if(!r){box.innerHTML=unclear||'<p class="quick-privacy">這段沒有待儲存的記錄。</p>';wrap.innerHTML='';return;}
@@ -7214,15 +7370,20 @@ function drawQuickResult(state){
     ['分類',r.c?[r.c,r.s].filter(Boolean).join(' / '):''],
     ['帳戶',a?.name||''],['商家',r.sh]
   ];
-  if(r.dt||r.tm)rows.push(['日期時間',[r.dt,r.tm].filter(Boolean).join(' ')]);
+  if(r.projectText||r.project)rows.push(['專案',r.project]);
+  if(r.dt||r.tm||r.timeOptions.length)rows.push(['日期時間',[r.dt,r.tm||(r.timeOptions.length?'待確認':'')].filter(Boolean).join(' ')]);
   const needs=rows.filter(pair=>!pair[1]).map(pair=>pair[0]==='商家'?'商家（可略）':pair[0]);
   if(r.c&&!r.s&&S.cats[r.kind]?.find(c=>c.n===r.c)?.subs.length)needs.push('細分類（可略）');
-  const msg=[...(needs.length?['待補：'+needs.join('、')]:[]),...r.notices];
+  const msg=[...(needs.length?['待補：'+needs.join('、')]:[]),...(r.timeOptions.length&&!r.tm?['未寫明上午或晚上，請選時間']:[]),...r.notices];
   box.innerHTML='<div class="quick-preview"><h3>第 '+(state.cursor+1)+' / '+res.rows.length+' 筆</h3><dl>'+rows.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+esc(v||'未提供')+'</dd></div>').join('')+'</dl>'+(r.source?'<p class="quick-source">'+esc(r.source==='文字分類'?'分類：原句已寫明':r.source)+'</p>':'')+(msg.length?'<p class="quick-error">'+esc(msg.join('。'))+'</p>':'')+'</div>'+
+    (!r.account&&r.accountChoices?.length?'<div class="quick-account-choices"><p class="quick-privacy">可能的帳戶</p>'+r.accountChoices.map(a=>'<button type="button" class="btn" data-act="quick-account" data-a="'+esc(a.id)+'">'+esc(a.label)+'</button>').join('')+'</div>':'')+
+    (r.shopChoices?.length?'<div class="quick-account-choices"><p class="quick-privacy">可能的商家</p>'+r.shopChoices.map((s,i)=>'<button type="button" class="btn" data-act="quick-shop" data-i="'+i+'">'+esc(s)+'</button>').join('')+'</div>':'')+
+    (!r.project&&r.projectChoices?.length?'<div class="quick-account-choices"><p class="quick-privacy">可能的專案</p>'+r.projectChoices.map((p,i)=>'<button type="button" class="btn" data-act="quick-project" data-i="'+i+'">'+esc(p)+'</button>').join('')+'</div>':'')+
     (res.ignored.length?'<p class="quick-privacy">未列入：'+esc(res.ignored.join('、'))+'</p>':'')+unclear;
   wrap.innerHTML=state.active!=null
     ?'<button type="button" class="btn pri" data-act="quick-mode" data-k="manual">回表單繼續編輯</button><button type="button" class="btn" data-act="quick-unapply">放棄這次表單修改</button>'
-    :'<button type="button" class="btn pri" data-act="quick-apply">套入'+(res.rows.length>1?'第 '+(state.cursor+1)+' 筆':'表單')+'</button>';
+    :(r.timeOptions.length?'<div class="quick-time-choices" role="group" aria-label="確認時間">'+r.timeOptions.map(t=>'<button type="button" class="btn'+(r.tm===t?' pri':'')+'" aria-pressed="'+(r.tm===t)+'" data-act="quick-time" data-t="'+t+'">'+t+'</button>').join('')+'</div>':'')+
+      '<button type="button" class="btn pri" data-act="quick-apply" '+(r.timeOptions.length&&!r.tm?'disabled':'')+'>套入'+(res.rows.length>1?'第 '+(state.cursor+1)+' 筆':'表單')+'</button>';
 }
 function quickAdvance(sheet){
   const st=sheet?.quickEntry;
@@ -7262,14 +7423,37 @@ Object.assign(ACT,{
     EF=state.before;state.before=null;state.active=null;
     drawQuickResult(state);
   },
+  'quick-account':el=>{
+    const st=$('#sheet.ed')?.quickEntry,r=st?.result?.rows[st.cursor],id=el.dataset.a;
+    if(!r||st.active!=null||!r.accountChoices.some(a=>a.id===id)||!D.acct.has(id)||D.acct.get(id).arch)return;
+    r.account=id;r.notices=r.notices.filter(m=>!m.startsWith('帳戶'));drawQuickResult(st);
+    $('#quick-apply-wrap [data-act="quick-apply"]:not(:disabled),#quick-apply-wrap [data-act="quick-time"]')?.focus({preventScroll:true});
+  },
+  'quick-shop':el=>{
+    const st=$('#sheet.ed')?.quickEntry,r=st?.result?.rows[st.cursor],shop=r?.shopChoices[+el.dataset.i];
+    if(!shop||st.active!=null)return;
+    r.sh=shop;r.shopChoices=[];drawQuickResult(st);
+    $('#quick-apply-wrap [data-act="quick-apply"]:not(:disabled),#quick-apply-wrap [data-act="quick-time"]')?.focus({preventScroll:true});
+  },
+  'quick-project':el=>{
+    const st=$('#sheet.ed')?.quickEntry,r=st?.result?.rows[st.cursor],p=r?.projectChoices[+el.dataset.i];
+    if(!p||st.active!=null||!D.projs.includes(p))return;
+    r.project=p;r.projectChoices=[];r.notices=r.notices.filter(m=>!m.startsWith('專案'));drawQuickResult(st);
+    $('#quick-apply-wrap [data-act="quick-apply"]:not(:disabled),#quick-apply-wrap [data-act="quick-time"]')?.focus({preventScroll:true});
+  },
+  'quick-time':el=>{
+    const st=$('#sheet.ed')?.quickEntry,r=st?.result?.rows[st.cursor],t=el.dataset.t;
+    if(!r||st.active!=null||!r.timeOptions.includes(t))return;
+    r.tm=t;drawQuickResult(st);$('#quick-apply-wrap [data-act="quick-time"][aria-pressed="true"]')?.focus({preventScroll:true});
+  },
   'quick-apply':()=>{
     const sh=$('#sheet.ed'),state=sh?.quickEntry,r=state?.result?.rows[state.cursor];
-    if(!r||state.active!=null||!quickAllowed(EF))return;
+    if(!r||state.active!=null||(r.timeOptions.length&&!r.tm)||!quickAllowed(EF))return;
     state.before={...EF};state.active=state.cursor;
     const account=D.acct.get(r.account),existing=D.acct.get(state.originalAccount);
-    const a=account&&!account.arch?account.id:existing&&!existing.arch?existing.id:'';
+    const a=account&&!account.arch?account.id:!r.accountText&&existing&&!existing.arch?existing.id:'';
     const main=S.cats[r.kind]?.find(x=>x.n===r.c),s=main?.subs.includes(r.s)?r.s:'';
-    Object.assign(EF,{kind:r.kind,n:r.n,amt:r.amt,a,sh:r.sh,c:main?.n||'',s,cu:r.cu===D.acct.get(a)?.cur?'':r.cu,xr:'',
+    Object.assign(EF,{kind:r.kind,n:r.n,amt:r.amt,a,sh:r.sh,p:r.project&&D.projs.includes(r.project)?r.project:'',c:main?.n||'',s,cu:r.cu===D.acct.get(a)?.cur?'':r.cu,xr:'',
       dt:r.dt||state.originalDate||EF.dt,tm:r.tm||state.originalTime||EF.tm,_tab:r.kind==='exp'?'full':'',_cs:'',_spCat:!main,_pickNew:0,_reop:0,_catT:main?1:0,_autoC:0,_dupSig:null,_dupMsg:null});
     EF._quickAcct=!!a;state.mode='manual';
     clearTimeout(_acT);renderEditor();
