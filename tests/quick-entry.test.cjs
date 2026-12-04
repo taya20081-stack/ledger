@@ -121,3 +121,27 @@ test('車牌只套帳本既有專案，不當成交易品名或金額',()=>{
   assert.equal(other.project,'');assert.equal(other.projectChoices[0],'XYZ-4321');
   assert.equal(story('XYZ-4321',publicFixture).rows[0].project,'XYZ-4321');
 });
+
+test('逗號後的帳戶與金額附在原品項，不再變成第二筆',()=>{
+  const c={...cfg,accounts:[...cfg.accounts,{id:'wallet',name:'錢包'},{id:'digits',name:'測試卡1234'}]};
+  for(const [input,amount,account] of [
+    ['晚餐吃水餃，錢包80元','80','wallet'],
+    ['晚餐吃水餃，錢包８０元','80','wallet'],
+    ['晚餐吃水餃 錢包80元','80','wallet'],
+    ['晚餐吃水餃\n帳戶：錢包八十元','80','wallet'],
+    ['晚餐吃水餃，用錢包付1,280元','1280','wallet'],
+    ['晚餐吃水餃，LINE Pay 80元','80','mobile'],
+    ['晚餐吃水餃，測試卡1234 80元','80','digits'],
+  ]){
+    const r=story(input,c);
+    assert.equal(r.issues.length,0,input);
+    assert.deepEqual(Array.from(r.rows,x=>[x.n,x.amt,x.account,x.c,x.s]),[['水餃',amount,account,'飲食','晚餐']],input);
+  }
+  const multiple=story('晚餐吃水餃，錢包80元、咖啡65元，現金',c);
+  assert.deepEqual(Array.from(multiple.rows,x=>[x.n,x.amt,x.account]),[['水餃','80','wallet'],['咖啡','65','cash']]);
+  const conflict=story('晚餐吃水餃80元，錢包90元',c);
+  assert.equal(conflict.rows.length,1);
+  assert.equal(conflict.rows[0].amt,'80');
+  assert.equal(conflict.issues.length,1);
+  assert.equal(story('晚餐吃水餃，錢包80元',{...c,accounts:[...c.accounts,{id:'secondWallet',name:'錢包'}]}).rows[0].account,'');
+});

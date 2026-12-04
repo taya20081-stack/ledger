@@ -1019,7 +1019,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.21';
+window.APP_VER='v5.0.22';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -7588,7 +7588,7 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
     const hits=explicitRows.filter(x=>x.label===item.label);
     if(hits.length!==1)continue;
     cat=choose(item.c,item.s);source='文字分類';
-    const rest=clean(n.slice(item.label.length));if(rest)n=rest;
+    const rest=clean(n.slice(item.label.length));if(rest)n=/^(?:早餐|午餐|晚餐|宵夜)$/u.test(item.label)?rest.replace(/^(?:吃了?|喝了?)\s*(?=\S)/u,''):rest;
     break;
   }
   if(!n||!/\p{L}/u.test(n)){
@@ -7629,8 +7629,40 @@ function parseQuickStory(input,opts={}){
   const knownShops=new Set(QUICK_SHOPS.concat(opts.merchants||[]).map(quickMatchKey));
   const payTag=/^(?:用|刷)?\s*([^\s,、:]{1,22}(?:信用卡|金融卡|現金|錢包))$/u;
   const amountTag=/^(?:總共|合計|共)?\s*(?:花了?(?:我)?|付了?|金額\s*:)?\s*(?:[$]?\d[\d,]*(?:\.\d{1,2})?\s*(?:元|塊)?|[零〇一二兩三四五六七八九十百千]{1,10}\s*(?:元|塊))$/u;
+  // 「錢包80元」是前一筆的付款補充，不是名為「錢包」的另一筆。
+  const paymentAmount=/^(?:[+\-−]?\s*(?:\$\s*)?\d[\d,]*(?:\.\d{1,2})?\s*(?:元|塊)?|[零〇一二兩三四五六七八九十百千]{1,10}\s*(?:元|塊))$/u;
+  const paymentClause=part=>{
+    const s=part.replace(/^(?:帳戶\s*:\s*|用\s*)/u,'').trim();
+    for(let i=Math.min(s.length-1,80);i>0;i--){
+      const account=s.slice(0,i).trim().replace(/\s*(?:支付|付了?)$/u,'');
+      if(!acct.has(key(account)))continue;
+      const money=s.slice(i).trim();if(paymentAmount.test(money))return {account,money};
+    }
+    return null;
+  };
+  const attachPayment=(group,payment,fragment)=>{
+    const {account,money}=payment, parsed=parseQuickEntry(group.prefix+group.text,{...opts,partial:true});
+    const typed=parsed.accountText||acc.find(a=>a.id===parsed.account)?.name;
+    const acctIdentity=x=>key(x)==='linepay'?'linepaymoney':key(x);
+    if(parsed.error||parsed.amt||(typed&&acctIdentity(typed)!==acctIdentity(account))){
+      result.issues.push({text:fragment,message:parsed.amt?'同一筆已經有金額，請確認這段付款資訊。':'付款帳戶不一致或前一段無法辨識，請確認。'});
+      return;
+    }
+    const meta=group.text.search(/,(?!\d{3}(?:\D|$))/u);
+    group.text=(meta<0?group.text+' '+money:group.text.slice(0,meta)+' '+money+group.text.slice(meta))+(typed?'':',帳戶:'+account);
+  };
   for(let i=0;i<parts.length;i++){
-    let part=parts[i];
+    const original=parts[i];
+    let part=original,inline=null;
+    const trailing=paymentClause(part);
+    if(trailing&&groups.length&&!pendingTime&&!pendingShop){
+      attachPayment(groups.at(-1),trailing,original);
+      continue;
+    }
+    if(!trailing)for(const space of original.matchAll(/\s+/gu)){
+      const clause=paymentClause(original.slice(space.index).trim());
+      if(clause){inline=clause;part=original.slice(0,space.index).trim();break;}
+    }
     const relative=part.match(QUICK_REL);
     if(relative)dayHint=relative[1];
     const rest=(relative?part.slice(relative[0].length):part).trim();
@@ -7662,6 +7694,7 @@ function parseQuickStory(input,opts={}){
       result.ignored.push(part);continue;
     }
     groups.push({text:(relative?rest:part)+(pendingShop?',商家:'+pendingShop:''),prefix:[dayHint,pendingTime].filter(Boolean).join(' ')+(dayHint||pendingTime?' ':'')});
+    if(inline)attachPayment(groups.at(-1),inline,original);
     pendingTime='';pendingShop='';
   }
   if(pendingShop)groups.push({text:'商家:'+pendingShop,prefix:dayHint?dayHint+' ':''});
