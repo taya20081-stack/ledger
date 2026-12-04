@@ -1495,6 +1495,75 @@ def latest_save_cloud_receipt(a):
     a.mark('無帳號、離線、待傳、讀取成功未誤判、拒絕、重試成功、換帳號')
 
 
+def account_chart_values(a):
+    a.page.evaluate("""()=>{
+      const old=new Date(TODAY()+'T12:00:00');old.setDate(old.getDate()-7);
+      const dt=new Date(old.getTime()-old.getTimezoneOffset()*60000).toISOString().slice(0,10);
+      for(const [id,t,m] of [['old-exp','支出',-321],['old-inc','收入',654]]){
+        S.recs.push({id,t,m,dt,tm:'08:00',a:'a',n:id,c:S.cats[t==='收入'?'inc':'exp'][0].n});
+      }
+      S.byId=new Map(S.recs.map(r=>[r.id,r]));recompute();render();
+    }""")
+    a.view('accts')
+    for mode in 'DMYW':
+        a.action('acct-chart', k=mode)
+        for title in ['收支走勢','淨資產走勢']:
+            chart=a.page.get_by_role('group',name=re.compile('^'+title))
+            chart.focus()
+            chart.press('End')
+            expect(chart.locator('.mltip')).to_be_visible()
+            chart.press('ArrowLeft')
+            expect(chart.locator('.mltip')).to_be_visible()
+            chart.press('Escape')
+            expect(chart.locator('.mltip')).to_be_hidden()
+    for title in ['收支走勢','淨資產走勢']:
+        chart=a.page.get_by_role('group',name=re.compile('^'+title))
+        svg=chart.locator('svg')
+        svg.scroll_into_view_if_needed()
+        b=svg.bounding_box()
+        meta=chart.evaluate('(el)=>JSON.parse(el.dataset.ml)')
+        i=meta['n']-2
+        prev_x=b['x']+b['width']*(meta['L']+(meta['W']-meta['L']-meta['R'])*(i+.5)/meta['n'])/meta['W']
+        if title=='收支走勢':
+            # Press the red bar, not just the guide's center.
+            prev_x+=b['width']*meta['s'][0]['dx']/meta['W']
+        next_x=prev_x+b['width']*(meta['W']-meta['L']-meta['R'])/meta['W']/meta['n']
+        y=b['y']+b['height']*.45
+        tip=chart.locator('.mltip')
+        if a.page.context.browser.browser_type.name=='chromium':
+            cdp=a.page.context.new_cdp_session(a.page)
+            cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':prev_x,'y':y}]})
+            a.page.wait_for_timeout(650)
+        else:
+            cdp=None
+            a.page.mouse.move(prev_x,y)
+            a.page.mouse.down()
+        expect(tip).to_contain_text(meta['tips'][i])
+        if title=='收支走勢':
+            expect(tip).to_contain_text('321')
+            expect(tip).to_contain_text('654')
+        else:
+            expect(tip).to_contain_text(re.compile('淨資產'))
+        tb=tip.bounding_box()
+        assert tb['x']>=0 and tb['x']+tb['width']<=a.page.viewport_size['width']
+        if os.environ.get('LEDGER_CHART_SCREENSHOT') and title=='收支走勢':
+            a.page.screenshot(path=os.environ['LEDGER_CHART_SCREENSHOT'])
+        if cdp:
+            cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':next_x,'y':y}]})
+        else:
+            a.page.mouse.move(next_x,y)
+        expect(tip).to_contain_text(meta['tips'][-1])
+        if cdp:
+            cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+            expect(tip).to_be_hidden()
+            cdp.detach()
+        else:
+            a.page.mouse.up()
+            a.page.mouse.move(0,0)
+            expect(tip).to_be_hidden()
+    a.mark('帳戶兩張圖按住、左右滑動、放開、四種期間和鍵盤操作')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1504,7 +1573,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
