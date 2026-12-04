@@ -256,6 +256,10 @@ def management(a):
     a.mark('分類、新增、改名、子類別排序')
     a.view('project','測試專案')
     a.action('proj-rename',id='測試專案')
+    expect(a.q('#sheet h2')).to_have_text('重新命名專案')
+    expect(a.q('#at-hint')).to_have_text('輸入已有的名稱會合併專案')
+    expect(a.q('#at-in')).to_have_attribute('aria-describedby','at-hint')
+    assert a.q('#at-hint').evaluate("""el=>{const r=document.createRange();r.selectNodeContents(el);return r.getClientRects().length===1&&el.getBoundingClientRect().top>=document.querySelector("#at-in").getBoundingClientRect().bottom}""")
     a.cancel('#at-no')
     a.view('rules')
     a.modal('inst-new','新增分期付款')
@@ -939,6 +943,34 @@ def split_item_menu(a):
     a.mark('編輯刪除只動指定分項，保留另一項原 ID')
 
 
+def backup_text_layout(a):
+    a.page.evaluate("""() => {
+      window.__ARTIFACT__=false;
+      Cloud.user={uid:'fixture',email:'fixture@example.invalid'};
+      Cloud.decided=true;
+      Cloud.bkMeta={u:Date.now(),n:1,gz:400*1024,live:25000};
+      render();
+    }""")
+    a.view('more')
+    a.tap('[data-act="push"][data-p="backup"]')
+    a.visible('.backup-meta')
+    for width in (402,350):
+        a.page.set_viewport_size({'width':width,'height':812})
+        b=a.q('[data-act="import-moze"][data-m="append"]')
+        expect(b.locator('span')).to_have_text('附加匯入')
+        expect(b.locator('small')).to_have_text('略過重複')
+        expect(a.q('.backup-meta').locator('..').locator('h3')).to_have_text('雲端備份')
+        assert a.page.evaluate("""() => [...document.querySelectorAll('.backup-meta span,.backup-meta + h3,.backup-append span,.backup-append small')].every(e=>{
+          const r=document.createRange();r.selectNodeContents(e);
+          return r.getClientRects().length===1&&r.getBoundingClientRect().right<=innerWidth;
+        })""")
+        expect(a.q('.backup-meta').locator('../..')).to_contain_text('滿 12 小時')
+        a.mark(f'備份與同步文字不折斷：{width}px')
+    if os.getenv('LEDGER_BACKUP_SCREENSHOT'):
+        a.page.set_viewport_size({'width':402,'height':812})
+        a.page.screenshot(path=os.environ['LEDGER_BACKUP_SCREENSHOT'])
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -948,7 +980,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
