@@ -272,6 +272,7 @@ details.adv[open] summary{margin-bottom:8px}
 .mlw{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}
 .mlw .mlx,.mlw .mlh{visibility:hidden;pointer-events:none}.mlw.on .mlx,.mlw.on .mlh{visibility:visible}
 .mlw .mlx{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
+.acct-trend .mlx{stroke-dasharray:none}
 .mlw .mlh{fill:var(--paper);stroke-width:2.5}.mlw .mlh.se{stroke:var(--exp)}.mlw .mlh.si{stroke:var(--inc)}.mlw .mlh.sa{stroke:var(--accent)}.mlw .mlh.nw{stroke:var(--nw)}
 .mltip{position:absolute;top:0;left:0;z-index:2;pointer-events:none;display:grid;gap:2px;min-width:132px;padding:8px 10px;border:1px solid var(--rule);border-radius:var(--r-md);background:var(--paper);box-shadow:var(--shadow);font:var(--fs-xs) var(--sans);color:var(--ink);white-space:nowrap}
 .mltip[hidden]{display:none}.mltip b{font-weight:600;font-size:var(--fs-xs)}.mltip span{display:flex;align-items:center;gap:6px}.mltip .lgd{margin:0}.mltip .lgd.sa{background:var(--accent)}.mltip .lgd.nw{background:var(--nw)}.mltip em{font-style:normal;margin-left:auto;padding-left:12px}.mltip .mlnet{border-top:1px solid var(--rule);padding-top:3px;margin-top:2px}
@@ -1019,7 +1020,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.23';
+window.APP_VER='v5.0.24';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2470,43 +2471,43 @@ function comboChart(labels,exp,inc,nw){
   g+=`<path class="ln nw" d="M${pts.join(' L')}"/>`;nw.forEach((v,i)=>{g+=`<circle class="md nw" cx="${L+gw*i+gw/2}" cy="${yn(v)}" r="${i===n-1?4.5:2.4}"><title>${esc(labels[i])} 淨資產 ${fmt(v)}</title></circle>`});
   return`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="收支與淨資產走勢">${g}</svg>`;
 }
-/* 帳戶頁上下兩張圖共用的 X 軸標籤：依標籤寬度算最小間距，從最右（最後一筆）往左等距挑選，最後一個一定顯示；超出右緣時靠右貼齊 */
+/* 走勢圖 X 軸標籤：依標籤寬度算最小間距，從最右（最後一筆）往左等距挑選，最後一個一定顯示；超出右緣時靠右貼齊 */
 function acctXLabels(labels,L,R,W,y,ln){
   const n=labels.length,gw=ln?(n>1?(W-L-R)/(n-1):W):(W-L-R)/n,cw=c=>c.charCodeAt(0)>255?13.5:7.9,wd=labels.map(t=>[...t].reduce((a,c)=>a+cw(c),0)),mw=Math.max(...wd,1);
   let k=1;while(k<n&&k*gw<mw+8)k++;
   let g='';for(let i=n-1;i>=0;i-=k){const cx=ln?(n>1?L+gw*i:L+(W-L-R)/2):L+gw*i+gw/2,hw=wd[i]/2;const x=Math.min(Math.max(cx,hw+1),W-hw-1);g+=`<text class="axs" x="${x.toFixed(1)}" y="${y}" text-anchor="middle">${esc(labels[i])}</text>`}
   return g}
-function acctBarsSvg(labels,exp,inc,tips){
-  const W=340,H=150,L=52,R=8,T=8,B=22;const bmax=Math.max(1,...exp,...inc);const step=niceStep(bmax);const top=Math.max(step,Math.ceil(bmax/step)*step);
+function acctBarsPlot(labels,exp,inc,W,H,L,R,T){
+  const B=6;const bmax=Math.max(1,...exp,...inc);const step=niceStep(bmax);const top=Math.max(step,Math.ceil(bmax/step)*step);
   const yb=v=>T+(H-T-B)*(1-v/top);const n=labels.length,gw=(W-L-R)/n,bw=Math.max(2,Math.min(10,(gw-3)/2));
   let g='';for(let v=0;v<=top+1e-9;v+=step)g+=`<line class="${v===0?'gl0':'gl'}" x1="${L}" x2="${W-R}" y1="${yb(v)}" y2="${yb(v)}"/><text class="axs" x="${L-5}" y="${yb(v)+4}" text-anchor="end">${axNum(v)}</text>`;
   labels.forEach((lb,i)=>{const cx=L+gw*i+gw/2;
     g+=`<rect class="be" x="${cx-bw-.5}" y="${yb(exp[i])}" width="${bw}" height="${Math.max(0,yb(0)-yb(exp[i]))}" rx="1.5"><title>${esc(lb)} 支出 ${fmt(exp[i])}</title></rect><rect class="bi" x="${cx+.5}" y="${yb(inc[i])}" width="${bw}" height="${Math.max(0,yb(0)-yb(inc[i]))}" rx="1.5"><title>${esc(lb)} 收入 ${fmt(inc[i])}</title></rect>`;
-  });g+=acctXLabels(labels,L,R,W,H-5);
-  return trendInspector(W,H,L,R,T,B,g,'收支走勢',tips,[
+  });
+  return {markup:g,series:[
     {n:'支出',c:'se',v:exp,y:exp.map(yb),dx:-(bw+1)/2},
     {n:'收入',c:'si',v:inc,y:inc.map(yb),dx:(bw+1)/2}
-  ],{centered:true,showNet:false})}
-function acctNwSvg(labels,nw,tips){
-  const W=340,H=120,L=52,R=8,T=10,B=22;let lo=Math.min(...nw),hi=Math.max(...nw);if(lo===hi){lo-=1;hi+=1}const pad=(hi-lo)*.1;lo-=pad;hi+=pad;
+  ]}}
+function acctNwPlot(labels,nw,W,H,L,R,B,offset){
+  const T=10;let lo=Math.min(...nw),hi=Math.max(...nw);if(lo===hi){lo-=1;hi+=1}const pad=(hi-lo)*.1;lo-=pad;hi+=pad;
   const yn=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));const n=labels.length,gw=(W-L-R)/n;let g='';
   {const st=niceStep(hi-lo,2);for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)g+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${yn(v)}" y2="${yn(v)}"/><text class="axs" x="${L-5}" y="${yn(v)+4}" text-anchor="end">${axNum(v)}</text>`}
   g+=acctXLabels(labels,L,R,W,H-5);
   const pts=nw.map((v,i)=>(L+gw*i+gw/2).toFixed(1)+','+yn(v).toFixed(1));
   g+=`<path class="ln nw" d="M${pts.join(' L')}"/>`;nw.forEach((v,i)=>{g+=`<circle class="md nw" cx="${L+gw*i+gw/2}" cy="${yn(v)}" r="${i===n-1?4:2.2}"><title>${esc(labels[i])} 淨資產 ${fmt(v)}</title></circle>`});
-  return trendInspector(W,H,L,R,T,B,g,'淨資產走勢',tips,[
-    {n:'淨資產',c:'nw',v:nw,y:nw.map(yn)}
-  ],{centered:true})}
+  return {markup:g,series:[{n:'淨資產',c:'nw',v:nw,y:nw.map(v=>offset+yn(v))}]}}
 function acctChartHTML(){
   const mode=S.acctMode||'M',td=TODAY();const bks=trendBuckets(mode,td);const ts=sumBuckets(bks);
   const act=new Set(S.accts.filter(a=>!a.arch).map(a=>a.id));let base=S.accts.reduce((x,a)=>x+(a.arch?0:(a.init||0)*rateOf(a.cur)),0);
   const asc=D.live.slice().reverse();let j=0;const nw=[];
   for(const b of bks){const lim=b.to<td?b.to:td;while(j<asc.length&&asc[j].dt<=lim){const r=asc[j];if(act.has(r.a)&&r.dt<=td)base+=val(r)*rateOf(curOf(r));j++}nw.push(Math.round(base))}
-  const last=ts[ts.length-1]||{exp:0,inc:0};const lb=bks[bks.length-1];const names={D:'按日',W:'按週',M:'按月',Y:'按年'};const tips=bks.map(bucketTip);
+  const last=ts[ts.length-1]||{exp:0,inc:0};const lb=bks[bks.length-1];const names={D:'按日',W:'按週',M:'按月',Y:'按年'};const tips=bks.map(bucketTip),labels=bks.map(b=>b.short);
+  const W=340,L=52,R=8,T=8,B=22,barsH=134,nwH=120,offset=barsH+24;
+  const bars=acctBarsPlot(labels,ts.map(x=>x.exp),ts.map(x=>x.inc),W,barsH,L,R,T);
+  const assets=acctNwPlot(labels,nw,W,nwH,L,R,B,offset);
+  const g=`<g class="acct-bars">${bars.markup}</g><line x1="1.5" x2="10" y1="${barsH+12}" y2="${barsH+12}" stroke="var(--nw)" stroke-width="2" stroke-linecap="round"/><text class="axs" x="15" y="${barsH+16}">淨資產 ${money(nw[nw.length-1]||0)}</text><g class="acct-net" transform="translate(0 ${offset})">${assets.markup}</g>`;
   return`<div class="card" style="margin-top:12px"><div class="toolbar acct-chart-period"><div class="seg">${['D','W','M','Y'].map(k=>`<button class="${mode===k?'on':''}" data-act="acct-chart" data-k="${k}">${names[k]}</button>`).join('')}</div></div><div class="hint" style="margin:10px 0 6px"><i class="lgd se" style="margin-left:0"></i>支出<i class="lgd si"></i>收入</div>
-  ${acctBarsSvg(bks.map(b=>b.short),ts.map(x=>x.exp),ts.map(x=>x.inc),tips)}
-  <div class="hint" style="margin:10px 0 6px"><i class="lgd" style="background:var(--nw);margin-left:0"></i>淨資產 <span class="num" style="color:var(--ink)">${money(nw[nw.length-1]||0)}</span></div>
-  ${acctNwSvg(bks.map(b=>b.short),nw,tips)}
+  ${trendInspector(W,offset+nwH,L,R,T,B,g,'收支與淨資產走勢',tips,[...bars.series,...assets.series],{centered:true,showNet:false,pressOnly:true})}
   <div class="toolbar" style="margin-top:6px"><span class="num" style="font-weight:600">${esc(periodRange(mode,lb.anchor).label)}</span><span class="num"><span class="neg">支 ${fmt(last.exp)}</span>　<span class="pos">收 ${fmt(last.inc)}</span></span></div></div>`;
 }
 function pageInst(id){
@@ -2709,7 +2710,7 @@ function positionPageSaveBar(){
 }
 window.addEventListener('resize',positionPageSaveBar);
 function homeLedgerList(){const main=$('#main.shell.home');return main&&/auto|scroll/.test(getComputedStyle(main).overflowY)?main:null}
-function push(p,id){S.stack.push({p,id,y:window.scrollY,homeY:homeLedgerList()?.scrollTop});S.acctLimit=300;render();window.scrollTo(0,0);refreshInvestmentPrices()}
+function push(p,id){S.stack.push({p,id,y:window.scrollY,homeY:homeLedgerList()?.scrollTop});S.acctLimit=300;render();window.scrollTo(0,0);refreshInvestmentPrices();if(p==='notify')ntfReadView()}
 function back(){
   if(S.view==='stats'&&!S.stack.length){
     const prior=statTrail.pop();
@@ -5363,7 +5364,7 @@ function multiLine(labels,series,tips,unit){
 function trendInspector(W,H,L,R,T,B,g,label,tips,series,opts){
   g+=`<line class="mlx" x1="0" x2="0" y1="${T}" y2="${H-B}"/>`+series.map(s=>`<circle class="mlh ${s.c}" cx="0" cy="0" r="5"/>`).join('');
   const meta={W,L,R,n:tips.length,tips,s:series,...opts};
-  return`<div class="mlw" tabindex="0" role="group" aria-label="${esc(label)}，按左右鍵或按住滑動查看數值" data-ml="${esc(JSON.stringify(meta))}"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}</svg><div class="mltip" hidden></div><span class="sr-only" aria-live="polite"></span></div>`;
+  return`<div class="mlw${opts.pressOnly?' acct-trend':''}" tabindex="0" role="group" aria-label="${esc(label)}，按左右鍵或按住滑動查看數值" data-ml="${esc(JSON.stringify(meta))}"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}</svg><div class="mltip" hidden></div><span class="sr-only" aria-live="polite"></span></div>`;
 }
 function mlPoint(o,i){
   return o.L+(o.W-o.L-o.R)*(o.centered?(i+.5)/o.n:o.n>1?i/(o.n-1):.5);
@@ -5372,7 +5373,7 @@ function mlPoint(o,i){
 const GRAN_PREV={D:'前一日',W:'前一週',M:'前一月',Q:'前一季',Y:'前一年'};
 function bucketTip(b){if(b.label)return b.label;if(b.g==='W')return b.from.replace(/-/g,'/')+' – '+b.to.slice(5).replace('-','/');return periodRange(b.g,b.from).label}
 function mlMeta(w){if(w._ml)return w._ml;try{return w._ml=JSON.parse(w.dataset.ml)}catch(e){return null}}
-function mlShow(w,clientX){
+function mlShow(w,clientX,clientY){
   const o=mlMeta(w);if(!o)return;
   const svg=w.querySelector('svg'),rc=svg.getBoundingClientRect();if(!rc.width||!o.n)return;
   const span=o.W-o.L-o.R,sx=(clientX-rc.left)*o.W/rc.width;
@@ -5392,6 +5393,13 @@ function mlShow(w,clientX){
   /* 提示框放在十字線另一側（不遮住數據點），並夾在圖表容器與螢幕可見範圍內 */
   const minL=Math.max(0,-wr.left+4),maxL=Math.min(wr.width,innerWidth-wr.left-4)-tw;
   tip.style.left=Math.round(Math.max(minL,Math.min(maxL,tx>wr.width/2?tx-tw-12:tx+12)))+'px';
+  if(o.pressOnly){
+    const lower=svg.querySelector('.acct-net').getBoundingClientRect();
+    const want=clientY>=lower.top?lower.top-wr.top:0;
+    const bottom=innerWidth<960?$('.tabbar')?.getBoundingClientRect().top??innerHeight:innerHeight;
+    const minT=Math.max(0,6-wr.top),maxT=Math.min(wr.height,bottom-wr.top-6)-tip.offsetHeight;
+    tip.style.top=Math.round(Math.max(0,Math.min(maxT,Math.max(minT,want))))+'px';
+  }
 }
 function mlHide(w){if(!w)return;w.classList.remove('on');delete w.dataset.i;const t=w.querySelector('.mltip');if(t)t.hidden=true}
 document.addEventListener('keydown',e=>{
@@ -5406,12 +5414,22 @@ document.addEventListener('keydown',e=>{
   spoken.textContent=[o.tips[i],...o.s.map(s=>s.n+' '+fmt(s.v[i]))].join('，');
 });
 document.addEventListener('focusout',e=>{if(e.target.matches('.mlw')){mlHide(e.target);const live=e.target.querySelector('[aria-live]');if(live)live.textContent=''}});
-let ML_ACTIVE=null;
-document.addEventListener('pointerdown',e=>{const w=e.target.closest?.('.mlw');if(!w)return;if(ML_ACTIVE&&ML_ACTIVE!==w)mlHide(ML_ACTIVE);ML_ACTIVE=w;mlShow(w,e.clientX)},{passive:true});
+let ML_ACTIVE=null,ACCT_POINTER=null;
+document.addEventListener('pointerdown',e=>{
+  if(ACCT_POINTER!==null)return;
+  const w=e.target.closest?.('.mlw');if(!w)return;
+  if(w.classList.contains('acct-trend')){if(e.button!==0||!e.isPrimary)return;ACCT_POINTER=e.pointerId;}
+  if(ML_ACTIVE&&ML_ACTIVE!==w)mlHide(ML_ACTIVE);ML_ACTIVE=w;mlShow(w,e.clientX,e.clientY);
+},{passive:true});
 document.addEventListener('pointermove',e=>{
-  if(e.pointerType==='mouse'){const w=e.target.closest?.('.mlw');if(w){if(ML_ACTIVE&&ML_ACTIVE!==w)mlHide(ML_ACTIVE);ML_ACTIVE=w;mlShow(w,e.clientX)}else if(ML_ACTIVE){mlHide(ML_ACTIVE);ML_ACTIVE=null}return}
-  if(ML_ACTIVE&&ML_ACTIVE.isConnected)mlShow(ML_ACTIVE,e.clientX)},{passive:true});
-for(const ev of ['pointerup','pointercancel'])document.addEventListener(ev,e=>{if(e.pointerType!=='mouse'&&ML_ACTIVE){mlHide(ML_ACTIVE);ML_ACTIVE=null}},{passive:true});
+  if(ACCT_POINTER!==null){if(e.pointerId===ACCT_POINTER&&ML_ACTIVE?.isConnected)mlShow(ML_ACTIVE,e.clientX,e.clientY);return}
+  if(e.pointerType==='mouse'){const w=e.target.closest?.('.mlw:not(.acct-trend)');if(w){if(ML_ACTIVE&&ML_ACTIVE!==w)mlHide(ML_ACTIVE);ML_ACTIVE=w;mlShow(w,e.clientX,e.clientY)}else if(ML_ACTIVE){mlHide(ML_ACTIVE);ML_ACTIVE=null}return}
+  if(ML_ACTIVE&&ML_ACTIVE.isConnected)mlShow(ML_ACTIVE,e.clientX,e.clientY)},{passive:true});
+for(const ev of ['pointerup','pointercancel'])window.addEventListener(ev,e=>{
+  if(ACCT_POINTER!==null){if(e.pointerId!==ACCT_POINTER)return;ACCT_POINTER=null;mlHide(ML_ACTIVE);ML_ACTIVE=null;return}
+  if(e.pointerType!=='mouse'&&ML_ACTIVE){mlHide(ML_ACTIVE);ML_ACTIVE=null}
+},{passive:true});
+window.addEventListener('blur',()=>{if(ACCT_POINTER===null)return;ACCT_POINTER=null;mlHide(ML_ACTIVE);ML_ACTIVE=null});
 const DIMS=[['cat','分類'],['acct','帳戶'],['proj','專案'],['name','名稱'],['shop','商家']];
 const DIML=Object.fromEntries(DIMS);
 const NONE={proj:'（未指定專案）',shop:'（未填商家）',acct:'（無帳戶）',name:'（未填名稱）'};
@@ -5546,7 +5564,7 @@ function enterStatLayer(el,changes){
 function returnToStatDetail(origin){if(origin){render(true);statSubSheet(origin.key,origin)}}
 function statSubSheet(key,previous){const o=STAT_SUB[key]||(previous&&{...previous,l:[],v:0});if(!o)return toast('沒有明細');
   const n=o.l.length,v=Math.round(o.v);
-  openSheet(o.t,`<div class="card" style="margin-top:0"><div class="kv"><div><div class="lbl">${o.kind==='exp'?'支出':'收入'}合計</div><div class="v num">${money(v)}</div></div><div><div class="lbl">筆數</div><div class="v num">${n}</div></div><div><div class="lbl">平均</div><div class="v num">${money(n?Math.round(v/n):0)}</div></div></div><div class="hint">${n?'點一筆可編輯':''}</div></div>${n?dayGroups(o.l,'stats',1000):'<div class="empty">這個範圍沒有帳目</div>'}`,{restore:!!previous});
+  openSheet(o.t,`<div class="card" style="margin-top:0"><div class="kv"><div><div class="lbl">${o.kind==='exp'?'支出':'收入'}合計</div><div class="v num">${money(v)}</div></div><div><div class="lbl">筆數</div><div class="v num">${n}</div></div><div><div class="lbl">平均</div><div class="v num">${money(n?Math.round(v/n):0)}</div></div></div></div>${n?dayGroups(o.l,'stats',1000):'<div class="empty">這個範圍沒有帳目</div>'}`,{restore:!!previous});
   const sheet=$('#sheet'),body=$('#sb');
   const heading=sheet.querySelector('.sh h2');
   const title=document.createElement('div');title.className='stat-sheet-title';
@@ -6102,7 +6120,7 @@ function pageHome(){
   </div>
     <div class="cal-wd">${wdh}</div><div class="cal-grid" id="cal-days">${calCells()}</div></div>
   <div class="hlist home-recon">
-    <div class="home-recon-head"><h2>對帳明細</h2><span class="num">${day.slice(5).replace('-','/')} · 支 ${money(Math.round(dexp))}${dinc?' ／ 收 '+money(Math.round(dinc)):''}</span></div>
+    <div class="home-recon-head"><h2>對帳明細</h2><span class="num">支 ${money(Math.round(dexp))}${dinc?' ／ 收 '+money(Math.round(dinc)):''}</span></div>
     <p class="ledger-save-receipt" id="ledger-save-receipt" role="status" ${ledgerSaveReceipt()?'':'hidden'}>${esc(ledgerSaveReceipt())}</p>
     ${list.length?homeItems(list):`<div class="empty">這天沒有記錄<br><button class="btn pri mt" data-act="add">記一筆</button></div>`}
   </div>`;
@@ -6116,7 +6134,7 @@ function homeScanRow(r,rows=null,key=''){
   if(!rows&&(r.t==='轉出'||r.t==='轉入'))return homeRow(r);
   const group=!!rows,groupAmount=group?receiptAmount(rows):null,from=r.cu||curOf(r);
   const value=group?groupAmount.net:raw(r),name=group?grpTitle(rows):titleOf(r);
-  const amount=group?receiptAmountText(groupAmount):money(Math.abs(value),from);
+  const amount=group?receiptAmountText(groupAmount,true):money(value,from,true);
   const acct=group?aggTxt(rows.map(x=>D.acct.get(x.a)?.name||''),'帳戶'):D.acct.get(r.a)?.name||'';
   const shop=group?aggTxt(rows.map(x=>x.sh),'商家'):r.sh||'';
   const project=group?receiptProjectText(rows):r.p||'';
@@ -7204,38 +7222,149 @@ function notifyItems(forPreview=false){const c=ntfCfg();const td=TODAY(),to=addD
   if(c.pend)for(const p of S.settings.pend||[]){if(!p.due)continue;const title=(p.label||'待入帳')+'到期：'+(p.fs?.n||p.fs?.s||'');
     add(p.due,'09:00','p_'+p.id,forPreview?dated(p.due,title):title,money(evalAmt(p.fs?.amt)||0)+' · 到鈴鐺確認入帳')}
   return out.sort((a,b)=>a.at<b.at?-1:1).slice(0,120)}
-let _ntfLast='',_ntfT=null;
-async function ntfSync(force){if(!window.Cloud||!Cloud.user||!Cloud.db)return;const subs=S.settings.pushSubs||[];if(!subs.length)return;
-  const items=JSON.stringify(notifyItems());const j=JSON.stringify(subs)+items;if(!force&&j===_ntfLast)return;
-  try{await Cloud.base().collection('kv').doc('notify').set({subs:JSON.stringify(subs),items,u:Date.now()});_ntfLast=j}catch(e){console.warn('notify',e)}}
+let _ntfLast='',_ntfT=null,_ntfBusy=false,_ntfView=null;
+function ntfCloud(){const c=window.Cloud;return c?.user?.uid&&c.db&&c.online!==false&&navigator.onLine!==false?c:null}
+function ntfSubs(data){try{const list=JSON.parse(data?.subs||'[]');return Array.isArray(list)?list.filter(x=>x?.endpoint&&x.keys):[]}catch(e){throw Error('雲端推播訂閱資料無法讀取')}}
+function ntfSameKey(sub,entry){
+  const k=sub.options?.applicationServerKey;if(!k)return entry?.k===VAPID_KID;
+  const current=new Uint8Array(k),expected=b64u(VAPID_PUB);
+  return current.length===expected.length&&expected.every((x,i)=>x===current[i]);
+}
+function ntfEntry(sub){
+  const j=sub.toJSON(),ep=j.endpoint;
+  if(typeof ep!=='string'||!ep.startsWith('https://')||!j.keys?.p256dh||!j.keys?.auth||
+     (sub.expirationTime!=null&&sub.expirationTime<=Date.now()))throw Error('這台的推播訂閱已失效，請重新開啟推播');
+  return {endpoint:ep,keys:j.keys,k:VAPID_KID,dev:(navigator.userAgent.match(/iPhone|iPad|Mac|Android|Windows/)||['裝置'])[0],at:TODAY()};
+}
+function ntfRef(c){return c.base().collection('kv').doc('notify')}
+async function ntfActual(){
+  if(!navigator.serviceWorker||!window.Notification||Notification.permission!=='granted')return null;
+  const reg=await navigator.serviceWorker.getRegistration();return reg?.pushManager?reg.pushManager.getSubscription():null;
+}
+// 以寄送端讀取的雲端通知文件為準，排程更新不把其他裝置快取的訂閱寫回。
+async function ntfWrite(c,mode,sub=null,old='',subscribedHere=false){
+  const uid=c.user.uid,ref=ntfRef(c),items=JSON.stringify(notifyItems()),entry=sub?ntfEntry(sub):null;
+  const out=await c.db.runTransaction(async tx=>{
+    if(c.user?.uid!==uid)throw Error('帳號已切換，請再試一次');
+    const snap=await tx.get(ref),d=snap.data()||{},saved=ntfSubs(d);
+    let subs=snap.exists?saved:(S.settings.pushSubs||[]),only=d.only===true;
+    if(mode==='keep'){
+      const known=saved.find(x=>x.endpoint===entry.endpoint)||(S.settings.pushSubs||[]).find(x=>x.endpoint===entry.endpoint);
+      if(!subscribedHere&&!ntfSameKey(sub,known))throw Error('這台的訂閱需先重新開啟，未移除其他訂閱');
+      subs=[entry];only=true;
+    }else if(mode==='enable'){
+      if(only&&subs.length&&!subs.some(x=>x.endpoint===entry.endpoint||x.endpoint===old))
+        throw Error('帳本已限制只在另一台裝置收推播；要改用這台，請選「只保留這台」');
+      subs=[...subs.filter(x=>x.endpoint!==entry.endpoint&&x.endpoint!==old),entry].slice(only?-1:-5);
+    }else if(mode==='disable')subs=subs.filter(x=>x.endpoint!==old);
+    if(snap.exists||mode!=='schedule'||subs.length)tx.set(ref,{subs:JSON.stringify(subs),items,u:Date.now(),only},{merge:true});
+    return {subs,only};
+  });
+  if(c.user?.uid!==uid)throw Error('帳號已切換，請重新查看推播設定');
+  _ntfLast=uid+'|'+items;
+  return out;
+}
+async function ntfLocal(c,out,endpoint){
+  const uid=c.user?.uid,subs=out.subs;
+  if(!uid)return;
+  _ntfView={uid,count:subs.length,active:!!endpoint&&subs.some(x=>x.endpoint===endpoint)};
+  if(JSON.stringify(S.settings.pushSubs||[])===JSON.stringify(subs))return;
+  try{await saveKV('settings',{...S.settings,pushSubs:subs})}catch(e){/* 雲端已確認，保留本機畫面狀態，重開後再讀雲端。 */}
+}
+async function ntfSync(force){
+  const c=ntfCloud();if(!c)return false;
+  const j=c.user.uid+'|'+JSON.stringify(notifyItems());if(!force&&j===_ntfLast)return true;
+  if(!force&&!(S.settings.pushSubs||[]).length&&!(_ntfView?.uid===c.user.uid&&_ntfView.count))return true;
+  try{await ntfWrite(c,'schedule');return true}catch(e){console.warn('notify schedule');return false}
+}
+async function ntfReadView(){
+  const c=ntfCloud(),uid=c?.user.uid;if(!uid)return;
+  let next;
+  try{
+    const [sub,snap]=await Promise.all([ntfActual(),ntfRef(c).get({source:'server'})]);
+    if(c.user?.uid!==uid)return;
+    const subs=snap.exists?ntfSubs(snap.data()):(S.settings.pushSubs||[]);
+    next={uid,count:subs.length,active:!!sub&&subs.some(x=>x.endpoint===sub.endpoint)};
+  }catch(e){return}
+  if(_ntfBusy)return;
+  const changed=JSON.stringify(next)!==JSON.stringify(_ntfView);_ntfView=next;
+  if(changed&&S.stack.at(-1)?.p==='notify')render(true);
+}
 function ntfLater(){clearTimeout(_ntfT);_ntfT=setTimeout(()=>ntfSync(),4000)}
 {const _m=mutate;mutate=async function(add=[],del=[],...options){await _m(add,del,...options);ntfLater()}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.ready)ntfLater()});
 {const _nl=ntfLater;ntfLater=function(){_nl.apply(this,arguments);ntfRekey()}}
 {let n=0;const t=()=>{if(ntfRekey.done||++n>40)return;if(S.ready&&window.Cloud&&Cloud.user)ntfRekey();setTimeout(t,3000)};setTimeout(t,3000)}
 function b64u(s){const p='='.repeat((4-s.length%4)%4);const b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))}
-async function ntfEnable(){if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return toast(/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone?'請先用 Safari「分享 → 加入主畫面」，再從主畫面打開 App 開啟通知':'這個瀏覽器不支援推播');
-  if(!window.Cloud||!Cloud.user)return toast('請先登入雲端同步');
-  const perm=await Notification.requestPermission();if(perm!=='granted')return toast('沒有取得通知權限，可到 iPhone 設定 → 通知 開啟');
-  try{const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();const old=sub&&sub.endpoint;
-    if(sub&&!(S.settings.pushSubs||[]).some(x=>x.endpoint===old&&x.k===VAPID_KID)){await sub.unsubscribe();sub=null}
+async function ntfEnable(){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return toast(/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone?'請先用 Safari「分享 → 加入主畫面」，再從主畫面打開 App 開啟通知':'這個瀏覽器不支援推播');
+  const c=ntfCloud();if(!c)return toast('請先登入雲端同步並確認網路');
+  if(_ntfBusy)return;
+  _ntfBusy=true;
+  try{
+    if(await Notification.requestPermission()!=='granted')return toast('沒有取得通知權限，可到 iPhone 設定 → 通知 開啟');
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();const old=sub?.endpoint||'';
+    const snap=await ntfRef(c).get({source:'server'}),d=snap.data()||{},saved=ntfSubs(d);
+    if(d.only&&saved.length&&!saved.some(x=>x.endpoint===old))return toast('目前只保留另一台；若要改用這台，請選「只保留這台」');
+    const known=saved.find(x=>x.endpoint===old)||(S.settings.pushSubs||[]).find(x=>x.endpoint===old);
+    if(sub&&!ntfSameKey(sub,known)){await sub.unsubscribe();sub=null}
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});
-    const j=sub.toJSON();const subs=(S.settings.pushSubs||[]).filter(x=>x.endpoint!==j.endpoint&&x.endpoint!==old);subs.push({endpoint:j.endpoint,keys:j.keys,k:VAPID_KID,dev:(navigator.userAgent.match(/iPhone|iPad|Mac|Android|Windows/)||['裝置'])[0],at:TODAY()});
-    S.settings.pushSubs=subs.slice(-5);await saveKV('settings');await ntfSync(true);render(true);toast('已開啟推播提醒')}catch(e){toast('開啟失敗：'+(e.message||e))}}
-async function ntfRekey(){if(ntfRekey.done||!S.ready||!window.Cloud||!Cloud.user||!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)||Notification.permission!=='granted')return;ntfRekey.done=true;
-  try{const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();if(!sub)return;const old=sub.endpoint;
-    if((S.settings.pushSubs||[]).some(x=>x.endpoint===old&&x.k===VAPID_KID))return;
-    await sub.unsubscribe();const ns=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});const j=ns.toJSON();
-    const subs=(S.settings.pushSubs||[]).filter(x=>x.endpoint!==old&&x.endpoint!==j.endpoint);subs.push({endpoint:j.endpoint,keys:j.keys,k:VAPID_KID,dev:(navigator.userAgent.match(/iPhone|iPad|Mac|Android|Windows/)||['裝置'])[0],at:TODAY()});
-    S.settings.pushSubs=subs.slice(-5);await saveKV('settings');await ntfSync(true)}catch(e){ntfRekey.done=false}}
-async function ntfDisable(){try{const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();if(sub){const ep=sub.endpoint;await sub.unsubscribe();S.settings.pushSubs=(S.settings.pushSubs||[]).filter(x=>x.endpoint!==ep)}}catch(e){}
-  await saveKV('settings');await ntfSync(true);render(true);toast('這台裝置已關閉推播')}
-function pageNotify(){const c=ntfCfg();const subs=S.settings.pushSubs||[];const items=notifyItems(true);const perm=('Notification' in window)?Notification.permission:'unsupported';
+    const out=await ntfWrite(c,'enable',sub,old);await ntfLocal(c,out,sub.endpoint);render(true);toast('已開啟推播提醒');
+  }catch(e){toast('開啟失敗：'+(e.message||'請稍後再試'))}finally{_ntfBusy=false}
+}
+async function ntfKeepCurrent(){
+  const c=ntfCloud();if(!c)return toast('請先登入雲端同步並確認網路');
+  if(_ntfBusy)return;
+  _ntfBusy=true;
+  try{
+    let sub=await ntfActual(),subscribedHere=false;
+    // 由這台裝置的服務工作者提供端點；絕不從已登記清單推測裝置身分。
+    if(!sub){
+      if(!window.Notification||!navigator.serviceWorker||!('PushManager' in window)||Notification.permission!=='granted')
+        return toast('請先允許這台裝置的通知權限，再重試');
+      const reg=await navigator.serviceWorker.getRegistration();
+      if(!reg?.pushManager)return toast('請從這台裝置主畫面的 App 重新開啟');
+      sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});subscribedHere=true;
+    }
+    const out=await ntfWrite(c,'keep',sub,'',subscribedHere);
+    await ntfLocal(c,out,sub.endpoint);render(true);toast('雲端已只保留這台的推播');
+  }catch(e){toast('尚未確認只保留這台：'+(e.message||'請稍後重試'))}finally{_ntfBusy=false}
+}
+async function ntfRekey(){
+  const c=ntfCloud();
+  if(ntfRekey.done||!S.ready||!c||_ntfBusy)return;ntfRekey.done=true;
+  try{
+    const sub=await ntfActual();if(!sub)return;
+    const old=sub.endpoint,ref=ntfRef(c),snap=await ref.get({source:'server'}),d=snap.data()||{},saved=ntfSubs(d);
+    const known=saved.find(x=>x.endpoint===old)||(S.settings.pushSubs||[]).find(x=>x.endpoint===old);
+    if(ntfSameKey(sub,known)||d.only||_ntfBusy)return;
+    _ntfBusy=true;
+    try{
+      const reg=await navigator.serviceWorker.ready;
+      await sub.unsubscribe();
+      const ns=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});
+      const out=await ntfWrite(c,'enable',ns,old);await ntfLocal(c,out,ns.endpoint);
+    }finally{_ntfBusy=false}
+  }catch(e){ntfRekey.done=false}
+}
+async function ntfDisable(){
+  const c=ntfCloud();if(!c)return toast('請先登入雲端同步並確認網路');
+  if(_ntfBusy)return;
+  _ntfBusy=true;
+  try{
+    const sub=await ntfActual();if(!sub)return toast('找不到這台的有效推播訂閱');
+    const out=await ntfWrite(c,'disable',null,sub.endpoint);
+    try{await sub.unsubscribe()}catch(e){}
+    await ntfLocal(c,out,'');render(true);toast('這台裝置已關閉推播');
+  }catch(e){toast('尚未確認關閉推播：'+(e.message||'請稍後重試'))}finally{_ntfBusy=false}
+}
+function pageNotify(){const c=ntfCfg();const subs=S.settings.pushSubs||[];const items=notifyItems(true);const state=window.Cloud?.user?.uid&&_ntfView?.uid===Cloud.user.uid?_ntfView:null;
   const tg=(k,l,h)=>`<label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-ntf="${k}" ${c[k]?'checked':''} style="margin-top:4px"><div><b>${l}</b><div class="hint">${h}</div></div></label>`;
   return{back:1,head:`<h1>推播提醒</h1>`,body:`
-  <div class="sum"><div class="lbl">這台裝置</div><div style="font-size:var(--fs-lg);margin:4px 0">${perm==='granted'&&subs.length?'已開啟':'尚未開啟'}</div>
-   <div class="btns"><button class="btn pri" data-act="ntf-on">開啟這台裝置的推播</button>${subs.length?'<button class="btn" data-act="ntf-off">關閉</button><button class="btn" data-act="ntf-sync">立即更新排程</button>':''}</div>
-   <div class="hint">iPhone 需 iOS 16.4 以上，而且要從「主畫面」上的 App 圖示打開才能開啟通知。已登記 ${subs.length} 台裝置。</div></div>
+  <div class="sum"><div class="lbl">這台裝置</div><div style="font-size:var(--fs-lg);margin:4px 0">${state?(state.active?'已開啟':'尚未開啟'):'未確認'}</div>
+   <div class="btns"><button class="btn pri" data-act="ntf-on">開啟這台裝置的推播</button>${state?.active||(!state&&subs.length)?'<button class="btn" data-act="ntf-off">關閉</button>':''}<button class="btn" data-act="ntf-keep">只保留這台</button></div>
+   <div class="hint">iPhone 需 iOS 16.4 以上，而且要從「主畫面」上的 App 圖示打開才能開啟通知。已登記 ${state?.count??subs.length} 筆推播訂閱。</div></div>
   <div class="card stack">${tg('card','信用卡繳款','繳款日前 3 天與當天早上 9 點，提醒待繳金額（繳清後就不會再提醒）。')}${tg('rule','週期、分期扣款','扣款前一天晚上 8 點提醒。')}${tg('pend','待入帳、尾款到期','到期當天早上 9 點提醒。')}</div>
   <div class="grp"><div class="grph"><span>未來 30 天的提醒</span><span>${items.length}</span></div><div class="list">${items.map(x=>`<div class="li"><div class="grow"><div>${esc(x.t)}</div><small class="num">提醒 ${x.at.slice(5).replace('-','/').replace('T',' ')} · ${esc(x.b)}</small></div></div>`).join('')||'<div class="empty">未來 30 天沒有提醒</div>'}</div>
   <div class="hint">提醒由 GitHub 每 3 小時檢查一次發送（09、12、15、18、21 點…），可能晚幾分鐘到幾十分鐘。打開 App 時會自動更新排程。</div></div>`}}
@@ -7243,8 +7372,8 @@ PAGES.notify=pageNotify;
 {const _more2=PAGES.more;PAGES.more=function(){const r=_more2();const n=(S.settings.pushSubs||[]).length;
   return r}}
 {const _set=PAGES.settings;PAGES.settings=function(){const r=_set();const n=(S.settings.pushSubs||[]).length;
-  r.body=`<div class="grp" style="margin-top:0"><div class="list"><button class="li" data-act="push" data-p="notify"><div class="grow"><div>推播提醒</div><small>${n?'已開啟 · '+n+' 台裝置':'繳款日、扣款前一天提醒'}</small></div><span class="chev">${IC.chev}</span></button></div></div>`+r.body.replace('<div class="card stack" style="margin-top:0">','<div class="card stack">');return r}}
-Object.assign(ACT,{'ntf-on':()=>ntfEnable(),'ntf-off':()=>ntfDisable(),'ntf-sync':async()=>{await ntfSync(true);toast('已更新提醒排程')}});
+  r.body=`<div class="grp" style="margin-top:0"><div class="list"><button class="li" data-act="push" data-p="notify"><div class="grow"><div>推播提醒</div><small>${n?'已開啟 · '+n+' 筆推播訂閱':'繳款日、扣款前一天提醒'}</small></div><span class="chev">${IC.chev}</span></button></div></div>`+r.body.replace('<div class="card stack" style="margin-top:0">','<div class="card stack">');return r}}
+Object.assign(ACT,{'ntf-on':()=>ntfEnable(),'ntf-off':()=>ntfDisable(),'ntf-keep':()=>ntfKeepCurrent(),'ntf-sync':async()=>{const ok=await ntfSync(true);if(ok)await ntfReadView();toast(ok?'已更新提醒排程':'提醒排程未更新，請確認連線')}});
 document.addEventListener('change',asyncAction(async e=>{const t=e.target;if(t.matches&&t.matches('[data-ntf]')){S.settings.ntf={...ntfCfg(),[t.dataset.ntf]:t.checked?1:0};await saveKV('settings');ntfSync(true);render(true)}}));
 
 /* ================= 金額計算機鍵盤：+ − × ÷，觸控裝置取代系統數字鍵盤 ================= */
