@@ -971,6 +971,49 @@ def backup_text_layout(a):
         a.page.screenshot(path=os.environ['LEDGER_BACKUP_SCREENSHOT'])
 
 
+def installment_editor_date_scope(a):
+    a.page.evaluate("""()=>{
+      const group='fixture-installment-scope', dt=TODAY();
+      const make=(id,d,m,t='支出')=>({id,a:'a',t,m,dt:addDays(dt,d),tm:'00:00',
+        g:group,c:t==='利息'?'利息支出':S.cats.exp[0].n,s:t==='利息'?'利息支出':S.cats.exp[0].subs[0],
+        n:t==='利息'?'測試利息':'測試扣款',p:'',sh:'',o:d*10+(t==='利息'?1:0)});
+      const rows=[make('scope-prev',-30,-890),make('scope-now',0,-1000),
+        make('scope-next',30,-1100),make('scope-interest',30,-40,'利息')];
+      for(const r of rows){S.recs.push(r);S.byId.set(r.id,r)}
+      S.rules.push({id:group,fq:'I',name:'測試分期日期',total:2990,n:3,rate:1,start:addDays(dt,-30),a:'a'});
+      recompute();render();
+    }""")
+    originals=a.page.evaluate("""() => ['scope-prev','scope-next','scope-interest'].map(id=>JSON.stringify(S.byId.get(id)))""")
+    a.view('inst','fixture-installment-scope')
+    a.tap('[data-act="edit-rec"][data-id="scope-now"]')
+    expect(a.q('[data-sp-item]')).to_have_count(0)
+    expect(a.q('#f-amt')).to_have_value('1000')
+    assert a.page.evaluate("JSON.stringify(EF.ids)==='[\"scope-now\"]'")
+    a.q('#f-amt').fill('1010')
+    a.tap('[data-act="ef-save"]')
+    expect(a.q('#sheet.ed')).to_have_count(0)
+    assert a.page.evaluate("S.byId.get('scope-now').m===-1010 && S.byId.get('scope-now').g==='fixture-installment-scope'")
+    assert a.page.evaluate("""() => ['scope-prev','scope-next','scope-interest'].map(id=>JSON.stringify(S.byId.get(id)))""")==originals
+
+    a.tap('[data-act="edit-rec"][data-id="scope-now"]')
+    a.tap('[data-act="ef-del"]')
+    a.tap('[data-act="ef-del"][data-armed="1"]')
+    expect(a.q('#sheet.ed')).to_have_count(0)
+    assert a.page.evaluate("S.byId.get('scope-now').x")
+    assert a.page.evaluate("""() => ['scope-prev','scope-next','scope-interest'].map(id=>JSON.stringify(S.byId.get(id)))""")==originals
+    a.mark('儲存與刪除只影響選定的扣款日')
+
+    a.tap('[data-act="edit-rec"][data-id="scope-next"]')
+    expect(a.q('[data-sp-item]')).to_have_count(2)
+    assert a.page.evaluate("EF.ids.includes('scope-next') && EF.ids.includes('scope-interest') && EF.ids.length===2")
+    a.q('#f-amt').fill('1110')
+    a.tap('[data-act="ef-save"]')
+    expect(a.q('#sheet.ed')).to_have_count(0)
+    assert a.page.evaluate("S.byId.get('scope-interest').t==='利息' && S.byId.get('scope-interest').m===-40 && S.byId.get('scope-next').m===-1110")
+    assert a.page.evaluate("JSON.stringify(S.byId.get('scope-prev'))")==originals[0]
+    a.mark('同日保留本金及利息，儲存不變更利息類型')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -980,7 +1023,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
