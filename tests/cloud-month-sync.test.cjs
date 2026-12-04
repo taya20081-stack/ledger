@@ -35,20 +35,30 @@ function fixture(local=[], choices={}) {
     if(name==='kv')return {doc(){return {set(){return Promise.resolve()}}},get(){return Promise.resolve([])}};
     throw new Error(name);
   }};
-  const applyRemoteRecs=(list,bulk)=>{
+  const applyRemoteRecs=async(list,bulk)=>{
+    if(choices.persist)await choices.persist(list);
+    if(!bulk)bulk=undefined;
     events.push({ids:Array.from(list,x=>x.id),bulk});
     for(const r of list)if((S.byId.get(r.id)?.u??-1)<(r.u||0))S.byId.set(r.id,r);
     S.recs=[...S.byId.values()];
     return list.length;
   };
-  const context={navigator:{onLine:true},S,D,Date,Map,Set,Promise,TODAY:()=> '2026-12-03',SYNC_KV:[],applyRemoteRecs,refreshCloudUI(){},scheduleRender(){},
+  const replaceFromCloud=async(rows,snap,current)=>{
+    await choices.clear?.promise;
+    if(!current())return null;
+    const batch=rows(); S.recs=[];S.byId.clear();
+    await applyRemoteRecs(batch,true);
+    return batch;
+  };
+  const timers=[];
+  const context={setTimeout:f=>{timers.push(f);return f},clearTimeout:f=>{const i=timers.indexOf(f);if(i>=0)timers.splice(i,1)},replaceFromCloud,navigator:{onLine:true},S,D,Date,Map,Set,Promise,TODAY:()=> '2026-12-03',SYNC_KV:[],applyRemoteRecs,refreshCloudUI(){},scheduleRender(){},
     $:()=>null,askSyncMode:(localN,cloudN)=>{options.push([localN,cloudN]);return choices.pick.promise},
     recompute(){D.live=S.recs.filter(r=>!r.x)},render(){},bkAutoSoon(){},toast(){},botInfo(){return {}},
     showBusy(){},hideBusy(){},defaultCats(){return {}}, DB:{clear:()=>choices.clear?.promise,putKV:async()=>{}}};
   const Cloud=vm.runInNewContext(appCode+';Cloud',context);
   Object.assign(Cloud,{base:()=>base,user:{uid:'fixture'},firstK:true,state:'syncing',pushRecs:r=>uploads.push(...r),track(){},backfillSum(){},pollInbox(){}});
   Cloud.listenMonths(e=>errors.push(e));
-  return {Cloud,phase,events,uploads,options,S,errors,recentReads,recent,get reads(){return reads},emit(docs,changes=docs,cache=false){
+  return {Cloud,phase,events,uploads,options,S,errors,recentReads,recent,timers,get reads(){return reads},emit(docs,changes=docs,cache=false){
     sync({docs,metadata:{fromCache:cache},docChanges(options){
       assert.equal(options.includeMetadataChanges,true);
       return changes.map(doc=>({type:'modified',doc}));
@@ -79,7 +89,7 @@ test('首次同步有待確認寫入時不使用不完整資料；只變更中�
   const t=fixture(), rows=[rec('incoming')];
   t.emit([doc(rows,true)]);t.phase.resolve([]);await flush();
   assert.equal(t.Cloud.decided,false);assert.deepEqual(t.events,[]);
-  t.emit([doc(rows)],[]);
+  t.emit([doc(rows)],[]);await flush();
   assert.deepEqual(t.events,[{ids:['incoming'],bulk:true}]);
 });
 
@@ -91,8 +101,8 @@ test('同步後待寫入的月份會在確認事件恢復；重新連線會重�
   assert.deepEqual(t.events,[]);
   t.emit([doc(rows)]);
   t.emit([doc([rec('cache')])],[],true);
-  t.emit([doc([...rows,rec('missed')])],[]);
-  assert.deepEqual(t.events,[{ids:['existing'],bulk:undefined},{ids:['existing','missed'],bulk:undefined}]);
+  t.emit([doc([...rows,rec('missed')])],[]);await flush();
+  assert.deepEqual(t.events,[{ids:['existing'],bulk:undefined},{ids:['missed'],bulk:undefined}]);
   assert.deepEqual([...t.S.byId.keys()],['existing','missed']);
 });
 
@@ -134,7 +144,7 @@ test('讀舊帳本與最新月份同時啟動，但舊格式先到也不能提�
   assert.equal(t.reads,1);
   t.phase.resolve([doc([rec('legacy')],false,true)]);await flush();
   assert.equal(t.Cloud.decided,false);assert.deepEqual(t.events,[]);
-  t.emit([doc([rec('current')])]);
+  t.emit([doc([rec('current')])]);await flush();
   assert.equal(t.Cloud.decided,true);
   assert.deepEqual(t.events,[{ids:['current','legacy'],bulk:true}]);
 });
@@ -159,7 +169,7 @@ test('回前景先更新今天和正在看的月份，不重啟既有同步，�
   await wake;
   assert.equal(t.S.byId.has('cached'),false);assert.equal(t.Cloud.decided,true);
   await t.Cloud.refreshRecent();assert.equal(t.recentReads.length,2);
-  t.emit([doc([rec('live-update',7)])]);
+  t.emit([doc([rec('live-update',7)])]);await flush();
   assert.equal(t.S.byId.get('live-update').u,7);
 });
 
@@ -197,4 +207,23 @@ test('下載 Firebase 不必等本機例行工作，但開始合併一定等本�
   assert.deepEqual(events,['preload','local-app,local-auth,local-db','settings']);
   work.resolve();await init;
   assert.deepEqual(events,['preload','local-app,local-auth,local-db','settings','auth','listen']);
+});
+
+test('即時雲端資料寫入失敗，未顯示成已同步，重試保留並使用更新的版本',async()=>{
+  let reject=false;const t=fixture([],{persist:async()=>{if(reject)throw Error('fake disk rejection')}});
+  t.emit([]);t.phase.resolve([]);await flush();
+  reject=true;t.emit([doc([rec('new',1)])]);await flush();
+  assert.equal(t.S.byId.has('new'),false);assert.match(t.Cloud.label(),/尚未存到/);
+  t.emit([doc([rec('new',2)])]);await flush();
+  assert.equal(t.Cloud.localIncoming.get('new').u,2);
+  reject=false;t.timers.shift()();await flush();
+  assert.equal(t.S.byId.get('new').u,2);assert.match(t.Cloud.label(),/已同步/);
+});
+
+test('首次同步收到資料但本機拒寫時，不結束對帳也不推送舊資料',async()=>{
+  let reject=true;const t=fixture([],{persist:async()=>{if(reject)throw Error('fake disk rejection')}});
+  t.emit([doc([rec('cloud',1)])]);t.phase.resolve([]);await flush();
+  assert.equal(t.Cloud.decided,false);assert.equal(t.S.byId.has('cloud'),false);assert.equal(t.uploads.length,0);
+  t.emit([doc([rec('cloud',2)])]);reject=false;t.timers.shift()();await flush();
+  assert.equal(t.Cloud.decided,true);assert.equal(t.S.byId.get('cloud').u,2);
 });
