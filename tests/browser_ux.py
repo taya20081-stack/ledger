@@ -1014,6 +1014,83 @@ def installment_editor_date_scope(a):
     a.mark('同日保留本金及利息，儲存不變更利息類型')
 
 
+def quick_text_entry(a):
+    a.view('home')
+    a.tap('.tab.add')
+    a.visible('#quick-modes [data-k="manual"][aria-pressed="true"]')
+    before=a.page.evaluate('S.recs.length')
+    a.page.context.set_offline(True)
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    expect(a.q('#quick-input')).to_be_focused()
+    a.q('#quick-input').fill('午餐牛肉麵 180')
+    a.q('#quick-input').press('Enter')
+    expect(a.q('#quick-result')).to_contain_text('飲食 / 午餐')
+    expect(a.q('#quick-result')).to_contain_text('待補：帳戶、商家（可略）')
+    assert a.page.evaluate('S.recs.length')==before
+    path=os.environ.get('LEDGER_QUICK_SCREENSHOT')
+    if path:
+        a.page.screenshot(path=path,animations='disabled')
+    a.tap('[data-act="quick-mode"][data-k="manual"]')
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    expect(a.q('#quick-input')).to_have_value('午餐牛肉麵 180')
+    a.tap('[data-act="quick-apply"]')
+    expect(a.q('#f-n')).to_have_value('牛肉麵')
+    expect(a.q('#f-amt')).to_have_value('180')
+    assert a.page.evaluate("[EF.c,EF.s,EF.a]")==['飲食','午餐','']
+    assert a.page.evaluate('S.recs.length')==before
+    a.tap('.efbar button[data-act="ef-save"]:not([data-again])')
+    expect(a.q('#toast')).to_contain_text('請選擇帳戶')
+    a.tap('button.account-trigger[aria-label^="帳戶："]')
+    a.tap('#account-picker button[data-option="1"]')
+    assert a.page.evaluate('EF.a')=='a'
+    a.tap('.efbar button[data-act="ef-save"]:not([data-again])')
+    a.page.wait_for_function("S.recs.some(r=>r.n==='牛肉麵'&&r.m===-180)")
+    assert a.page.evaluate('S.recs.length')==before+1
+    a.mark('離線辨識、保留草稿、套入不寫入、須選帳戶、明確儲存')
+    a.tap('.tab.add')
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    a.q('#quick-input').fill('牛肉麵 160')
+    a.q('#quick-input').press('Enter')
+    expect(a.q('#quick-result')).to_contain_text('依你的記帳歷史')
+    expect(a.q('#quick-result')).to_contain_text('飲食 / 午餐')
+    a.close()
+    assert a.page.evaluate('S.recs.length')==before+1
+    a.mark('依確認入帳的同名品項建議，關閉不寫入')
+    a.tap('.tab.add')
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    story='今天去公園玩，買了咖啡，之後去家樂福吃火鍋花了499，然後捷運 35，測試現金'
+    a.q('#quick-input').fill(story)
+    a.q('#quick-input').press('Enter')
+    expect(a.q('#quick-result')).to_contain_text('第 1 / 3 筆')
+    expect(a.q('#quick-result')).to_contain_text('待補：金額、帳戶、商家（可略）')
+    assert a.q('#quick-input').bounding_box()['x']<a.q('#quick-result').bounding_box()['x']
+    a.tap('[data-act="quick-apply"]')
+    expect(a.q('#f-n')).to_have_value('咖啡')
+    a.tap('.efbar button[data-act="ef-save"]:not([data-again])')
+    expect(a.q('#f-n')).to_have_value('咖啡')
+    assert a.page.evaluate('S.recs.length')==before+1
+    a.q('#f-amt').fill('70')
+    a.tap('button.account-trigger[aria-label^="帳戶："]')
+    a.tap('#account-picker button[data-option="1"]')
+    a.tap('.efbar button[data-act="ef-save"]:not([data-again])')
+    expect(a.q('#quick-result')).to_contain_text('第 2 / 3 筆')
+    expect(a.q('#quick-result')).to_contain_text('家樂福')
+    expect(a.q('#quick-input')).to_have_value(story)
+    assert a.page.evaluate('S.recs.length')==before+2
+    a.tap('[data-act="quick-apply"]')
+    assert a.page.evaluate('[EF.n,EF.sh,EF.amt,EF.a]')==['火鍋','家樂福','499','']
+    a.tap('button.account-trigger[aria-label^="帳戶："]')
+    a.tap('#account-picker button[data-option="1"]')
+    a.tap('.efbar button[data-act="ef-save"]:not([data-again])')
+    expect(a.q('#quick-result')).to_contain_text('第 3 / 3 筆')
+    a.tap('[data-act="quick-apply"]')
+    assert a.page.evaluate('[EF.amt,EF.a]')==['35','a']
+    a.tap('.efbar button[data-act="ef-save"]:not([data-again])')
+    a.page.wait_for_function("S.recs.some(r=>r.n==='捷運'&&r.m===-35)")
+    assert a.page.evaluate('S.recs.length')==before+4
+    a.mark('三筆依序，缺少金額不跳筆，正確帶入商家和帳戶')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1023,7 +1100,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
