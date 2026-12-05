@@ -1034,7 +1034,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.30';
+window.APP_VER='v5.0.31';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -7545,13 +7545,14 @@ PAGES.more=function(){
 };
 
 /* ================= 裝置端一句話記帳 ================= */
+const QUICK_MEAL=/便當|牛肉麵|咖哩飯|水餃|丼飯|火鍋|炒飯|拉麵|牛排|炸雞|鹹酥雞|鹽酥雞|雞排/u;
 const QUICK_HINTS=[
   [/^(?:水|飲用水|礦泉水|瓶裝水|純水)(?:\s*[*×]\s*\d+)?$/u,'飲食','飲料'],
   [/珍珠|奶茶|咖啡|紅茶|烏龍|手搖|飲料|拿鐵|豆漿|氣泡水|砲泡水|汽水/,'飲食','飲料'],
   [/捷運|公車|火車|高鐵|計程車|停車|加油/,'交通',''],
-  [/便當|牛肉麵|咖哩飯|水餃|丼飯|麵包|火鍋|炒飯|拉麵|牛排/,'飲食','']
+  [QUICK_MEAL,'飲食',''],
+  [/麵包/,'飲食','']
 ];
-const QUICK_MEAL=/便當|牛肉麵|咖哩飯|水餃|丼飯|火鍋|炒飯|拉麵|牛排/u;
 function quickMealPeriod(time){
   if(!/^\d{2}:\d{2}$/u.test(time||''))return '';
   const h=+time.slice(0,2);
@@ -7588,8 +7589,10 @@ function quickFuzzy(query,entries,limit=3){
     return score?[{...e,score}]:[];
   }).sort((a,b)=>b.score-a.score).slice(0,limit);
 }
-const QUICK_SHOPS=['家樂福','全聯','全家便利商店','全家','7-Eleven','7-11','7 Eleven','Seven Eleven','好市多','Costco','星巴克','蝦皮'];
-const quickShopAlias=s=>/^7[\s-]?(?:eleven|11)$|^seven[\s-]?eleven$/iu.test(s)?'7-Eleven':/^全家(?:便利商店)?$/u.test(s)?'全家':s;
+// 僅明確是餐飲的品牌可在只輸入商家＋金額時建議餐別，不套用到超商或賣場。
+const QUICK_MEAL_SHOPS=new Set(['繼光香香雞']);
+const QUICK_SHOPS=[...QUICK_MEAL_SHOPS,'J&G Fried Chicken','家樂福','全聯','全家便利商店','全家','7-Eleven','7-11','7 Eleven','Seven Eleven','好市多','Costco','星巴克','蝦皮'];
+const quickShopAlias=s=>/^7[\s-]?(?:eleven|11)$|^seven[\s-]?eleven$/iu.test(s)?'7-Eleven':/^全家(?:便利商店)?$/u.test(s)?'全家':/^J\s*&\s*G\s+Fried\s+Chicken$/iu.test(s)?'繼光香香雞':s;
 const QUICK_PLATE=/^[A-Z]{2,3}-\d{3,4}$/iu;
 const quickAccountKey=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/gu,'').replace(/卡{2,}$/u,'卡');
 const quickCardKey=s=>s.replace(/銀行(?=(?:信用卡|卡)$)/u,'').replace(/^國泰世華(?=(?:信用卡|卡)$)/u,'國泰');
@@ -7786,6 +7789,11 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
     const rest=clean(n.slice(item.label.length));if(rest)n=/^(?:早餐|午餐|晚餐|宵夜)$/u.test(item.label)?rest.replace(/^(?:吃了?|喝了?)\s*(?=\S)/u,''):rest;
     break;
   }
+  const mealShop=s=>QUICK_MEAL_SHOPS.has(quickShopAlias(s));
+  if(!sh&&mealShop(n))sh=sameShop(n);
+  const shopOnly=kind==='exp'&&amt&&mealShop(sh)&&(!n||mealShop(n));
+  // 原句只有品牌時以品牌當名稱，不杜撰商品、份數或口味。
+  if(shopOnly&&!n)n=sh;
   if(!n||!/\p{L}/u.test(n)){
     if(!partial)return error('找不到品項，例如「牛肉麵 180」。');
     n='';
@@ -7798,11 +7806,15 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
       if(salary.length===1){cat=choose(salary[0].n,'薪資');source='依品項建議';}
     }
     if(!cat&&!seen?.conflict&&kind==='exp'){
+      const meal=!timeOptions.length?quickMealPeriod(tm||assumedTime):'';
       for(const [re,c,s] of QUICK_HINTS)if(re.test(n)){
-        const meal=c==='飲食'&&!s&&QUICK_MEAL.test(n)&&!timeOptions.length?quickMealPeriod(tm||assumedTime):'';
-        const mealCat=meal&&choose(c,meal);
+        const mealCat=c==='飲食'&&!s&&re===QUICK_MEAL&&meal&&choose(c,meal);
         const sub=s||(c==='交通'?(n.match(re)||[])[0]:'');
         cat=mealCat||choose(c,sub)||choose(c);if(cat){source=mealCat?'依記帳時間建議':'依品項建議';break;}
+      }
+      if(!cat&&shopOnly){
+        const mealCat=meal&&choose('飲食',meal);
+        cat=mealCat||choose('飲食');if(cat)source=mealCat?'依餐飲商家與記帳時間建議':'依餐飲商家建議';
       }
     }
   }

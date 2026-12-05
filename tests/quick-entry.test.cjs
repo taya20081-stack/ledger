@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
-const src=html.slice(html.indexOf('const QUICK_HINTS='),html.indexOf('function quickHistory('));
+const src=html.slice(html.indexOf('const QUICK_MEAL='),html.indexOf('function quickHistory('));
 const [q,story]=vm.runInNewContext(src+'\n[parseQuickEntry,parseQuickStory]');
 const cfg={today:'2026-12-04',accounts:[{id:'card',name:'測試卡'},{id:'cash',name:'現金'},{id:'mobile',name:'Line Pay Money'}],cats:{exp:[{n:'飲食',subs:['午餐','晚餐','飲料']},{n:'交通',subs:['捷運']},{n:'其他',subs:['測試']}],inc:[{n:'收入',subs:['薪資']}]}};
 const get=(s,c={})=>JSON.parse(JSON.stringify(q(s,{...cfg,...c})));
@@ -178,4 +178,19 @@ test('緊貼的餐點、金額與帳戶正確辨識，分餐時段只在沒有�
   assert.equal(story('拉麵480測試錢包',{...opts,assumedTime:'15:10'}).rows[0].s,'');
   assert.equal(story('拉麵480測試錢包',{...opts,history:()=>({c:'其他',s:'測試'})}).rows[0].s,'測試');
   assert.equal(story('拉麵480測試錢包',{...opts,history:()=>({conflict:true})}).rows[0].c,'');
+});
+
+test('明確餐飲品牌只寫商家及金額，也能建議餐別，不捏造品項',()=>{
+  const opts={...cfg,assumedTime:'19:40'};
+  const r=story('繼光香香雞160測試卡',opts).rows[0];
+  assert.deepEqual([r.n,r.sh,r.amt,r.account,r.c,r.s,r.source],
+    ['繼光香香雞','繼光香香雞','160','card','飲食','晚餐','依餐飲商家與記帳時間建議']);
+  assert.equal(story('J&G Fried Chicken 160 測試卡',opts).rows[0].sh,'繼光香香雞');
+  assert.equal(story('午餐繼光香香雞160測試卡',opts).rows[0].s,'午餐');
+  assert.equal(story('繼光香香雞買炸雞160測試卡',opts).rows[0].n,'炸雞');
+  assert.equal(story('繼光香香雞買提袋2元測試卡',opts).rows[0].c,'');
+  assert.equal(story('全家160測試卡',opts).rows[0].c,'');
+  assert.equal(story('繼光香香雞160測試卡',{...opts,assumedTime:'15:10'}).rows[0].s,'');
+  assert.equal(story('繼光香香雞160測試卡',{...opts,history:()=>({c:'其他',s:'測試'})}).rows[0].s,'測試');
+  assert.equal(story('繼光香香雞160測試卡',{...opts,history:()=>({conflict:true})}).rows[0].c,'');
 });
