@@ -1397,7 +1397,11 @@ def flow_position_and_reading(a):
     middle=a.page.evaluate('window.scrollY')
     a.tap('.tbl [data-act="stat-goto"]')
     assert a.page.evaluate("S.stat.mode!=='M'")
-    expect(a.q('#main header [data-act="back"]')).to_have_text('上層')
+    back=a.q('#main header [data-act="back"]')
+    expect(back).to_have_text('')
+    expect(back).to_have_attribute('aria-label','返回上一層統計')
+    assert back.bounding_box()['width']>=44 and back.bounding_box()['height']>=44
+    expect(back.locator('svg')).to_be_visible()
     a.tap('#main [data-act="back"]')
     assert a.page.evaluate("S.stat.mode==='M'&&S.stat.drill!==null")
     assert abs(a.page.evaluate('window.scrollY')-middle)<=5

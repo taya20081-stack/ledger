@@ -1011,8 +1011,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 .record-meta-pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 12px;align-items:start;text-wrap:pretty}
 .record-meta-pairs>span{min-width:0;overflow-wrap:anywhere;line-height:1.4}
 .record-meta-pairs>span:last-child:nth-child(odd){grid-column:1/-1}
-.stat-trail-back{gap:4px;min-width:58px;white-space:nowrap;padding-inline:5px}
-.stat-trail-back>span{font-size:var(--fs-xs);color:var(--ink)}
+.stat-trail-back{width:44px;height:44px}
 .stat-select-trigger,.design-search-select{flex:none;min-height:44px;white-space:nowrap}
 .stat-select-trigger[aria-pressed="true"],.design-search-select[aria-pressed="true"]{color:var(--accent-t);border-color:currentColor}
 .search-filters{border:1px solid var(--rule);border-radius:var(--r-md);background:var(--paper)}
@@ -2717,7 +2716,7 @@ function render(keepScroll){
   const main=$('#main');
   main.className='shell'+(pg.cls?' '+pg.cls:'')+(pg.footer?' has-save-bar':'');
   const statBack=!top&&S.view==='stats'&&statTrail.length;
-  main.innerHTML=`<header class="top">${back?`<button class="ibtn${statBack?' stat-trail-back':''}" data-act="back" aria-label="${statBack?'返回上一層統計':'返回'}">${IC.back}${statBack?'<span>上層</span>':''}</button>`:''}${pg.head}</header>${pg.body}${pg.footer?saveBar(pg.footer,'page-save-bar'):''}`;
+  main.innerHTML=`<header class="top">${back?`<button class="ibtn${statBack?' stat-trail-back':''}" data-act="back" aria-label="${statBack?'返回上一層統計':'返回'}">${IC.back}</button>`:''}${pg.head}</header>${pg.body}${pg.footer?saveBar(pg.footer,'page-save-bar'):''}`;
   if(pg.footer)positionPageSaveBar();
   if(top?.p==='search')updateSearchSelection();
   document.querySelectorAll('.tab[data-v]').forEach(b=>{
