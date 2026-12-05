@@ -1897,6 +1897,45 @@ def quick_prefills_closest_category(a):
     a.mark('預選最接近分類，缺帳戶不猜，低把握暫放其他並可重選')
 
 
+def bright_report_ring(a):
+    a.page.evaluate("""()=>{
+      const sample=S.byId.get('單筆');
+      S.recs=[
+        ...[['投資',3698],['飲食',596],['居家',421],['娛樂',155]].map(([c,m],i)=>
+          ({...sample,id:'sample-circle'+i,c,s:'',m:-m,n:'圖表測試',o:i}))
+      ];
+      S.byId=new Map(S.recs.map(r=>[r.id,r]));
+      recompute();Object.assign(S.stat,{kind:'exp',mode:'W',dim:'cat',anchor:TODAY(),drill:null});render();
+    }""")
+    a.view('stats')
+    svg=a.q('.stat-distribution svg.spread-donut')
+    expect(svg.locator('.dct')).to_have_text('4,870')
+    screenshot=os.getenv('LEDGER_BRIGHT_RING_SCREENSHOT')
+    if screenshot:
+        a.open_legend()
+        a.q('#main').screenshot(path=screenshot,animations='disabled')
+    expect(svg).to_have_class(re.compile('report-ring'))
+    expect(svg.locator('.dl[data-l]')).not_to_have_count(0)
+    expect(svg.locator('.ring-percent')).not_to_have_count(0)
+    assert svg.evaluate("""svg=>{
+      const vb=svg.viewBox.baseVal;
+      const labels=[...svg.querySelectorAll('text[data-l], text[data-pct-for]')];
+      const boxes=labels.map(t=>t.getBBox());
+      const overlap=boxes.some((b,i)=>boxes.slice(i+1).some(c=>b.x<c.x+c.width&&c.x<b.x+b.width&&b.y<c.y+c.height&&c.y<b.y+b.height));
+      return !overlap && boxes.every(b=>b.x>=0&&b.y>=0&&b.x+b.width<=vb.width&&b.y+b.height<=vb.height) &&
+        +svg.querySelector('.donut-rim').getAttribute('r')>60 &&
+        [...svg.querySelectorAll('circle.dh')].every(e=>e.style.getPropertyValue('--seg').includes('--stat-c'));
+    }""")
+    a.open_legend()
+    a.tap('.stat-distribution .lgdet [data-act="stat-drill"][data-v="投資"]')
+    expect(a.q('#main h1')).to_have_text('投資')
+    a.tap('#main .top [data-act="back"]')
+    expect(a.q('#main h1')).to_have_text('統計')
+    a.page.evaluate("S.settings.theme='dark';applyTheme();render()")
+    assert a.q('.stat-distribution .report-ring .dh').first.evaluate("el=>el.style.getPropertyValue('--seg').startsWith('var(--c')")
+    a.mark('圓環總額、環內外標籤均無重疊；下鑽返回、深色圖例維持可用')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1906,7 +1945,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
