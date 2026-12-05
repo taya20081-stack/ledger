@@ -1020,7 +1020,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.26';
+window.APP_VER='v5.0.27';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -6062,10 +6062,12 @@ function ruleTag(r){const m=/^(.+)_(\d+)_\d+$/.exec(r.id);if(m){const ru=S.rules
   if(r.g){const ru=S.rules.find(x=>x.id===r.g&&x.fq==='I');if(ru&&r.t!=='利息'){const gs=(D.groups.get(r.g)||[]).filter(x=>x.t===r.t).sort((a,b)=>a.dt<b.dt?-1:1);const i=gs.findIndex(x=>x.id===r.id);if(i>=0)return`分期 #${i+1+(ru.off||0)} / ${ru.n}`}}
   return''}
 const aggTxt=(arr,unit)=>{const u=[...new Set(arr.filter(Boolean))];return u.length>1?u.length+' 個'+unit:(u[0]||'')};
-function receiptProjectText(rows){
+function receiptProjectText(rows,labelSingle=false){
   // 有指定與未指定的分項並存時，未指定本身算一組。
   const projects=new Set(rows.map(row=>row.p||''));
-  return projects.size>1?projects.size+' 個專案':(projects.values().next().value||'');
+  if(projects.size>1)return projects.size+' 個專案';
+  const name=projects.values().next().value||'';
+  return name&&labelSingle?'專案 '+name:name;
 }
 const projPill=t=>t?`<span class="ppill">${esc(t)}</span>`:'';
 function homeRow(r,noShop,allowSearchSelection=true){
@@ -6160,12 +6162,12 @@ function homeScanRow(r,rows=null,key=''){
   const amount=group?receiptAmountText(groupAmount,true):money(value,from,true);
   const acct=group?aggTxt(rows.map(x=>D.acct.get(x.a)?.name||''),'帳戶'):D.acct.get(r.a)?.name||'';
   const shop=group?aggTxt(rows.map(x=>x.sh),'商家'):r.sh||'';
-  const project=group?receiptProjectText(rows):r.p||'';
+  const project=group?receiptProjectText(rows,true):r.p?'專案 '+r.p:'';
   const future=r.dt>TODAY(),rule=ruleTag(r);
   const icon=group&&new Set(rows.map(x=>x.c)).size>1?'<span class="hb" style="--bc:#6BD66B">📁</span>':hbadge(group?rows.reduce((a,b)=>Math.abs(raw(a))>=Math.abs(raw(b))?a:b):r);
   const meta=[
     ['home-scan-account',acct],['home-scan-shop',shop&&shop!==name&&!(group&&name==='多類別')?shop:''],
-    ['home-scan-extra',project?'專案 '+project:''],['home-scan-extra',rule],
+    ['home-scan-extra',project],['home-scan-extra',rule],
     ['home-scan-extra',!group&&from!=='TWD'?'≈ '+money(Math.round(Math.abs(val(r))*rateOf(curOf(r))),'TWD'):'']
   ].filter(([,v])=>v);
   return '<button type="button" class="row hrow home-scan'+(group?' grpr':'')+(future?' future':'')+'" data-act="'+(group?'grp-toggle':'edit-rec')+'" '+(group?'data-g="'+esc(key)+'"':'data-id="'+esc(r.id)+'"')+'>'+icon+

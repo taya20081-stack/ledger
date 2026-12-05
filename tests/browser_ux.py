@@ -1705,6 +1705,34 @@ def multi_merchant_title(a):
     a.mark('單一商家與自訂群組名稱維持原樣')
 
 
+def home_project_count_label(a):
+    label = '.home-recon [data-g$="test-group"] .home-scan-extra'
+    group = '.home-recon [data-g$="test-group"]'
+    a.page.evaluate("""()=>{
+      S.byId.get('分項甲').p='示範甲';
+      S.byId.get('分項乙').p='示範乙';
+      recompute();render();
+    }""")
+    expect(a.q(label)).to_have_text('2 個專案')
+    expect(a.q(group)).not_to_contain_text('專案 2 個專案')
+    if os.environ.get('LEDGER_PROJECT_COUNT_SCREENSHOT'):
+        a.page.screenshot(path=os.environ['LEDGER_PROJECT_COUNT_SCREENSHOT'])
+    a.page.evaluate("""()=>{
+      S.byId.get('分項乙').p='';recompute();render();
+    }""")
+    expect(a.q(label)).to_have_text('2 個專案')
+    a.page.evaluate("""()=>{
+      S.byId.get('分項乙').p='示範甲';recompute();render();
+    }""")
+    expect(a.q(label)).to_have_text('專案 示範甲')
+    expect(a.q('.home-recon [data-id="單筆"] .home-scan-extra')).to_have_text('專案 測試專案')
+    a.page.evaluate("""()=>{
+      S.byId.get('分項甲').p='';S.byId.get('分項乙').p='';recompute();render();
+    }""")
+    expect(a.q(label)).to_have_count(0)
+    a.mark('首頁多專案只留個數，單一專案及未指定的顯示規則不變')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1714,7 +1742,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
