@@ -502,10 +502,10 @@ h1{font-weight:700}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow .s{grid-area:2/2/3/4;min-width:0;line-height:18px}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow>.amt>.num{width:calc(7ch + 1.1em);text-align:right;line-height:22px}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels{display:flex;align-items:center;gap:4px;grid-area:2/2/3/4;justify-self:end;max-width:100%;min-width:0}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.s) .hlabels{max-width:66%}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.hlabels) .s{max-width:32%}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels>small{overflow:hidden;text-overflow:ellipsis}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels>.pills{flex-wrap:nowrap;min-width:0}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.s) .hlabels:where(:not(.summary-meta>*)){max-width:66%}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.hlabels) :where(:not(.summary-meta>.s)).s{max-width:32%}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels:where(:not(.summary-meta>*))>small{overflow:hidden;text-overflow:ellipsis}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels:where(:not(.summary-meta>*))>.pills{flex-wrap:nowrap;min-width:0}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels>.pills>*{min-width:0}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow>.trl{grid-row:2;flex-wrap:nowrap;margin-top:0}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow>.trl .apill{min-width:0;overflow:hidden}
@@ -515,8 +515,8 @@ h1{font-weight:700}
 /* 副標最多兩行：長副標（商家・專案…）折行而不是只剩「…」；列高只在真的折成兩行時增加，其餘維持原高度 */
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow{height:auto;min-height:var(--row-height,var(--home-row-height));grid-template-rows:22px auto}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow .s{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.s) .hlabels{max-width:60%}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.hlabels) .s{max-width:38%}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.s) .hlabels:where(:not(.summary-meta>*)){max-width:60%}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.hlabels) :where(:not(.summary-meta>.s)).s{max-width:38%}
 /* 計算機鍵盤 */
 .calc{position:fixed;left:0;right:0;bottom:0;z-index:500;background:var(--paper2);border-top:1px solid var(--rule);padding:8px 8px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(0,0,0,.08)}
 .calc-pv{font:600 var(--fs-lg)/1.3 var(--num,inherit);text-align:right;padding:4px 10px 8px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
@@ -767,6 +767,15 @@ details.grp>summary{list-style:none;cursor:pointer}details.grp>summary::-webkit-
 .summary-info dl{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--rule)}
 .summary-info dt{font-size:var(--fs-xs);color:var(--muted)}.summary-info dd{margin:0;font-size:var(--fs-sm);overflow-wrap:anywhere}
 .summary-items.hlist{margin:10px 0 0;padding:4px 12px}
+/* 商家按內容占寬；空間不足時優先換行，不截斷專案或帳戶。 */
+.summary-items>.hrow>.summary-meta{display:flex;grid-area:2/2/3/4;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.summary-items>.hrow:has(>.summary-meta)>.hb{grid-row:1/3;align-self:center}
+.summary-items>.hrow>.summary-meta>.s{display:block;max-width:100%;overflow:visible;flex:none}
+.summary-items>.hrow>.summary-meta>.hlabels{margin-inline-start:auto;flex:none;flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+.summary-items>.hrow>.summary-meta>.hlabels>.pills{flex:none;flex-wrap:wrap;align-items:center}
+.summary-items>.hrow>.summary-meta>.hlabels>small,
+.summary-items>.hrow>.summary-meta .pills>:is(.ppill,.apill){flex:none;max-width:100%;white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip}
+
 /* ===== v2.0.134 介面整理 ===== */
 .sheet.ed .mgrid.edit-fields{grid-auto-rows:1fr}
 #gl-error:empty{display:none}
@@ -1025,7 +1034,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.28';
+window.APP_VER='v5.0.30';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2851,16 +2860,17 @@ function compactAccountField({id,classes,label,selected,empty='選擇帳戶',att
     </button><select hidden id="${id}" ${attrs} aria-label="${esc(label)}">${options}</select></div>`;
 }
 function openAccountPicker(button){
+  const category=button.dataset.choice==='quick-category',title=category?'選擇分類':'選擇帳戶';
   const select=button.nextElementSibling;
   if(!select?.options||$('#account-picker[open]'))return;
   dismissCalculator();
   const picker=document.createElement('dialog');picker.className='account-picker';picker.id='account-picker';
   picker.setAttribute('aria-labelledby','account-picker-title');
   const options=Array.from(select.options);
-  picker.innerHTML=`<div class="account-picker-head"><h2 id="account-picker-title">選擇帳戶</h2><button type="button" class="ibtn" data-act="account-picker-close" aria-label="關閉">${IC.x}</button></div>
+  picker.innerHTML=`<div class="account-picker-head"><h2 id="account-picker-title">${title}</h2><button type="button" class="ibtn" data-act="account-picker-close" aria-label="關閉">${IC.x}</button></div>
     <div class="account-picker-list">${options.map((option,i)=>{
       const chosen=i===select.selectedIndex;
-      return `<button type="button" class="account-option" data-option="${i}" aria-pressed="${chosen}" ${chosen?'autofocus':''}><span class="account-list-icon" aria-hidden="true">${accountIcon(D.acct.get(option.value),true)}</span><span class="account-choice-name">${esc(option.text)}</span>${chosen?'<span aria-hidden="true">✓</span>':''}</button>`;
+      return `<button type="button" class="account-option" data-option="${i}" aria-pressed="${chosen}" ${chosen?'autofocus':''}>${category?'':`<span class="account-list-icon" aria-hidden="true">${accountIcon(D.acct.get(option.value),true)}</span>`}<span class="account-choice-name">${esc(option.text)}</span>${chosen?'<span aria-hidden="true">✓</span>':''}</button>`;
     }).join('')}</div>`;
   picker.addEventListener('click',event=>{
     const option=event.target.closest('button[data-option]');
@@ -2872,7 +2882,8 @@ function openAccountPicker(button){
     if(label){
       const value=options[index].text;
       label.textContent=value;
-      button.querySelector('.account-list-icon').innerHTML=accountIcon(D.acct.get(options[index].value),true);
+      const icon=button.querySelector('.account-list-icon');
+      if(icon)icon.innerHTML=accountIcon(D.acct.get(options[index].value),true);
       button.setAttribute('aria-label',select.getAttribute('aria-label')+'：'+value);
     }
     select.selectedIndex=index;
@@ -6075,7 +6086,7 @@ function receiptProjectText(rows,homeLabel=false){
   return name&&homeLabel?'專案 '+name:name;
 }
 const projPill=t=>t?`<span class="ppill">${esc(t)}</span>`:'';
-function homeRow(r,noShop,allowSearchSelection=true){
+function homeRow(r,noShop,allowSearchSelection=true,fullDetailNames=false){
   const td=TODAY();const cur=r.cu||curOf(r);const v=raw(r);const isTr=r.t==='轉出'||r.t==='轉入';const a=D.acct.get(r.a);
   let amt,acct=a?a.name:'';
   if(isTr){const o=r.t==='轉出'?r:partner(r)||r;const p=partner(o);amt=`<span class="num">${money(Math.abs(o.m),curOf(o))}</span>`;acct=D.acct.get(o.a)?.name||acct;
@@ -6087,7 +6098,11 @@ function homeRow(r,noShop,allowSearchSelection=true){
   if(r.sh&&!noShop&&!isTr)sub.push(r.sh);const shop='';
   const conv=cur!=='TWD'&&!isTr?`<small class="num">≈ ${money(Math.round(Math.abs(val(r))*rateOf(curOf(r))),'TWD')}</small>`:'';
   const fut=r.dt>td,selecting=allowSearchSelection&&S.search.selMode,sel=selecting&&S.search.sel.has(r.id);
-  return`<button class="row hrow${fut?' future':''}${sel?' sel':''}" data-act="${selecting?'sel-toggle':'edit-rec'}" data-id="${r.id}">${hbadge(r)}<div style="min-width:0"><div class="t">${esc(noShop?((r.n&&(r.rv===1||r.n!==noShop)?r.n:'')||r.s||r.c||titleOf(r)):titleOf(r))}</div>${sub.length||fut?`<div class="s">${fut?'<span class="pill warn" style="margin:0 6px 0 0">未入帳</span>':''}${esc(sub.join('・'))}</div>`:''}${shop?`<div class="s shp">🏪 ${esc(shop)}</div>`:''}</div><div class="amt">${amt}${conv||acct||(!isTr&&r.p)?`<span class="hlabels">${conv}${(acct||(!isTr&&r.p))?`<span class="pills">${isTr?'':projPill(r.p)}${acct?`<span class="apill">${esc(acct)}</span>`:''}</span>`:''}</span>`:''}</div>${trl}</button>`;
+  const subtitleTag=fullDetailNames&&!isTr?'span':'div';
+  const subtitle=(sub.length||fut?`<${subtitleTag} class="s">${fut?'<span class="pill warn" style="margin:0 6px 0 0">未入帳</span>':''}${esc(sub.join('・'))}</${subtitleTag}>`:'')+(shop?`<div class="s shp">🏪 ${esc(shop)}</div>`:'');
+  const labels=conv||acct||(!isTr&&r.p)?`<span class="hlabels">${conv}${(acct||(!isTr&&r.p))?`<span class="pills">${isTr?'':projPill(r.p)}${acct?`<span class="apill">${esc(acct)}</span>`:''}</span>`:''}</span>`:'';
+  const fullMeta=fullDetailNames&&!isTr&&(subtitle||labels)?`<span class="summary-meta">${subtitle}${labels}</span>`:'';
+  return`<button class="row hrow${fut?' future':''}${sel?' sel':''}" data-act="${selecting?'sel-toggle':'edit-rec'}" data-id="${r.id}">${hbadge(r)}<div style="min-width:0"><div class="t">${esc(noShop?((r.n&&(r.rv===1||r.n!==noShop)?r.n:'')||r.s||r.c||titleOf(r)):titleOf(r))}</div>${fullMeta?'':subtitle}</div><div class="amt">${amt}${fullMeta?'':labels}</div>${trl}${fullMeta}</button>`;
 }
 function calCells(){
   const ym=S.month;const[y,m]=ym.split('-').map(Number);const first=ym+'-01';
@@ -6238,7 +6253,7 @@ function openGroupSummary(key,statDetail=$('#sheet')?.statDetail,origin,restorin
     ${action('delete','刪除整筆',IC.trash)}${action('copy','複製',IC.copy)}${action('edit','編輯',IC.edit)}</div></header>
     <div class="summary-info"><div class="summary-total"><b>${esc(title)}</b><b class="num">${esc(receiptAmountText(amount,true))}</b></div>
     <dl>${fields.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value||'—')}</dd></div>`).join('')}</dl></div></section>
-    <div class="summary-items hlist">${rows.map(r=>homeRow(r,'',!statDetail)).join('')}</div>`,{restore:restoring,onClose:()=>{if(statDetail)returnToStatDetail(statDetail);else restorePageOrigin(origin?.from)}});
+    <div class="summary-items hlist">${rows.map(r=>homeRow(r,'',!statDetail,true)).join('')}</div>`,{restore:restoring,onClose:()=>{if(statDetail)returnToStatDetail(statDetail);else restorePageOrigin(origin?.from)}});
   const sheet=$('#sheet');sheet.classList.add('group-summary');sheet.groupOrigin={key,from:origin?.from};if(statDetail)sheet.statDetail={...statDetail};
 }
 function setDay(d){S.day=d;S.month=d.slice(0,7);S.search.selMode=false;S.search.sel.clear();render(true)}
@@ -7536,6 +7551,12 @@ const QUICK_HINTS=[
   [/捷運|公車|火車|高鐵|計程車|停車|加油/,'交通',''],
   [/便當|牛肉麵|咖哩飯|水餃|丼飯|麵包|火鍋|炒飯|拉麵|牛排/,'飲食','']
 ];
+const QUICK_MEAL=/便當|牛肉麵|咖哩飯|水餃|丼飯|火鍋|炒飯|拉麵|牛排/u;
+function quickMealPeriod(time){
+  if(!/^\d{2}:\d{2}$/u.test(time||''))return '';
+  const h=+time.slice(0,2);
+  return h>=5&&h<10?'早餐':h>=11&&h<15?'午餐':h>=17&&h<21?'晚餐':'';
+}
 const QUICK_REL=/^(?:我\s*)?(今天|昨天|前天|明天|([一二兩三四五六七八九十\d]{1,3})\s*天前)\s*(?:的\s*)?/u;
 const QUICK_CLOCK=/^(?:的\s*)?(凌晨|早上|上午|中午|下午|傍晚|晚上)?\s*(\d{1,2})\s*(?:點|时|時)(?:\s*(半)|\s*(\d{1,2})\s*分)?(?:\s*的)?/u;
 function quickNumber(n){
@@ -7594,7 +7615,7 @@ function quickChineseMoney(n){
   }
   return total+(pending===null?0:pending*(zero||last===10000?1:Math.max(1,last/10)));
 }
-function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},today='',history=()=>null,merchants=[],projects=[],partial=false}={}){
+function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},today='',assumedTime='',history=()=>null,merchants=[],projects=[],partial=false}={}){
   let src=String(input??'').normalize('NFKC').trim();
   const error=msg=>({error:msg});
   if(!src||src.length>140)return error('請輸入一筆、140 字以內。');
@@ -7778,8 +7799,10 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
     }
     if(!cat&&!seen?.conflict&&kind==='exp'){
       for(const [re,c,s] of QUICK_HINTS)if(re.test(n)){
+        const meal=c==='飲食'&&!s&&QUICK_MEAL.test(n)&&!timeOptions.length?quickMealPeriod(tm||assumedTime):'';
+        const mealCat=meal&&choose(c,meal);
         const sub=s||(c==='交通'?(n.match(re)||[])[0]:'');
-        cat=choose(c,sub)||choose(c);if(cat){source='依品項建議';break;}
+        cat=mealCat||choose(c,sub)||choose(c);if(cat){source=mealCat?'依記帳時間建議':'依品項建議';break;}
       }
     }
   }
@@ -7922,8 +7945,8 @@ function renderQuickEditor(sh,state){
   form.onsubmit=e=>{
     e.preventDefault();if(state.composing||state.cursor>0||state.active!=null||state.saving)return;
     state.text=inp.value;state.reviewDuplicate=null;
-    state.result=parseQuickStory(state.text,{kind:EF.kind,accounts:S.accts,cats:S.cats,today:TODAY(),history:quickHistory,merchants:[...shopIndex().keys()],projects:D.projs});
     state.originalDate=EF.dt;state.originalTime=EF.tm;state.originalAccount=EF._quickAcct?EF.a:'';
+    state.result=parseQuickStory(state.text,{kind:EF.kind,accounts:S.accts,cats:S.cats,today:TODAY(),assumedTime:state.originalTime,history:quickHistory,merchants:[...shopIndex().keys()],projects:D.projs});
     inp.blur();drawQuickResult(state);
   };
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!state.composing){e.preventDefault();form.requestSubmit();}});
@@ -7993,7 +8016,6 @@ function quickReviewChoice(e){
     r.s||='';r.source=r.c?'已手動選擇':'';
   }
   st.reviewDuplicate=null;drawQuickResult(st);
-  if(field==='cat')$('#quick-result [data-quick-review="cat"]')?.focus({preventScroll:true});
 }
 function drawQuickResult(state){
   const box=$('#quick-result'),wrap=$('#quick-apply-wrap'),inp=$('#quick-input'),res=state.result;
@@ -8027,7 +8049,8 @@ function drawQuickResult(state){
       const field=compactAccountField({id:'quick-review-account',classes:'in',label:k,selected:a?.id||'',empty:'請選擇',attrs:'data-quick-review="a"',options:'<option value="">請選擇</option>'+acctOptions(a?.id||'')});
       return '<div class="quick-inline"><dt>'+k+'</dt><dd>'+field+'</dd></div>';
     }
-    return '<div class="quick-inline"><dt>'+k+'</dt><dd><select class="in"'+label+'><option value="">請選擇</option>'+quickReviewCatOptions(r)+'</select></dd></div>';
+    const choice=v||'請選擇';
+    return `<div class="quick-inline"><dt>${k}</dt><dd><div class="account-select"><button type="button" class="in account-trigger" data-act="account-picker" data-choice="quick-category" aria-haspopup="dialog" aria-label="分類：${esc(choice)}"><span class="account-choice-label"><span class="account-choice-name">${esc(choice)}</span><span aria-hidden="true">⌄</span></span></button><select hidden id="quick-review-cat"${label}><option value="">請選擇</option>${quickReviewCatOptions(r)}</select></div></dd></div>`;
   };
   box.innerHTML='<div class="quick-preview"><h3>第 '+(state.cursor+1)+' / '+res.rows.length+' 筆</h3><dl class="quick-review-dl">'+rows.map(([k,v])=>inline(k,v)).join('')+'</dl>'+(r.source?'<p class="quick-source">'+esc(r.source==='文字分類'?'分類：原句已寫明':r.source)+'</p>':'')+(msg.length?'<p class="quick-error">'+esc(msg.join('。'))+'</p>':'')+'</div>'+
     (!r.account&&r.accountChoices?.length?'<div class="quick-account-choices"><p class="quick-privacy">可能的帳戶</p>'+r.accountChoices.map(a=>'<button type="button" class="btn" data-act="quick-account" data-a="'+esc(a.id)+'">'+esc(a.label)+'</button>').join('')+'</div>':'')+
