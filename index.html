@@ -1020,7 +1020,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.25';
+window.APP_VER='v5.0.26';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1880,8 +1880,8 @@ async function importJSON(mode){
    一次 batch 同時寫入所有塊、刪除多出來的舊塊、更新 bkmeta：全部成功才換新，失敗時雲端仍是上一份完整備份，永遠只有一份。
    機器人規則只開放 kv 的 botinfo／notify，讀不到 bkmeta 與 backup 集合。
    還原：下載→比對 SHA-256→先把目前資料壓縮存到本機 kv「prerestore」→以備份取代→核對總資產與筆數，不一致就自動退回。 */
-const BK_COL='backup',BK_META='bkmeta',BK_PRE='prerestore',BK_CHUNK=900000,BK_AUTO_HOURS=12,BK_AUTO_MS=BK_AUTO_HOURS*3600e3;
-const BK={busy:false,err:null,warn:'',pre:undefined,t:0};
+const BK_COL='backup',BK_META='bkmeta',BK_PRE='prerestore',BK_CHUNK=900000,BK_AUTO_MS=12*3600e3,BK_TAIPEI_OFFSET=8*3600e3;
+const BK={busy:false,err:null,warn:'',pre:undefined,t:0,autoUid:'',autoChecked:-1};
 const bkWhen=u=>new Date(u).toLocaleString('zh-TW',{hour12:false});
 async function sha256Hex(str){const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
 async function gzipPipe(u8,zip){const cs=zip?new CompressionStream('gzip'):new DecompressionStream('gzip');return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(cs)).arrayBuffer())}
@@ -1977,7 +1977,7 @@ function bkErrMsg(e){const c=e&&e.code||'';return c==='permission-denied'?'沒�
 function bkRefresh(){const top=S.stack[S.stack.length-1];if(top&&top.p==='backup'||S.view==='more'&&!top||S.view==='home'&&!top)scheduleRender()}
 function bkSub(){if(BK.busy)return'雲端備份中…';if(synced()&&BK.err)return'雲端備份失敗：'+BK.err.msg;const m=synced()&&Cloud.bkMeta;return'上次備份：'+(m&&m.u?bkWhen(m.u):S.settings.lastBackup?bkWhen(S.settings.lastBackup):'從未備份')}
 const bkTimeout=(p,ms)=>{let t;return Promise.race([p,new Promise((_,rej)=>{t=setTimeout(()=>rej({code:'timeout'}),ms)})]).finally(()=>clearTimeout(t))};
-async function cloudBackup(auto){
+async function cloudBackup(auto,slot=null){
   if(BK.busy)return false;
   if(!synced()){if(!auto)toast('登入雲端同步後才能備份到雲端');return false}
   if(Cloud.localReadError||Cloud.localReceiveBusy){if(!auto)toast('請等同步資料存到此裝置後再備份');return false}
@@ -1986,6 +1986,7 @@ async function cloudBackup(auto){
   try{
     const kv=Cloud.base().collection('kv'),col=Cloud.base().collection(BK_COL);
     const ms=await bkTimeout(kv.doc(BK_META).get({source:'server'}),20000);const old=ms.exists?ms.data():null;
+    if(auto&&slot!==null&&old?.u>=slot){Cloud.bkMeta=old;BK.err=null;BK.warn='';return true}
     const o=backupObj(),live=D.live.length;const sig=await sha256Hex(JSON.stringify({...o,exported:0,settings:{...o.settings,lastBackup:0}}));
     if(auto&&old&&old.sig===sig){BK.err=null;Cloud.bkMeta=old;return true}
     if(auto&&old&&old.live>=50&&live<old.live*0.8){BK.warn=`目前 ${live.toLocaleString()} 筆，比上次備份少 ${(old.live-live).toLocaleString()} 筆，未自動覆蓋。確認無誤請按「立即備份」。`;return false}
@@ -2002,8 +2003,29 @@ async function cloudBackup(auto){
   }catch(e){BK.err={at:Date.now(),msg:bkErrMsg(e)};toast('雲端備份失敗：'+BK.err.msg);return false}
   finally{BK.busy=false;bkRefresh()}
 }
-function bkAutoSoon(){clearTimeout(BK.t);BK.t=setTimeout(()=>{const m=Cloud.bkMeta;if(document.visibilityState!=='visible'||!synced()||Cloud.state!=='ok'||!Cloud.online)return;if(m&&m.u&&Date.now()-m.u<BK_AUTO_MS&&!BK.err)return;cloudBackup(true)},20000)}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.ready)bkAutoSoon()});
+// Taipei civil time has a fixed UTC+08 offset. Slot starts are 00:00 and 12:00.
+const bkSlot=at=>Math.floor((at+BK_TAIPEI_OFFSET)/BK_AUTO_MS)*BK_AUTO_MS-BK_TAIPEI_OFFSET;
+const bkAutoReady=()=>document.visibilityState==='visible'&&synced()&&Cloud.state==='ok'&&Cloud.online;
+const bkSlotDone=(uid,slot)=>Cloud.bkMeta?.u>=slot||(BK.autoUid===uid&&BK.autoChecked>=slot);
+function bkAutoSoon(wait=20000){
+  clearTimeout(BK.t);
+  if(!bkAutoReady())return;
+  const now=Date.now(),slot=bkSlot(now),uid=Cloud.user.uid,next=slot+BK_AUTO_MS;
+  const runAt=bkSlotDone(uid,slot)?next:Math.min(next,now+wait);
+  BK.t=setTimeout(async()=>{
+    if(!bkAutoReady()||Cloud.user.uid!==uid)return;
+    const active=bkSlot(Date.now());
+    if(bkSlotDone(uid,active)){bkAutoSoon();return}
+    if(await cloudBackup(true,active)){
+      BK.autoUid=uid;BK.autoChecked=active;
+      bkAutoSoon();
+    }else if(bkAutoReady()&&Cloud.user.uid===uid){
+      // Failed or blocked: retry without committing an incomplete backup.
+      bkAutoSoon(300000);
+    }
+  },Math.max(1,runAt-now));
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')clearTimeout(BK.t);else if(S.ready)bkAutoSoon()});
 async function bkLoadPre(){if(BK.pre!==undefined)return;try{BK.pre=DB.mem?null:(await DB.getKV(BK_PRE))||null}catch(e){BK.pre=null}bkRefresh()}
 async function cloudRestore(){
   if(!synced()||!Cloud.online)return toast('需要連上網路並登入雲端同步才能還原');
@@ -2660,7 +2682,6 @@ function pageBackup(){
   const bk=S.settings.lastBackup?new Date(S.settings.lastBackup).toLocaleString('zh-TW',{hour12:false}):'從未備份';
   bkLoadPre();const m=synced()&&Cloud.bkMeta;const pre=BK.pre;
   const cloudCard=window.__ARTIFACT__?'':`<div class="card stack" style="margin-top:0"><div><h3 style="margin:0">雲端備份</h3><div class="hint backup-meta">${m&&m.u?`<span>上次：${esc(bkWhen(m.u))}</span><span>${(m.live||0).toLocaleString()} 筆</span><span>${Math.max(1,Math.round((m.gz||0)/1024)).toLocaleString()} KB</span>`:'尚未備份'}</div></div>
-  <div class="hint">${synced()?`滿 ${BK_AUTO_HOURS} 小時後，開啟 App 自動備份。`:'登入雲端同步後會自動備份到雲端。'}</div>
   ${synced()&&BK.err?`<div class="note alert"><div class="grow">雲端備份失敗：${esc(BK.err.msg)}（${esc(bkWhen(BK.err.at))}）。雲端仍保留上一份備份。</div></div>`:''}${synced()&&BK.warn?`<div class="note alert"><div class="grow">${esc(BK.warn)}</div></div>`:''}
   ${synced()?`<div class="btns fill"><button class="btn pri" data-act="bk-now"${BK.busy?' disabled':''}>${BK.busy?'備份中…':'立即備份'}</button><button class="btn" data-act="bk-restore"${BK.busy||!(m&&m.n)?' disabled':''}>從雲端還原</button></div>`:''}${pre&&pre.at?`<button class="btn" data-act="bk-undo">回到還原前（${esc(bkWhen(pre.at))}）</button>`:''}</div>`;
   return{back:1,head:`<h1>備份與同步</h1>`,body:`${cloudCard}${window.__ARTIFACT__?`<div class="card stack" style="margin-top:0"><h3 style="margin:0">備份檔（JSON）<small>上次：${bk}</small></h3><div class="hint">包含所有記錄、帳戶、分類、預算、週期、範本與匯率。手機與公司電腦之間用這個檔案同步。</div>
@@ -3637,7 +3658,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
       await localStartup;
       this.auth.onAuthStateChanged(u=>{this.user=u;if(u)this.start();else{this.stop();this.state='signedout';refreshCloudUI()}});
     }catch(e){this.state='error';this.err=String(e.message||e);refreshCloudUI()}
-    addEventListener('online',()=>{this.online=true;refreshCloudUI();this.refreshRecent()});addEventListener('offline',()=>{this.online=false;refreshCloudUI()});
+    addEventListener('online',()=>{this.online=true;refreshCloudUI();this.refreshRecent();bkAutoSoon()});addEventListener('offline',()=>{this.online=false;clearTimeout(BK.t);refreshCloudUI()});
   },
   base(){return this.db.collection('users').doc(this.user.uid)},
   async pollInbox(){
@@ -6143,7 +6164,7 @@ function homeScanRow(r,rows=null,key=''){
   const future=r.dt>TODAY(),rule=ruleTag(r);
   const icon=group&&new Set(rows.map(x=>x.c)).size>1?'<span class="hb" style="--bc:#6BD66B">📁</span>':hbadge(group?rows.reduce((a,b)=>Math.abs(raw(a))>=Math.abs(raw(b))?a:b):r);
   const meta=[
-    ['home-scan-account',acct],['home-scan-shop',shop&&shop!==name?shop:''],
+    ['home-scan-account',acct],['home-scan-shop',shop&&shop!==name&&!(group&&name==='多類別')?shop:''],
     ['home-scan-extra',project?'專案 '+project:''],['home-scan-extra',rule],
     ['home-scan-extra',!group&&from!=='TWD'?'≈ '+money(Math.round(Math.abs(val(r))*rateOf(curOf(r))),'TWD'):'']
   ].filter(([,v])=>v);
@@ -6189,7 +6210,8 @@ function receiptRow(ch,key,allowSearchSelection=true){
   const label=grpTitle(ch),tag=ruleTag(r);
   return `<button class="row hrow grpr${sel?' sel':''}" data-act="grp-toggle" data-g="${esc(key)}">${new Set(ch.map(x=>x.c)).size>1?'<span class="hb" style="--bc:#6BD66B">📁</span>':hbadge(big)}<div style="min-width:0"><div class="t">${esc(label)}</div>${tag?`<div class="s">${esc(tag)}</div>`:''}</div><div class="amt"><span class="num ${amount.net<0?'neg':amount.net>0?'pos':''}">${esc(receiptAmountText(amount))}</span>${(pjt||acn)?`<span class="hlabels"><span class="pills">${projPill(pjt)}${acn?`<span class="apill">${esc(acn)}</span>`:''}</span></span>`:''}</div></button>`;
 }
-function grpTitle(ch){const name=ch.find(x=>x.gn)?.gn;if(name)return name;const r=ch[0],merchant=aggTxt(ch.map(x=>x.sh),'商家');if(merchant)return merchant;const ss=new Set(ch.map(x=>x.c+'・'+(x.s||'')));if(ss.size===1)return r.s||r.c;const cs=new Set(ch.map(x=>x.c));return cs.size===1?r.c:'多類別'}
+function groupTitleMerchant(rows){const shops=new Set(rows.map(r=>r.sh).filter(Boolean));return shops.size>1?'多類別':(shops.values().next().value||'')}
+function grpTitle(ch){const name=ch.find(x=>x.gn)?.gn;if(name)return name;const r=ch[0],merchant=groupTitleMerchant(ch);if(merchant)return merchant;const ss=new Set(ch.map(x=>x.c+'・'+(x.s||'')));if(ss.size===1)return r.s||r.c;const cs=new Set(ch.map(x=>x.c));return cs.size===1?r.c:'多類別'}
 function openGroupEditor(groupKey,statDetail){
   const records=grpMembers(groupKey).sort((a,b)=>(a.o||0)-(b.o||0));
   const first=records.find(r=>r.t==='支出'||r.t==='收入')||records[0];
@@ -6201,7 +6223,7 @@ function openGroupSummary(key,statDetail=$('#sheet')?.statDetail,origin,restorin
   if(!rows.length)return;
   const first=rows[0],amount=receiptAmount(rows);
   const merchant=aggTxt(rows.map(r=>r.sh),'商家');
-  const title=grpName(rows)||merchant||'多類別';
+  const title=grpName(rows)||groupTitleMerchant(rows)||'多類別';
   const fields=[['帳戶',aggTxt(rows.map(r=>D.acct.get(r.a)?.name||''),'帳戶')],['專案',receiptProjectText(rows)],
     ['商家',merchant],['類型',ruleTag(first)||'單次'],['日期',first.dt.replaceAll('-','/')],['時間',first.tm]];
   const action=(op,label,icon)=>`<button type="button" class="cbtn" data-act="summary-action" data-op="${op}" data-g="${esc(key)}" aria-label="${label}" title="${label}">${icon}</button>`;
