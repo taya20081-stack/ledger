@@ -979,7 +979,9 @@ def backup_text_layout(a):
           const r=document.createRange();r.selectNodeContents(e);
           return r.getClientRects().length===1&&r.getBoundingClientRect().right<=innerWidth;
         })""")
-        expect(a.q('.backup-meta').locator('../..')).to_contain_text('滿 12 小時')
+        expect(a.q('.backup-meta').locator('../..')).not_to_contain_text('自動備份')
+        a.visible('[data-act="bk-now"]')
+        a.visible('[data-act="bk-restore"]')
         a.mark(f'備份與同步文字不折斷：{width}px')
     if os.getenv('LEDGER_BACKUP_SCREENSHOT'):
         a.page.set_viewport_size({'width':402,'height':812})
@@ -1662,6 +1664,47 @@ def quick_account_one_tap(a):
     a.mark('信用卡重複尾字合併同一筆，快記與一般記帳各一次選定')
 
 
+
+def multi_merchant_title(a):
+    a.page.evaluate("""()=>{
+      const a=S.byId.get('分項甲'),b=S.byId.get('分項乙');
+      Object.assign(a,{sh:'範例商店甲',s:'樣本分類甲',n:''});
+      Object.assign(b,{sh:'範例商店乙',s:'樣本分類乙',n:''});
+      recompute();render();
+    }""")
+    group='.home-recon [data-act="grp-toggle"]'
+    expect(a.q(group+' .home-scan-title')).to_have_text('多類別')
+    expect(a.q(group)).not_to_contain_text('2 個商家')
+    expect(a.q(group+' .home-scan-amount')).to_have_text('-$70')
+    if os.environ.get('LEDGER_GROUP_HOME_SCREENSHOT'):
+        a.page.screenshot(path=os.environ['LEDGER_GROUP_HOME_SCREENSHOT'])
+    a.tap(group)
+    sheet='#sheet.group-summary'
+    expect(a.q(sheet+' .summary-total b').first).to_have_text('多類別')
+    expect(a.q(sheet+' dl')).to_contain_text('2 個商家')
+    for shop in ['範例商店甲','範例商店乙']:
+        expect(a.q(sheet+' .summary-items')).to_contain_text(shop)
+    a.mark('跨商家且未命名的群組，首頁與明細標題一致，保留商家和金額')
+    if os.environ.get('LEDGER_GROUP_DETAIL_SCREENSHOT'):
+        a.page.screenshot(path=os.environ['LEDGER_GROUP_DETAIL_SCREENSHOT'])
+    a.close()
+    a.page.evaluate("""()=>{
+      S.byId.get('分項乙').sh='範例商店甲';recompute();render();
+    }""")
+    expect(a.q(group+' .home-scan-title')).to_have_text('範例商店甲')
+    a.tap(group)
+    expect(a.q(sheet+' .summary-total b').first).to_have_text('範例商店甲')
+    a.close()
+    a.page.evaluate("""()=>{
+      S.byId.get('分項乙').sh='範例商店乙';
+      S.byId.get('分項甲').gn='已命名的群組';recompute();render();
+    }""")
+    expect(a.q(group+' .home-scan-title')).to_have_text('已命名的群組')
+    a.tap(group)
+    expect(a.q(sheet+' .summary-total b').first).to_have_text('已命名的群組')
+    a.mark('單一商家與自訂群組名稱維持原樣')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1671,7 +1714,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')

@@ -366,7 +366,10 @@ test('ChatGPT 收據分項共享一組、同步後維持同組、完成憑證可
   assert.match(view,/>-\$35<\/span>/);
   assert.match(view,/<span class="home-scan-title">測試商店<\/span>/);
   assert.doesNotMatch(view,/舊主項名稱|示例飲品/);
-  assert.match(renderGroups(records.map((r,i)=>({...r,sh:i===0?'另一家':r.sh}))), /2 個商家/);
+  const multiShop=renderGroups(records.map((r,i)=>({...r,sh:i===0?'另一家':r.sh})));
+  // 跨商家主標改為「多類別」；各商家仍可在群組明細找到。
+  assert.match(multiShop,/<span class="home-scan-title">多類別<\/span>/);
+  assert.doesNotMatch(multiShop,/2 個商家/);
   const noShop=other.S.recs.map(r=>({...r,sh:''}));
   assert.match(renderGroups(noShop),/<span class="home-scan-title">生活<\/span>/);
   assert.match(renderGroups(noShop.map(r=>({...r,s:'飲料'}))),/<span class="home-scan-title">飲料<\/span>/);

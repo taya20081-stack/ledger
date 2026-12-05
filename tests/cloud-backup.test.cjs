@@ -217,24 +217,49 @@ test('取消確認不會動到資料', async () => {
   assert.equal(t.idb.get('prerestore'), undefined);
 });
 
-test('距上次備份滿 12 小時且 App 在前景、連線正常時才自動檢查', () => {
+test('台灣午夜、中午是獨立時段；已備份則等下一時段，重新上線只補最新一次', async () => {
   const t = load();
-  let callback, delay, uploads = 0;
+  let callback, delay, uploads = [];
   t.ctx.setTimeout = (fn, ms) => {callback = fn;delay = ms;return 1};
-  t.ctx.clearTimeout = () => {};
-  t.ctx.Date = {now: () => 200_000_000};
-  t.ctx.cloudBackup = auto => {assert.equal(auto, true);uploads++};
+  t.ctx.clearTimeout = () => {callback = null};
+  const at = iso => Date.parse(iso);
+  let now=at('2026-12-05T11:59:59+08:00');
+  t.ctx.Date = {now: () => now};
+  t.ctx.cloudBackup = async (auto,slot) => {assert.equal(auto,true);uploads.push(slot);return true};
   const trigger = vm.runInContext('bkAutoSoon', t.ctx);
-  const run = () => {trigger();callback()};
-  t.Cloud.bkMeta = {u: 200_000_000 - 12*3600e3 + 1};
-  run();assert.equal(uploads, 0);
-  t.Cloud.bkMeta.u--;
+  const slot = vm.runInContext('bkSlot', t.ctx);
+  const midnight=at('2026-12-05T00:00:00+08:00'), noon=at('2026-12-05T12:00:00+08:00');
+  assert.equal(slot(midnight-1),midnight-12*3600e3);
+  assert.equal(slot(midnight),midnight);
+  assert.equal(slot(noon-1),midnight);
+  assert.equal(slot(noon),noon);
+  t.Cloud.bkMeta = {u:midnight+60000};
+  trigger();assert.equal(delay,1000);
+  now=noon;await callback();
+  assert.deepEqual(uploads,[noon]);
+  assert.equal(delay,12*3600e3);
+  trigger();assert.equal(delay,12*3600e3);
   t.ctx.document.visibilityState = 'hidden';
-  run();assert.equal(uploads, 0);
+  trigger();assert.equal(callback,null);
   t.ctx.document.visibilityState = 'visible';
   t.Cloud.online = false;
-  run();assert.equal(uploads, 0);
+  trigger();assert.equal(callback,null);
   t.Cloud.online = true;
-  run();assert.equal(uploads, 1);
-  assert.equal(delay,20_000);
+  now=at('2026-12-07T14:00:00+08:00');
+  trigger();assert.equal(delay,20000);
+  now+=delay;await callback();
+  assert.deepEqual(uploads,[noon,at('2026-12-07T12:00:00+08:00')]);
+});
+
+test('同一時段另一台已備份時不覆寫，手動備份仍可使用', async () => {
+  const t=load();
+  setState(t,dataset(5));
+  const since=Date.now()-3600e3;
+  const recent={u:since+1,n:1,live:t.D.live.length};
+  t.fs.db.docs.set('kv/bkmeta',recent);
+  assert.equal(await t.cloudBackup(true,since),true);
+  assert.equal(t.fs.db.commits,0);
+  assert.deepEqual(t.Cloud.bkMeta,recent);
+  assert.equal(await t.cloudBackup(false),true);
+  assert.equal(t.fs.db.commits,1);
 });
