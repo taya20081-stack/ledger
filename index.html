@@ -280,7 +280,10 @@ details.adv[open] summary{margin-bottom:8px}
 .chart .dcs{fill:var(--muted);font:var(--fs-xs) var(--sans)}.chart .dct{fill:var(--ink);font:600 var(--fs-xs) var(--mono)}
 .donutwrap svg.ring{max-width:340px;margin:0 auto}
 .donutwrap svg.spread-donut{width:100%;max-width:420px}
-.spread-donut .dll{opacity:.7;vector-effect:non-scaling-stroke}
+.spread-donut .dll{opacity:.72;vector-effect:non-scaling-stroke}
+.spread-donut.report-ring .dct{font-family:var(--sans);font-size:var(--fs-xxl);font-weight:650;font-variant-numeric:tabular-nums}
+.spread-donut .donut-rim{fill:none;stroke:var(--ink);opacity:.09;pointer-events:none}
+.stat-distribution .lg i{border-radius:50%}
 .lgdet{min-width:0;width:100%}.lgdet>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;font:600 var(--fs-sm) var(--serif);cursor:pointer}
 .lgdet>summary::-webkit-details-marker{display:none}.lgdet>summary small{color:var(--muted);font:var(--fs-xs) var(--sans)}
 .lgdet>summary::after{content:'';margin-left:auto;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s}.lgdet[open]>summary::after{transform:rotate(-135deg)}
@@ -914,18 +917,22 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 /* 設定頁「主題」「收支顏色」：兩個選項各佔一半，撐滿外框 */
 .seg.duo{display:flex;flex-wrap:nowrap}.seg.duo>button{flex:1 1 0;min-width:0;min-height:44px}
 
-/* B2 柔和版。深色維持原色；收支與圖例保留語意區別。 */
+/* B2 明亮版：保留暖白底、深色文字與原有收支語意。 */
 :root:not([data-app="dark"]){
-  --bg:#F7F4EF;--paper:#FFFCF8;--paper2:#F6EEE6;--summary-bottom:#F1E7DE;--ink:#3B322D;--muted:#685951;--rule:#E6DCD3;
-  --accent:#7E6255;--accent-t:#76594D;--accent-ink:#FFFCF8;--white:#FFFCF8;--black:#171514;
+  --bg:#FBFAF7;--paper:#FFFFFF;--paper2:#FAF4EE;--summary-bottom:#F6EEE5;--ink:#332B2A;--muted:#645951;--rule:#EAE1D9;
+  --accent:#9A5847;--accent-t:#884A3C;--accent-ink:#FFFFFF;--white:#FFFFFF;--black:#171514;
   --seal:#9A5343;--seal-t:#8A493A;--gain:#416A55;--gain-t:#3C6250;--warn:#855C32;--danger:#923F36;
   --nw:#48677A;--ok-soft:#E6EDE5;--faint:#A5978D;--neutral-fill:#E6DCD3;--neutral-ink:#685951;
   --c0:#A15D4D;--c1:#4D7183;--c2:#577761;--c3:#78658D;--c4:#86642E;--c5:#905B72;
   --c6:#507B77;--c7:#707442;--c8:#886454;--c9:#5D688C;--c10:#976040;--c11:#676E79;
   --apill-fg:#49636C;--apill-bd:#B8C8C8;--ppill-fg:#8A503A;--ppill-bd:#D8B4A4;
-  --shadow:0 12px 30px rgba(59,50,45,.13);
+  --shadow:0 10px 24px rgba(59,50,45,.09);
+  --stat-c0:#F1C57B;--stat-c1:#91BFEA;--stat-c2:#8ACCB4;--stat-c3:#BAA2E7;
+  --stat-c4:#F4A38D;--stat-c5:#E7A9C9;--stat-c6:#74C5CB;--stat-c7:#C1D488;
+  --stat-c8:#F2AB9E;--stat-c9:#9DADEA;--stat-c10:#D5A6DD;--stat-c11:#C5CEDA;
   --r-sm:8px;--r-md:12px;--r-lg:16px;
 }
+:root:not([data-app="dark"]) .tab[data-v].on{background:var(--summary-bottom);color:var(--accent-t)}
 :root:not([data-app="dark"]) .sum{background:linear-gradient(145deg,var(--paper2),var(--summary-bottom))}
 .acct-chart-period>.seg{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .acct-chart-period>.seg>button{min-height:44px;padding-inline:4px;white-space:nowrap}
@@ -1034,7 +1041,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.30';
+window.APP_VER='v5.0.32';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2329,8 +2336,9 @@ function donut(segs,total,label,center,layout=false){
 }
 /* 圖＋明細：明細預設摺疊，開關記在本機（lg-open），下次沿用 */
 /* 統計圓環：保留環內文字，其餘名稱放在兩側；搜尋起始角度而不是把文字堆到圖頂。 */
-function spreadDonut(segs,total,label,center,labelMin=0){
-  const tau=2*Math.PI,X=175,outer=88,inner=40,R=(outer+inner)/2,SW=outer-inner,C=tau*R;
+function spreadDonut(segs,total,label,center,labelMin=0,roomy=false){
+  const tau=2*Math.PI,X=175,outer=roomy?112:88,inner=roomy?67:40,R=(outer+inner)/2,SW=outer-inner,C=tau*R;
+  const minHeight=roomy?242:216,labelWidth=roomy?44:74,labelX=outer+12;
   const sum=segs.reduce((acc,s)=>acc+Math.max(0,s.v),0)||1;
   const ctx=document.createElement('canvas').getContext('2d');
   const measure=(s,fs=11.5)=>{
@@ -2354,16 +2362,16 @@ function spreadDonut(segs,total,label,center,labelMin=0){
   };
   let begin=0;
   const parts=segs.filter(s=>s.v>0).map((s,i)=>{
-    const f=s.v/sum,pct=f<.0005?'<0.1%':(f*100).toFixed(1)+'%';
-    const fs=measure(s.n,11.5)>74&&measure(s.n,10.5)<=74?10.5:11.5,lines=wrap(s.n,74,fs);
+    const f=s.v/sum,pct=f<.0005?'<0.1%':(roomy?String(+(f*100).toFixed(1)):(f*100).toFixed(1))+'%';
+    const fs=measure(s.n,11.5)>labelWidth&&measure(s.n,10.5)<=labelWidth?10.5:11.5,lines=wrap(s.n,labelWidth,fs);
     const out={s,i,f,pct,lines,fs,from:begin,h:lines.length*13+15,boxW:Math.max(measure(s.n,12.5),measure(pct,11.5))/2+2};
     begin+=f*tau;return out;
   });
   const pt=(a,r)=>({x:Math.sin(a)*r,y:-Math.cos(a)*r});
   const mod=a=>((a%tau)+tau)%tau;
   const innerLabel=(p,start)=>{
-    if(p.f<.14)return null;
-    const w=p.boxW,h=14,mid=start+p.f*tau/2;
+    if(p.f<(roomy?.035:.14))return null;
+    const w=roomy?measure(p.s.n,12.5)/2+2:p.boxW,h=roomy?9:14,mid=start+p.f*tau/2;
     for(const r of [R,R-3,R+4]){
       const q=pt(mid,r);
       if(Math.hypot(Math.max(0,Math.abs(q.x)-w),Math.max(0,Math.abs(q.y)-h))<inner+3)continue;
@@ -2381,14 +2389,16 @@ function spreadDonut(segs,total,label,center,labelMin=0){
     for(const p of parts){
       if(p.f<labelMin)continue;
       const start=p.from+rot,mid=start+p.f*tau/2,insideP=innerLabel(p,start);
-      if(insideP){inside.push({...p,...insideP});continue}
+      if(insideP){inside.push({...p,...insideP});if(!roomy)continue}
       const edge=pt(mid,outer),tip=pt(mid,outer+5);
-      sides[tip.x<0?0:1].push({...p,edge,tip,dir:tip.x<0?-1:1});
+      const percentOnly=roomy&&!!insideP;
+      sides[tip.x<0?0:1].push({...p,h:percentOnly?18:p.h,percentOnly,edge,tip,dir:tip.x<0?-1:1});
     }
     const heights=sides.map(rows=>rows.reduce((sum,p)=>sum+p.h+4,0));
-    const H=Math.max(216,...heights.map(v=>v+18));
-    let cost=(H-216)*15+Math.abs(heights[0]-heights[1])*.8+Math.abs(sides[0].length-sides[1].length)*7-inside.length*20;
+    const H=Math.max(minHeight,...heights.map(v=>v+18));
+    let cost=(H-minHeight)*15+Math.abs(heights[0]-heights[1])*(roomy?.18:.8)+Math.abs(sides[0].length-sides[1].length)*(roomy?1:7)-inside.length*(roomy?48:20);
     for(const rows of sides){
+      if(roomy)for(const p of rows)cost+=Math.max(0,Math.abs(p.tip.y)-outer*.50)**2*.10;
       rows.sort((a,b)=>a.tip.y-b.tip.y||a.i-b.i);
       let end=-H/2+9;
       for(const p of rows){p.top=Math.max(end,p.tip.y-p.h/2);end=p.top+p.h+4}
@@ -2407,25 +2417,29 @@ function spreadDonut(segs,total,label,center,labelMin=0){
   }
   for(const p of best.inside){
     const x=X+p.x,y=Y+p.y,ink=segInk(p.s.col);
-    labels+=`<text class="dl" data-l="${esc(p.s.n)}" x="${x}" y="${y-3}" text-anchor="middle" font-size="12.5" fill="${ink}"><tspan x="${x}">${esc(p.s.n)}</tspan><tspan class="dp" x="${x}" dy="14" font-size="11.5">${esc(p.pct)}</tspan></text>`;
+    labels+=`<text class="dl" data-l="${esc(p.s.n)}" x="${x}" y="${roomy?y+4:y-3}" text-anchor="middle" font-size="12.5" fill="${ink}"><tspan x="${x}">${esc(p.s.n)}</tspan>${roomy?'':`<tspan class="dp" x="${x}" dy="14" font-size="11.5">${esc(p.pct)}</tspan>`}</text>`;
   }
+  if(roomy)g+=`<circle class="donut-rim" cx="${X}" cy="${Y}" r="${inner+1.4}" stroke-width="2.8"/>`;
   for(const p of best.sides.flat()){
-    const side=p.dir,x=X+side*100,rail=X+side*94,lead=X+side*98,y=Y+p.top+p.h/2;
-    labels+=`<polyline class="dll" style="stroke:${p.s.col}" points="${X+p.edge.x},${Y+p.edge.y} ${X+p.tip.x},${Y+p.tip.y} ${rail},${Y+p.tip.y} ${lead},${y}"/><circle cx="${lead}" cy="${y}" r="1.2" fill="${p.s.col}"/>`;
+    const side=p.dir,x=X+side*labelX,rail=X+side*(outer+6),lead=X+side*(labelX-2),y=Y+p.top+p.h/2;
+    const guide=roomy?`color-mix(in srgb,${p.s.col} 50%,var(--ink))`:p.s.col;
+    labels+=`<polyline class="dll" style="stroke:${guide}" points="${X+p.edge.x},${Y+p.edge.y} ${X+p.tip.x},${Y+p.tip.y} ${rail},${Y+p.tip.y} ${lead},${y}"/><circle cx="${lead}" cy="${y}" r="1.2" fill="${p.s.col}"/>`;
     const action=p.s.act?segAttr(p.s):p.s.more?' data-act="stat-expand-breakdown"':'';
-    if(action)labels+=`<rect x="${side<0?0:x-3}" y="${Y+p.top}" width="78" height="${p.h}" fill="transparent" style="cursor:pointer"${action}><title>${esc(p.s.n)}</title></rect>`;
-    labels+=`<text class="dlo" data-l="${esc(p.s.n)}" x="${x}" y="${Y+p.top+11}" text-anchor="${side<0?'end':'start'}" font-size="${p.fs}">${p.lines.map((line,i)=>`<tspan x="${x}" dy="${i?13:0}">${esc(line)}</tspan>`).join('')}<tspan class="dp" x="${x}" dy="13" font-size="10.5">${esc(p.pct)}</tspan></text>`;
+    if(action)labels+=`<rect x="${side<0?0:x-3}" y="${Y+p.top}" width="${labelWidth+4}" height="${p.h}" fill="transparent" style="cursor:pointer"${action}><title>${esc(p.s.n)}</title></rect>`;
+    labels+=p.percentOnly?`<text class="dlo dp ring-percent" data-pct-for="${esc(p.s.n)}" x="${x}" y="${y+4}" text-anchor="${side<0?'end':'start'}" font-size="11.5">${esc(p.pct)}</text>`:
+      `<text class="dlo" data-l="${esc(p.s.n)}" x="${x}" y="${Y+p.top+11}" text-anchor="${side<0?'end':'start'}" font-size="${p.fs}">${p.lines.map((line,i)=>`<tspan x="${x}" dy="${i?13:0}">${esc(line)}</tspan>`).join('')}<tspan class="dp" x="${x}" dy="13" font-size="10.5">${esc(p.pct)}</tspan></text>`;
   }
   const title=fitText(label,73,13,10)?.txt||label;
-  const mid=`<text class="dcs" x="${X}" y="${Y-5}" text-anchor="middle">${esc(title)}</text><text class="dct" x="${X}" y="${Y+13}" text-anchor="middle">${ctrNum(total)}</text>${center?`<circle class="dc" cx="${X}" cy="${Y}" r="${inner}" data-act="${center}" role="button" aria-label="返回上一層"><title>返回上一層</title></circle>`:''}`;
-  return `<svg class="chart ring donut-i spread-donut" viewBox="0 0 350 ${best.H}" data-rotation="${best.angle}" role="img" aria-label="${esc(label)}分布圖">${g}${hit}${labels}${mid}</svg>`;
+  const mid=`<text class="dcs" x="${X}" y="${Y-(roomy?12:5)}" text-anchor="middle">${esc(title)}</text><text class="dct" x="${X}" y="${Y+13}" text-anchor="middle">${ctrNum(total)}</text>${center?`<circle class="dc" cx="${X}" cy="${Y}" r="${inner}" data-act="${center}" role="button" aria-label="返回上一層"><title>返回上一層</title></circle>`:''}`;
+  return `<svg class="chart ring donut-i spread-donut${roomy?' report-ring':''}" viewBox="0 0 350 ${best.H}" data-rotation="${best.angle}" role="img" aria-label="${esc(label)}分布圖">${g}${hit}${labels}${mid}</svg>`;
 }
 function distributionBlock(segs,total,label,center,legend,n,compactSmall=false){
   const sum=segs.reduce((a,s)=>a+Math.max(0,s.v),0)||1;
-  const small=compactSmall?segs.filter(x=>x.v>0&&x.v/sum<.05&&x.act):[];
+  const roomy=compactSmall&&segs.length<=6;
+  const small=compactSmall&&!roomy?segs.filter(x=>x.v>0&&x.v/sum<.05&&x.act):[];
   const inline=small.length?'<section class="stat-small-items" aria-label="占比較小的項目"><p>占比較小的項目</p>'+small.map(x=>
     '<button type="button" class="stat-small-item" data-act="stat-sub" data-v="'+esc(x.act.v)+'"><i style="background:'+x.col+'"></i><span>'+esc(x.n)+'</span><span class="percent num">'+(x.v/sum<.0005?'&lt;0.1':(x.v/sum*100).toFixed(1))+'%</span><strong class="num">'+esc(money(Math.round(x.v)))+'</strong></button>').join('')+'</section>':'';
-  return chartBlock(spreadDonut(segs,total,label,center,compactSmall?.05:0)+inline,legend,n);
+  return chartBlock(spreadDonut(segs,total,label,center,compactSmall&&!roomy?.05:0,roomy)+inline,legend,n);
 }
 function chartBlock(chart,legend,n){
   let open=false;try{open=localStorage.getItem('lg-open')==='1'}catch(e){}
@@ -5534,9 +5548,10 @@ function pageStats(){
     total+=v;recs.push(r);const k=gkey(r);let g=groups.get(k);if(!g)groups.set(k,g={v:0,n:0,l:[]});g.v+=v;g.n++;g.l.push(r)}
   total=Math.round(total);
   const arr=[...groups.entries()].sort((a,b)=>b[1].v-a[1].v);const ck=st.kind;const gtotal=arr.reduce((x,[,g])=>x+g.v,0);
-  const catCol=n=>`var(--c${D.ci.get(ck+':'+n)??(n==='折扣'?11:10)})`;
+  const statColor=i=>`var(--${S.settings.theme==='dark'?'c':'stat-c'}${i})`;
+  const catCol=n=>statColor(D.ci.get(ck+':'+n)??(n==='折扣'?11:10));
   const useCatColor=(!dr&&dim==='cat')||(dr&&dr.dim!=='cat');
-  const colOf=(n,i)=>useCatColor?catCol(n):(isNone(n)?'var(--c11)':`var(--c${i%11})`);
+  const colOf=(n,i)=>useCatColor?catCol(n):statColor(isNone(n)?11:i%11);
   const groupLabel=key=>statGroupLabel(dr?'cat':dim,key);
   const unassignedShop=!dr&&dim==='shop'?arr.findIndex(([n])=>n===NONE.shop):-1;
   const donutCutoff=unassignedShop>=9?8:9;
@@ -5550,7 +5565,7 @@ function pageStats(){
     let restKey='@chart-remainder';while(restKey in STAT_SUB)restKey+='-';
     const restName=!dr&&dim==='shop'?'其餘商家':'其餘項目';
     STAT_SUB[restKey]={l:arr.slice(donutCutoff).filter((_,i)=>i+donutCutoff!==unassignedShop).flatMap(([,g])=>g.l),v:remaining,t:restName,kind:st.kind,lbl:R.label};
-    segs.push({n:restName,v:remaining,col:unassignedShop>=0?'var(--c10)':'var(--c11)',act:segAct(restKey)});
+    segs.push({n:restName,v:remaining,col:statColor(unassignedShop>=0?10:11),act:segAct(restKey)});
   }
   let PR;if(mode==='C'){const len=dayDiff(R.from,R.to)+1;PR={from:addDays(R.from,-len),to:addDays(R.from,-1)}}else PR=periodRange(mode,shiftAnchor(mode,st.anchor,-1));
   const prevS=sumBuckets([PR],pred)[0];const pv=st.kind==='exp'?prevS.exp:prevS.inc;const chg=allTime?null:(pv?(total-pv)/pv:null);
@@ -5561,7 +5576,7 @@ function pageStats(){
   const LIM=st.showAll?400:15;const canDrill=!dr;
   const visibleGroups=arr.slice(0,LIM);
   if(unassignedShop>=LIM)visibleGroups.push(arr[unassignedShop]);
-  const legend=visibleGroups.map(([n,g],i)=>`<button class="lg lg2" ${canDrill?`data-act="stat-drill" data-dim="${dim}" data-v="${esc(n)}"`:`data-act="stat-sub" data-v="${esc(n)}"`}><i style="background:${n===NONE.shop||i<donutCutoff?colOf(n,i):unassignedShop>=0?'var(--c10)':'var(--c11)'}"></i><span>${esc(groupLabel(n))}<small>${g.n} 筆${dim!=='cat'||dr?' · 平均 '+fmt(Math.round(g.v/g.n)):''}</small></span><span class="p num">${gtotal?(g.v/gtotal*100).toFixed(1):0}%</span><span class="num ${g.v<0?'pos':''}">${fmt(Math.round(g.v))}</span></button>`).join('')
+  const legend=visibleGroups.map(([n,g],i)=>`<button class="lg lg2" ${canDrill?`data-act="stat-drill" data-dim="${dim}" data-v="${esc(n)}"`:`data-act="stat-sub" data-v="${esc(n)}"`}><i style="background:${n===NONE.shop||i<donutCutoff?colOf(n,i):statColor(unassignedShop>=0?10:11)}"></i><span>${esc(groupLabel(n))}<small>${g.n} 筆${dim!=='cat'||dr?' · 平均 '+fmt(Math.round(g.v/g.n)):''}</small></span><span class="p num">${gtotal?(g.v/gtotal*100).toFixed(1):0}%</span><span class="num ${g.v<0?'pos':''}">${fmt(Math.round(g.v))}</span></button>`).join('')
     +(arr.length>visibleGroups.length?`<button class="more-btn" data-act="stat-all">顯示全部 ${arr.length} 個</button>`:'');
   const SP=allTime&&spanF?{from:spanF,to:spanT}:null;
   const tb=SP?(dr?bucketsIn(SP,autoGran(SP)):[]):trendBuckets(mode,st.anchor);const ts=sumBuckets(tb,pred);
@@ -7545,13 +7560,14 @@ PAGES.more=function(){
 };
 
 /* ================= 裝置端一句話記帳 ================= */
+const QUICK_MEAL=/便當|牛肉麵|咖哩飯|水餃|丼飯|火鍋|炒飯|拉麵|牛排|炸雞|鹹酥雞|鹽酥雞|雞排/u;
 const QUICK_HINTS=[
   [/^(?:水|飲用水|礦泉水|瓶裝水|純水)(?:\s*[*×]\s*\d+)?$/u,'飲食','飲料'],
   [/珍珠|奶茶|咖啡|紅茶|烏龍|手搖|飲料|拿鐵|豆漿|氣泡水|砲泡水|汽水/,'飲食','飲料'],
   [/捷運|公車|火車|高鐵|計程車|停車|加油/,'交通',''],
-  [/便當|牛肉麵|咖哩飯|水餃|丼飯|麵包|火鍋|炒飯|拉麵|牛排/,'飲食','']
+  [QUICK_MEAL,'飲食',''],
+  [/麵包/,'飲食','']
 ];
-const QUICK_MEAL=/便當|牛肉麵|咖哩飯|水餃|丼飯|火鍋|炒飯|拉麵|牛排/u;
 function quickMealPeriod(time){
   if(!/^\d{2}:\d{2}$/u.test(time||''))return '';
   const h=+time.slice(0,2);
@@ -7588,8 +7604,10 @@ function quickFuzzy(query,entries,limit=3){
     return score?[{...e,score}]:[];
   }).sort((a,b)=>b.score-a.score).slice(0,limit);
 }
-const QUICK_SHOPS=['家樂福','全聯','全家便利商店','全家','7-Eleven','7-11','7 Eleven','Seven Eleven','好市多','Costco','星巴克','蝦皮'];
-const quickShopAlias=s=>/^7[\s-]?(?:eleven|11)$|^seven[\s-]?eleven$/iu.test(s)?'7-Eleven':/^全家(?:便利商店)?$/u.test(s)?'全家':s;
+// 僅明確是餐飲的品牌可在只輸入商家＋金額時建議餐別，不套用到超商或賣場。
+const QUICK_MEAL_SHOPS=new Set(['繼光香香雞']);
+const QUICK_SHOPS=[...QUICK_MEAL_SHOPS,'J&G Fried Chicken','家樂福','全聯','全家便利商店','全家','7-Eleven','7-11','7 Eleven','Seven Eleven','好市多','Costco','星巴克','蝦皮'];
+const quickShopAlias=s=>/^7[\s-]?(?:eleven|11)$|^seven[\s-]?eleven$/iu.test(s)?'7-Eleven':/^全家(?:便利商店)?$/u.test(s)?'全家':/^J\s*&\s*G\s+Fried\s+Chicken$/iu.test(s)?'繼光香香雞':s;
 const QUICK_PLATE=/^[A-Z]{2,3}-\d{3,4}$/iu;
 const quickAccountKey=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/gu,'').replace(/卡{2,}$/u,'卡');
 const quickCardKey=s=>s.replace(/銀行(?=(?:信用卡|卡)$)/u,'').replace(/^國泰世華(?=(?:信用卡|卡)$)/u,'國泰');
@@ -7615,7 +7633,28 @@ function quickChineseMoney(n){
   }
   return total+(pending===null?0:pending*(zero||last===10000?1:Math.max(1,last/10)));
 }
-function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},today='',assumedTime='',history=()=>null,merchants=[],projects=[],partial=false}={}){
+function quickClosestCategory({n,sh,kind,pool,rank=()=>[]}){
+  if(!pool.length||(!n&&!sh))return null;
+  const other=/^(?:其[他它](?:支出|收入|開銷|費用|所得)?|未分類)$/u;
+  const labels=[...new Set([quickMatchKey(n),quickMatchKey(sh)].filter(Boolean))];
+  const matches=pool.flatMap(x=>[x.n,...x.subs].filter(t=>!other.test(t)).flatMap(t=>{
+    const key=quickMatchKey(t);
+    return key&&labels.some(label=>label===key||key.length>=2&&label.includes(key))?
+      [{c:x.n,s:t===x.n?'':t,key}]:[];
+  })).sort((a,b)=>b.key.length-a.key.length);
+  const topMatches=matches.filter(m=>m.key.length===matches[0]?.key.length);
+  if(topMatches.length===1)return {...topMatches[0],source:'建議分類：符合帳本分類名稱，請確認'};
+  const ranked=rank(n,sh,kind).flatMap(([c,s])=>{
+    const group=pool.find(x=>x.n===c&&(!s||x.subs.includes(s)));
+    return group?[{c,s:s||''}]:[];
+  });
+  const best=topMatches.length?ranked.find(r=>topMatches.some(m=>m.c===r.c&&(!m.s||m.s===r.s)))||topMatches[0]:ranked[0];
+  if(best)return {...best,source:'建議分類：依相近分類或記帳紀錄，請確認'};
+  const generic=pool.find(x=>other.test(x.n))||pool.find(x=>x.subs.some(t=>other.test(t)));
+  if(generic)return {c:generic.n,s:generic.subs.find(t=>other.test(t))||'',source:'建議分類：資訊不足，暫用其他，請確認'};
+  return {c:pool[0].n,s:'',source:'建議分類：資訊不足，暫用預設分類，請確認'};
+}
+function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},today='',assumedTime='',history=()=>null,suggestCategory,merchants=[],projects=[],partial=false}={}){
   let src=String(input??'').normalize('NFKC').trim();
   const error=msg=>({error:msg});
   if(!src||src.length>140)return error('請輸入一筆、140 字以內。');
@@ -7781,11 +7820,16 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
   for(const item of explicitRows){
     if(!n.startsWith(item.label))continue;
     const hits=explicitRows.filter(x=>x.label===item.label);
-    if(hits.length!==1)continue;
-    cat=choose(item.c,item.s);source='文字分類';
+    if(new Set(hits.map(x=>x.c)).size!==1)continue;
+    cat=choose(item.c,hits.find(x=>x.s)?.s||item.s);source='文字分類';
     const rest=clean(n.slice(item.label.length));if(rest)n=/^(?:早餐|午餐|晚餐|宵夜)$/u.test(item.label)?rest.replace(/^(?:吃了?|喝了?)\s*(?=\S)/u,''):rest;
     break;
   }
+  const mealShop=s=>QUICK_MEAL_SHOPS.has(quickShopAlias(s));
+  if(!sh&&mealShop(n))sh=sameShop(n);
+  const shopOnly=kind==='exp'&&amt&&mealShop(sh)&&(!n||mealShop(n));
+  // 原句只有品牌時以品牌當名稱，不杜撰商品、份數或口味。
+  if(shopOnly&&!n)n=sh;
   if(!n||!/\p{L}/u.test(n)){
     if(!partial)return error('找不到品項，例如「牛肉麵 180」。');
     n='';
@@ -7798,13 +7842,21 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
       if(salary.length===1){cat=choose(salary[0].n,'薪資');source='依品項建議';}
     }
     if(!cat&&!seen?.conflict&&kind==='exp'){
+      const meal=!timeOptions.length?quickMealPeriod(tm||assumedTime):'';
       for(const [re,c,s] of QUICK_HINTS)if(re.test(n)){
-        const meal=c==='飲食'&&!s&&QUICK_MEAL.test(n)&&!timeOptions.length?quickMealPeriod(tm||assumedTime):'';
-        const mealCat=meal&&choose(c,meal);
+        const mealCat=c==='飲食'&&!s&&re===QUICK_MEAL&&meal&&choose(c,meal);
         const sub=s||(c==='交通'?(n.match(re)||[])[0]:'');
         cat=mealCat||choose(c,sub)||choose(c);if(cat){source=mealCat?'依記帳時間建議':'依品項建議';break;}
       }
+      if(!cat&&shopOnly){
+        const mealCat=meal&&choose('飲食',meal);
+        cat=mealCat||choose('飲食');if(cat)source=mealCat?'依餐飲商家與記帳時間建議':'依餐飲商家建議';
+      }
     }
+  }
+  if(!cat&&suggestCategory){
+    const fallback=suggestCategory({n,sh,kind,pool});
+    if(fallback){cat=choose(fallback.c,fallback.s);if(cat)source=fallback.source;}
   }
   return {kind,amt:amt?String(+amt):'',n,account,accountText,accountChoices,cu,dt,tm,timeOptions,sh,shopChoices,project,projectText,projectChoices,c:cat?.c||'',s:cat?.s||'',source,notices};
 }
@@ -7946,7 +7998,7 @@ function renderQuickEditor(sh,state){
     e.preventDefault();if(state.composing||state.cursor>0||state.active!=null||state.saving)return;
     state.text=inp.value;state.reviewDuplicate=null;
     state.originalDate=EF.dt;state.originalTime=EF.tm;state.originalAccount=EF._quickAcct?EF.a:'';
-    state.result=parseQuickStory(state.text,{kind:EF.kind,accounts:S.accts,cats:S.cats,today:TODAY(),assumedTime:state.originalTime,history:quickHistory,merchants:[...shopIndex().keys()],projects:D.projs});
+    state.result=parseQuickStory(state.text,{kind:EF.kind,accounts:S.accts,cats:S.cats,today:TODAY(),assumedTime:state.originalTime,history:quickHistory,suggestCategory:args=>quickClosestCategory({...args,rank:(n,sh,k)=>rankCats(n,sh,k,5)}),merchants:[...shopIndex().keys()],projects:D.projs});
     inp.blur();drawQuickResult(state);
   };
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!state.composing){e.preventDefault();form.requestSubmit();}});
