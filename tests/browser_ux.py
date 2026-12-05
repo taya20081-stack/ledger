@@ -1397,7 +1397,11 @@ def flow_position_and_reading(a):
     middle=a.page.evaluate('window.scrollY')
     a.tap('.tbl [data-act="stat-goto"]')
     assert a.page.evaluate("S.stat.mode!=='M'")
-    expect(a.q('#main header [data-act="back"]')).to_have_text('上層')
+    back=a.q('#main header [data-act="back"]')
+    expect(back).to_have_text('')
+    expect(back).to_have_attribute('aria-label','返回上一層統計')
+    assert back.bounding_box()['width']>=44 and back.bounding_box()['height']>=44
+    expect(back.locator('svg')).to_be_visible()
     a.tap('#main [data-act="back"]')
     assert a.page.evaluate("S.stat.mode==='M'&&S.stat.drill!==null")
     assert abs(a.page.evaluate('window.scrollY')-middle)<=5
@@ -1733,6 +1737,38 @@ def home_project_count_label(a):
     a.mark('首頁多專案顯示「專案 2 個」，單一專案及未指定的顯示規則不變')
 
 
+def compact_stat_summary(a):
+    a.view('stats')
+    a.page.evaluate("""()=>{
+      const old=S.byId.get('單筆'),year=TODAY().slice(0,4);
+      Object.assign(old,{m:-1523456});
+      S.recs.push({...old,id:'fixture-prev-year',dt:(+year-1)+'-01-01',m:-2534567});
+      recompute();Object.assign(S.stat,{mode:'Y',dim:'cat'});render();
+    }""")
+    kv = '.stat-kv-triple'
+    chart = '.stat-distribution .spread-donut'
+    expect(a.q(kv+' .lbl')).to_have_text(['總支出','日平均','比上一期'])
+    a.visible(chart)
+    def verify_layout():
+        return a.page.evaluate("""()=>{
+          const k=document.querySelector('.stat-kv-triple'),p=document.querySelector('.stat-distribution>.hint'),
+            chart=document.querySelector('.stat-distribution .spread-donut');
+          const [total,avg,compare]=[...k.children].map(x=>x.getBoundingClientRect());
+          const fits=[...k.querySelectorAll('.v')].every(x=>x.scrollWidth<=x.clientWidth);
+          const sameRow=total.top===avg.top&&avg.top===compare.top&&total.right<=avg.left&&avg.right<=compare.left;
+          const top=chart.getBoundingClientRect().top;
+          const compact=top-p.getBoundingClientRect().bottom<=4;
+          return {fits,sameRow,compact,top};
+        }""")
+    layout=verify_layout()
+    assert layout['fits'] and layout['sameRow'] and layout['compact'], layout
+    if os.environ.get('LEDGER_STATS_COMPACT_SCREENSHOT'):
+        a.page.screenshot(path=os.environ['LEDGER_STATS_COMPACT_SCREENSHOT'])
+    a.page.add_style_tag(content='.stat-kv-triple{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 16px}.stat-distribution>.hint{margin:1em 0}.stat-distribution>.donutwrap{margin-top:12px}')
+    assert verify_layout()['top']-layout['top']>=35, layout
+    a.mark('年度統計的三個摘要並排，圓環上移至少 35px')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1742,7 +1778,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
