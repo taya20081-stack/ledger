@@ -7618,7 +7618,28 @@ function quickChineseMoney(n){
   }
   return total+(pending===null?0:pending*(zero||last===10000?1:Math.max(1,last/10)));
 }
-function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},today='',assumedTime='',history=()=>null,merchants=[],projects=[],partial=false}={}){
+function quickClosestCategory({n,sh,kind,pool,rank=()=>[]}){
+  if(!pool.length||(!n&&!sh))return null;
+  const other=/^(?:其[他它](?:支出|收入|開銷|費用|所得)?|未分類)$/u;
+  const labels=[...new Set([quickMatchKey(n),quickMatchKey(sh)].filter(Boolean))];
+  const matches=pool.flatMap(x=>[x.n,...x.subs].filter(t=>!other.test(t)).flatMap(t=>{
+    const key=quickMatchKey(t);
+    return key&&labels.some(label=>label===key||key.length>=2&&label.includes(key))?
+      [{c:x.n,s:t===x.n?'':t,key}]:[];
+  })).sort((a,b)=>b.key.length-a.key.length);
+  const topMatches=matches.filter(m=>m.key.length===matches[0]?.key.length);
+  if(topMatches.length===1)return {...topMatches[0],source:'建議分類：符合帳本分類名稱，請確認'};
+  const ranked=rank(n,sh,kind).flatMap(([c,s])=>{
+    const group=pool.find(x=>x.n===c&&(!s||x.subs.includes(s)));
+    return group?[{c,s:s||''}]:[];
+  });
+  const best=topMatches.length?ranked.find(r=>topMatches.some(m=>m.c===r.c&&(!m.s||m.s===r.s)))||topMatches[0]:ranked[0];
+  if(best)return {...best,source:'建議分類：依相近分類或記帳紀錄，請確認'};
+  const generic=pool.find(x=>other.test(x.n))||pool.find(x=>x.subs.some(t=>other.test(t)));
+  if(generic)return {c:generic.n,s:generic.subs.find(t=>other.test(t))||'',source:'建議分類：資訊不足，暫用其他，請確認'};
+  return {c:pool[0].n,s:'',source:'建議分類：資訊不足，暫用預設分類，請確認'};
+}
+function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},today='',assumedTime='',history=()=>null,suggestCategory,merchants=[],projects=[],partial=false}={}){
   let src=String(input??'').normalize('NFKC').trim();
   const error=msg=>({error:msg});
   if(!src||src.length>140)return error('請輸入一筆、140 字以內。');
@@ -7784,8 +7805,8 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
   for(const item of explicitRows){
     if(!n.startsWith(item.label))continue;
     const hits=explicitRows.filter(x=>x.label===item.label);
-    if(hits.length!==1)continue;
-    cat=choose(item.c,item.s);source='文字分類';
+    if(new Set(hits.map(x=>x.c)).size!==1)continue;
+    cat=choose(item.c,hits.find(x=>x.s)?.s||item.s);source='文字分類';
     const rest=clean(n.slice(item.label.length));if(rest)n=/^(?:早餐|午餐|晚餐|宵夜)$/u.test(item.label)?rest.replace(/^(?:吃了?|喝了?)\s*(?=\S)/u,''):rest;
     break;
   }
@@ -7817,6 +7838,10 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
         cat=mealCat||choose('飲食');if(cat)source=mealCat?'依餐飲商家與記帳時間建議':'依餐飲商家建議';
       }
     }
+  }
+  if(!cat&&suggestCategory){
+    const fallback=suggestCategory({n,sh,kind,pool});
+    if(fallback){cat=choose(fallback.c,fallback.s);if(cat)source=fallback.source;}
   }
   return {kind,amt:amt?String(+amt):'',n,account,accountText,accountChoices,cu,dt,tm,timeOptions,sh,shopChoices,project,projectText,projectChoices,c:cat?.c||'',s:cat?.s||'',source,notices};
 }
@@ -7958,7 +7983,7 @@ function renderQuickEditor(sh,state){
     e.preventDefault();if(state.composing||state.cursor>0||state.active!=null||state.saving)return;
     state.text=inp.value;state.reviewDuplicate=null;
     state.originalDate=EF.dt;state.originalTime=EF.tm;state.originalAccount=EF._quickAcct?EF.a:'';
-    state.result=parseQuickStory(state.text,{kind:EF.kind,accounts:S.accts,cats:S.cats,today:TODAY(),assumedTime:state.originalTime,history:quickHistory,merchants:[...shopIndex().keys()],projects:D.projs});
+    state.result=parseQuickStory(state.text,{kind:EF.kind,accounts:S.accts,cats:S.cats,today:TODAY(),assumedTime:state.originalTime,history:quickHistory,suggestCategory:args=>quickClosestCategory({...args,rank:(n,sh,k)=>rankCats(n,sh,k,5)}),merchants:[...shopIndex().keys()],projects:D.projs});
     inp.blur();drawQuickResult(state);
   };
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!state.composing){e.preventDefault();form.requestSubmit();}});

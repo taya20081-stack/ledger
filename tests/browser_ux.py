@@ -1869,6 +1869,34 @@ def quick_recognizes_food_shop(a):
     a.mark('餐飲品牌同時帶入商家和餐別，核對後只儲存一筆')
 
 
+def quick_prefills_closest_category(a):
+    a.view('home')
+    a.tap('.tab.add')
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    a.q('#quick-input').fill('桌上文具盒79')
+    submit = '#quick-entry button[type=submit]'
+    a.tap(submit)
+    expect(a.q('#quick-review-cat')).to_have_value('學習\x01文具')
+    expect(a.q('#quick-result .quick-source')).to_contain_text('建議分類')
+    expect(a.q('#quick-review-account')).to_have_value('')
+    save = '[data-act="quick-save"]'
+    expect(a.q(save)).to_be_disabled()
+    a.q('#quick-input').fill('名目不明79測試現金')
+    a.tap(submit)
+    expect(a.q('#quick-review-cat')).to_have_value('其他\x01其他')
+    expect(a.q('#quick-result .quick-source')).to_contain_text('暫用其他')
+    expect(a.q('#quick-review-account')).to_have_value('a')
+    a.tap('#quick-result [data-choice="quick-category"]')
+    a.q('#account-picker button[data-option]').filter(has_text=re.compile(r'^購物 / 服飾$')).tap()
+    expect(a.q('#quick-review-cat')).to_have_value('購物\x01服飾')
+    expect(a.q('#quick-result .quick-source')).to_have_text('已手動選擇')
+    a.tap(save)
+    expect(a.q('#sheet')).to_have_count(0)
+    assert a.page.evaluate("""D.live.filter(r=>r.n==='名目不明'&&r.m===-79&&r.a==='a'&&
+      r.c==='購物'&&r.s==='服飾').length===1""")
+    a.mark('預選最接近分類，缺帳戶不猜，低把握暫放其他並可重選')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1878,7 +1906,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')

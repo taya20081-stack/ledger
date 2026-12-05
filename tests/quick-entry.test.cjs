@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
 const src=html.slice(html.indexOf('const QUICK_MEAL='),html.indexOf('function quickHistory('));
-const [q,story]=vm.runInNewContext(src+'\n[parseQuickEntry,parseQuickStory]');
+const [q,story,closest]=vm.runInNewContext(src+'\n[parseQuickEntry,parseQuickStory,quickClosestCategory]');
 const cfg={today:'2026-12-04',accounts:[{id:'card',name:'測試卡'},{id:'cash',name:'現金'},{id:'mobile',name:'Line Pay Money'}],cats:{exp:[{n:'飲食',subs:['午餐','晚餐','飲料']},{n:'交通',subs:['捷運']},{n:'其他',subs:['測試']}],inc:[{n:'收入',subs:['薪資']}]}};
 const get=(s,c={})=>JSON.parse(JSON.stringify(q(s,{...cfg,...c})));
 test('中文輸入拆出分類、保留實際品項，帳戶留待選擇',()=>{
@@ -193,4 +193,23 @@ test('明確餐飲品牌只寫商家及金額，也能建議餐別，不捏造�
   assert.equal(story('繼光香香雞160測試卡',{...opts,assumedTime:'15:10'}).rows[0].s,'');
   assert.equal(story('繼光香香雞160測試卡',{...opts,history:()=>({c:'其他',s:'測試'})}).rows[0].s,'測試');
   assert.equal(story('繼光香香雞160測試卡',{...opts,history:()=>({conflict:true})}).rows[0].c,'');
+});
+
+test('預選最接近的既有分類，標示不確定，帳戶不跟著猜',()=>{
+  const opts={...cfg,suggestCategory:closest,cats:{exp:[
+    {n:'購物',subs:['服飾']},{n:'學習',subs:['文具']},{n:'其他',subs:['其他']}
+  ],inc:[{n:'收入',subs:['其它']}]}};
+  const keyword=story('桌上文具盒79',opts).rows[0];
+  assert.deepEqual([keyword.c,keyword.s,keyword.account],['學習','文具','']);
+  assert.match(keyword.source,/建議分類.*確認/);
+  const ranked=story('風衣79',{...opts,suggestCategory:a=>closest({...a,rank:()=>[['已刪','舊項'],['購物','服飾']]})}).rows[0];
+  assert.deepEqual([ranked.c,ranked.s,ranked.account],['購物','服飾','']);
+  const fallback=story('名目未明79',opts).rows[0];
+  assert.deepEqual([fallback.c,fallback.s,fallback.account],['其他','其他','']);
+  assert.match(fallback.source,/資訊不足/);
+  const income=story('收入 名目未明79',opts).rows[0];
+  assert.deepEqual([income.c,income.s,income.account],['收入','其它','']);
+  assert.equal(story('其他文具盒79現金',opts).rows[0].c,'其他');
+  assert.equal(story('名目未明79',{...opts,cats:{exp:[{n:'自訂',subs:['細項']}],inc:[]}}).rows[0].c,'自訂');
+  assert.equal(story('名目未明79',{...opts,cats:{exp:[],inc:[]}}).rows[0].c,'');
 });
