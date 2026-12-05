@@ -502,10 +502,10 @@ h1{font-weight:700}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow .s{grid-area:2/2/3/4;min-width:0;line-height:18px}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow>.amt>.num{width:calc(7ch + 1.1em);text-align:right;line-height:22px}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels{display:flex;align-items:center;gap:4px;grid-area:2/2/3/4;justify-self:end;max-width:100%;min-width:0}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.s) .hlabels{max-width:66%}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.hlabels) .s{max-width:32%}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels>small{overflow:hidden;text-overflow:ellipsis}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels>.pills{flex-wrap:nowrap;min-width:0}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.s) .hlabels:where(:not(.summary-meta>*)){max-width:66%}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.hlabels) :where(:not(.summary-meta>.s)).s{max-width:32%}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels:where(:not(.summary-meta>*))>small{overflow:hidden;text-overflow:ellipsis}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels:where(:not(.summary-meta>*))>.pills{flex-wrap:nowrap;min-width:0}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow .hlabels>.pills>*{min-width:0}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow>.trl{grid-row:2;flex-wrap:nowrap;margin-top:0}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow>.trl .apill{min-width:0;overflow:hidden}
@@ -515,8 +515,8 @@ h1{font-weight:700}
 /* 副標最多兩行：長副標（商家・專案…）折行而不是只剩「…」；列高只在真的折成兩行時增加，其餘維持原高度 */
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow{height:auto;min-height:var(--row-height,var(--home-row-height));grid-template-rows:22px auto}
 :is(.shell.home>.hlist,.gl,.summary-items)>.hrow .s{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.s) .hlabels{max-width:60%}
-:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.hlabels) .s{max-width:38%}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.s) .hlabels:where(:not(.summary-meta>*)){max-width:60%}
+:is(.shell.home>.hlist,.gl,.summary-items)>.hrow:has(.hlabels) :where(:not(.summary-meta>.s)).s{max-width:38%}
 /* 計算機鍵盤 */
 .calc{position:fixed;left:0;right:0;bottom:0;z-index:500;background:var(--paper2);border-top:1px solid var(--rule);padding:8px 8px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(0,0,0,.08)}
 .calc-pv{font:600 var(--fs-lg)/1.3 var(--num,inherit);text-align:right;padding:4px 10px 8px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
@@ -767,6 +767,15 @@ details.grp>summary{list-style:none;cursor:pointer}details.grp>summary::-webkit-
 .summary-info dl{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--rule)}
 .summary-info dt{font-size:var(--fs-xs);color:var(--muted)}.summary-info dd{margin:0;font-size:var(--fs-sm);overflow-wrap:anywhere}
 .summary-items.hlist{margin:10px 0 0;padding:4px 12px}
+/* 商家按內容占寬；空間不足時優先換行，不截斷專案或帳戶。 */
+.summary-items>.hrow>.summary-meta{display:flex;grid-area:2/2/3/4;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.summary-items>.hrow:has(>.summary-meta)>.hb{grid-row:1/3;align-self:center}
+.summary-items>.hrow>.summary-meta>.s{display:block;max-width:100%;overflow:visible;flex:none}
+.summary-items>.hrow>.summary-meta>.hlabels{margin-inline-start:auto;flex:none;flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+.summary-items>.hrow>.summary-meta>.hlabels>.pills{flex:none;flex-wrap:wrap;align-items:center}
+.summary-items>.hrow>.summary-meta>.hlabels>small,
+.summary-items>.hrow>.summary-meta .pills>:is(.ppill,.apill){flex:none;max-width:100%;white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip}
+
 /* ===== v2.0.134 介面整理 ===== */
 .sheet.ed .mgrid.edit-fields{grid-auto-rows:1fr}
 #gl-error:empty{display:none}
@@ -1025,7 +1034,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.28';
+window.APP_VER='v5.0.29';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -6075,7 +6084,7 @@ function receiptProjectText(rows,homeLabel=false){
   return name&&homeLabel?'專案 '+name:name;
 }
 const projPill=t=>t?`<span class="ppill">${esc(t)}</span>`:'';
-function homeRow(r,noShop,allowSearchSelection=true){
+function homeRow(r,noShop,allowSearchSelection=true,fullDetailNames=false){
   const td=TODAY();const cur=r.cu||curOf(r);const v=raw(r);const isTr=r.t==='轉出'||r.t==='轉入';const a=D.acct.get(r.a);
   let amt,acct=a?a.name:'';
   if(isTr){const o=r.t==='轉出'?r:partner(r)||r;const p=partner(o);amt=`<span class="num">${money(Math.abs(o.m),curOf(o))}</span>`;acct=D.acct.get(o.a)?.name||acct;
@@ -6087,7 +6096,11 @@ function homeRow(r,noShop,allowSearchSelection=true){
   if(r.sh&&!noShop&&!isTr)sub.push(r.sh);const shop='';
   const conv=cur!=='TWD'&&!isTr?`<small class="num">≈ ${money(Math.round(Math.abs(val(r))*rateOf(curOf(r))),'TWD')}</small>`:'';
   const fut=r.dt>td,selecting=allowSearchSelection&&S.search.selMode,sel=selecting&&S.search.sel.has(r.id);
-  return`<button class="row hrow${fut?' future':''}${sel?' sel':''}" data-act="${selecting?'sel-toggle':'edit-rec'}" data-id="${r.id}">${hbadge(r)}<div style="min-width:0"><div class="t">${esc(noShop?((r.n&&(r.rv===1||r.n!==noShop)?r.n:'')||r.s||r.c||titleOf(r)):titleOf(r))}</div>${sub.length||fut?`<div class="s">${fut?'<span class="pill warn" style="margin:0 6px 0 0">未入帳</span>':''}${esc(sub.join('・'))}</div>`:''}${shop?`<div class="s shp">🏪 ${esc(shop)}</div>`:''}</div><div class="amt">${amt}${conv||acct||(!isTr&&r.p)?`<span class="hlabels">${conv}${(acct||(!isTr&&r.p))?`<span class="pills">${isTr?'':projPill(r.p)}${acct?`<span class="apill">${esc(acct)}</span>`:''}</span>`:''}</span>`:''}</div>${trl}</button>`;
+  const subtitleTag=fullDetailNames&&!isTr?'span':'div';
+  const subtitle=(sub.length||fut?`<${subtitleTag} class="s">${fut?'<span class="pill warn" style="margin:0 6px 0 0">未入帳</span>':''}${esc(sub.join('・'))}</${subtitleTag}>`:'')+(shop?`<div class="s shp">🏪 ${esc(shop)}</div>`:'');
+  const labels=conv||acct||(!isTr&&r.p)?`<span class="hlabels">${conv}${(acct||(!isTr&&r.p))?`<span class="pills">${isTr?'':projPill(r.p)}${acct?`<span class="apill">${esc(acct)}</span>`:''}</span>`:''}</span>`:'';
+  const fullMeta=fullDetailNames&&!isTr&&(subtitle||labels)?`<span class="summary-meta">${subtitle}${labels}</span>`:'';
+  return`<button class="row hrow${fut?' future':''}${sel?' sel':''}" data-act="${selecting?'sel-toggle':'edit-rec'}" data-id="${r.id}">${hbadge(r)}<div style="min-width:0"><div class="t">${esc(noShop?((r.n&&(r.rv===1||r.n!==noShop)?r.n:'')||r.s||r.c||titleOf(r)):titleOf(r))}</div>${fullMeta?'':subtitle}</div><div class="amt">${amt}${fullMeta?'':labels}</div>${trl}${fullMeta}</button>`;
 }
 function calCells(){
   const ym=S.month;const[y,m]=ym.split('-').map(Number);const first=ym+'-01';
@@ -6238,7 +6251,7 @@ function openGroupSummary(key,statDetail=$('#sheet')?.statDetail,origin,restorin
     ${action('delete','刪除整筆',IC.trash)}${action('copy','複製',IC.copy)}${action('edit','編輯',IC.edit)}</div></header>
     <div class="summary-info"><div class="summary-total"><b>${esc(title)}</b><b class="num">${esc(receiptAmountText(amount,true))}</b></div>
     <dl>${fields.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value||'—')}</dd></div>`).join('')}</dl></div></section>
-    <div class="summary-items hlist">${rows.map(r=>homeRow(r,'',!statDetail)).join('')}</div>`,{restore:restoring,onClose:()=>{if(statDetail)returnToStatDetail(statDetail);else restorePageOrigin(origin?.from)}});
+    <div class="summary-items hlist">${rows.map(r=>homeRow(r,'',!statDetail,true)).join('')}</div>`,{restore:restoring,onClose:()=>{if(statDetail)returnToStatDetail(statDetail);else restorePageOrigin(origin?.from)}});
   const sheet=$('#sheet');sheet.classList.add('group-summary');sheet.groupOrigin={key,from:origin?.from};if(statDetail)sheet.statDetail={...statDetail};
 }
 function setDay(d){S.day=d;S.month=d.slice(0,7);S.search.selMode=false;S.search.sel.clear();render(true)}
