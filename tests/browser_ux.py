@@ -1713,14 +1713,14 @@ def home_project_count_label(a):
       S.byId.get('分項乙').p='示範乙';
       recompute();render();
     }""")
-    expect(a.q(label)).to_have_text('2 個專案')
+    expect(a.q(label)).to_have_text('專案 2 個')
     expect(a.q(group)).not_to_contain_text('專案 2 個專案')
     if os.environ.get('LEDGER_PROJECT_COUNT_SCREENSHOT'):
         a.page.screenshot(path=os.environ['LEDGER_PROJECT_COUNT_SCREENSHOT'])
     a.page.evaluate("""()=>{
       S.byId.get('分項乙').p='';recompute();render();
     }""")
-    expect(a.q(label)).to_have_text('2 個專案')
+    expect(a.q(label)).to_have_text('專案 2 個')
     a.page.evaluate("""()=>{
       S.byId.get('分項乙').p='示範甲';recompute();render();
     }""")
@@ -1730,7 +1730,7 @@ def home_project_count_label(a):
       S.byId.get('分項甲').p='';S.byId.get('分項乙').p='';recompute();render();
     }""")
     expect(a.q(label)).to_have_count(0)
-    a.mark('首頁多專案只留個數，單一專案及未指定的顯示規則不變')
+    a.mark('首頁多專案顯示「專案 2 個」，單一專案及未指定的顯示規則不變')
 
 
 def run():
