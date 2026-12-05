@@ -1034,7 +1034,7 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.29';
+window.APP_VER='v5.0.30';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2860,16 +2860,17 @@ function compactAccountField({id,classes,label,selected,empty='選擇帳戶',att
     </button><select hidden id="${id}" ${attrs} aria-label="${esc(label)}">${options}</select></div>`;
 }
 function openAccountPicker(button){
+  const category=button.dataset.choice==='quick-category',title=category?'選擇分類':'選擇帳戶';
   const select=button.nextElementSibling;
   if(!select?.options||$('#account-picker[open]'))return;
   dismissCalculator();
   const picker=document.createElement('dialog');picker.className='account-picker';picker.id='account-picker';
   picker.setAttribute('aria-labelledby','account-picker-title');
   const options=Array.from(select.options);
-  picker.innerHTML=`<div class="account-picker-head"><h2 id="account-picker-title">選擇帳戶</h2><button type="button" class="ibtn" data-act="account-picker-close" aria-label="關閉">${IC.x}</button></div>
+  picker.innerHTML=`<div class="account-picker-head"><h2 id="account-picker-title">${title}</h2><button type="button" class="ibtn" data-act="account-picker-close" aria-label="關閉">${IC.x}</button></div>
     <div class="account-picker-list">${options.map((option,i)=>{
       const chosen=i===select.selectedIndex;
-      return `<button type="button" class="account-option" data-option="${i}" aria-pressed="${chosen}" ${chosen?'autofocus':''}><span class="account-list-icon" aria-hidden="true">${accountIcon(D.acct.get(option.value),true)}</span><span class="account-choice-name">${esc(option.text)}</span>${chosen?'<span aria-hidden="true">✓</span>':''}</button>`;
+      return `<button type="button" class="account-option" data-option="${i}" aria-pressed="${chosen}" ${chosen?'autofocus':''}>${category?'':`<span class="account-list-icon" aria-hidden="true">${accountIcon(D.acct.get(option.value),true)}</span>`}<span class="account-choice-name">${esc(option.text)}</span>${chosen?'<span aria-hidden="true">✓</span>':''}</button>`;
     }).join('')}</div>`;
   picker.addEventListener('click',event=>{
     const option=event.target.closest('button[data-option]');
@@ -2881,7 +2882,8 @@ function openAccountPicker(button){
     if(label){
       const value=options[index].text;
       label.textContent=value;
-      button.querySelector('.account-list-icon').innerHTML=accountIcon(D.acct.get(options[index].value),true);
+      const icon=button.querySelector('.account-list-icon');
+      if(icon)icon.innerHTML=accountIcon(D.acct.get(options[index].value),true);
       button.setAttribute('aria-label',select.getAttribute('aria-label')+'：'+value);
     }
     select.selectedIndex=index;
@@ -7549,6 +7551,12 @@ const QUICK_HINTS=[
   [/捷運|公車|火車|高鐵|計程車|停車|加油/,'交通',''],
   [/便當|牛肉麵|咖哩飯|水餃|丼飯|麵包|火鍋|炒飯|拉麵|牛排/,'飲食','']
 ];
+const QUICK_MEAL=/便當|牛肉麵|咖哩飯|水餃|丼飯|火鍋|炒飯|拉麵|牛排/u;
+function quickMealPeriod(time){
+  if(!/^\d{2}:\d{2}$/u.test(time||''))return '';
+  const h=+time.slice(0,2);
+  return h>=5&&h<10?'早餐':h>=11&&h<15?'午餐':h>=17&&h<21?'晚餐':'';
+}
 const QUICK_REL=/^(?:我\s*)?(今天|昨天|前天|明天|([一二兩三四五六七八九十\d]{1,3})\s*天前)\s*(?:的\s*)?/u;
 const QUICK_CLOCK=/^(?:的\s*)?(凌晨|早上|上午|中午|下午|傍晚|晚上)?\s*(\d{1,2})\s*(?:點|时|時)(?:\s*(半)|\s*(\d{1,2})\s*分)?(?:\s*的)?/u;
 function quickNumber(n){
@@ -7607,7 +7615,7 @@ function quickChineseMoney(n){
   }
   return total+(pending===null?0:pending*(zero||last===10000?1:Math.max(1,last/10)));
 }
-function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},today='',history=()=>null,merchants=[],projects=[],partial=false}={}){
+function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},today='',assumedTime='',history=()=>null,merchants=[],projects=[],partial=false}={}){
   let src=String(input??'').normalize('NFKC').trim();
   const error=msg=>({error:msg});
   if(!src||src.length>140)return error('請輸入一筆、140 字以內。');
@@ -7791,8 +7799,10 @@ function parseQuickEntry(input,{kind='exp',accounts=[],cats={exp:[],inc:[]},toda
     }
     if(!cat&&!seen?.conflict&&kind==='exp'){
       for(const [re,c,s] of QUICK_HINTS)if(re.test(n)){
+        const meal=c==='飲食'&&!s&&QUICK_MEAL.test(n)&&!timeOptions.length?quickMealPeriod(tm||assumedTime):'';
+        const mealCat=meal&&choose(c,meal);
         const sub=s||(c==='交通'?(n.match(re)||[])[0]:'');
-        cat=choose(c,sub)||choose(c);if(cat){source='依品項建議';break;}
+        cat=mealCat||choose(c,sub)||choose(c);if(cat){source=mealCat?'依記帳時間建議':'依品項建議';break;}
       }
     }
   }
@@ -7935,8 +7945,8 @@ function renderQuickEditor(sh,state){
   form.onsubmit=e=>{
     e.preventDefault();if(state.composing||state.cursor>0||state.active!=null||state.saving)return;
     state.text=inp.value;state.reviewDuplicate=null;
-    state.result=parseQuickStory(state.text,{kind:EF.kind,accounts:S.accts,cats:S.cats,today:TODAY(),history:quickHistory,merchants:[...shopIndex().keys()],projects:D.projs});
     state.originalDate=EF.dt;state.originalTime=EF.tm;state.originalAccount=EF._quickAcct?EF.a:'';
+    state.result=parseQuickStory(state.text,{kind:EF.kind,accounts:S.accts,cats:S.cats,today:TODAY(),assumedTime:state.originalTime,history:quickHistory,merchants:[...shopIndex().keys()],projects:D.projs});
     inp.blur();drawQuickResult(state);
   };
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!state.composing){e.preventDefault();form.requestSubmit();}});
@@ -8006,7 +8016,6 @@ function quickReviewChoice(e){
     r.s||='';r.source=r.c?'已手動選擇':'';
   }
   st.reviewDuplicate=null;drawQuickResult(st);
-  if(field==='cat')$('#quick-result [data-quick-review="cat"]')?.focus({preventScroll:true});
 }
 function drawQuickResult(state){
   const box=$('#quick-result'),wrap=$('#quick-apply-wrap'),inp=$('#quick-input'),res=state.result;
@@ -8040,7 +8049,8 @@ function drawQuickResult(state){
       const field=compactAccountField({id:'quick-review-account',classes:'in',label:k,selected:a?.id||'',empty:'請選擇',attrs:'data-quick-review="a"',options:'<option value="">請選擇</option>'+acctOptions(a?.id||'')});
       return '<div class="quick-inline"><dt>'+k+'</dt><dd>'+field+'</dd></div>';
     }
-    return '<div class="quick-inline"><dt>'+k+'</dt><dd><select class="in"'+label+'><option value="">請選擇</option>'+quickReviewCatOptions(r)+'</select></dd></div>';
+    const choice=v||'請選擇';
+    return `<div class="quick-inline"><dt>${k}</dt><dd><div class="account-select"><button type="button" class="in account-trigger" data-act="account-picker" data-choice="quick-category" aria-haspopup="dialog" aria-label="分類：${esc(choice)}"><span class="account-choice-label"><span class="account-choice-name">${esc(choice)}</span><span aria-hidden="true">⌄</span></span></button><select hidden id="quick-review-cat"${label}><option value="">請選擇</option>${quickReviewCatOptions(r)}</select></div></dd></div>`;
   };
   box.innerHTML='<div class="quick-preview"><h3>第 '+(state.cursor+1)+' / '+res.rows.length+' 筆</h3><dl class="quick-review-dl">'+rows.map(([k,v])=>inline(k,v)).join('')+'</dl>'+(r.source?'<p class="quick-source">'+esc(r.source==='文字分類'?'分類：原句已寫明':r.source)+'</p>':'')+(msg.length?'<p class="quick-error">'+esc(msg.join('。'))+'</p>':'')+'</div>'+
     (!r.account&&r.accountChoices?.length?'<div class="quick-account-choices"><p class="quick-privacy">可能的帳戶</p>'+r.accountChoices.map(a=>'<button type="button" class="btn" data-act="quick-account" data-a="'+esc(a.id)+'">'+esc(a.label)+'</button>').join('')+'</div>':'')+

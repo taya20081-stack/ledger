@@ -167,3 +167,15 @@ test('逗號後的信用卡簡稱與重複尾字仍是同一筆；取消歧義�
   assert.match(conflict.rows[0].notices[0],/多個可能/);
   assert.equal(story('腳踏車租借，31，未知信用卡卡',c).rows[0].account,'');
 });
+
+test('緊貼的餐點、金額與帳戶正確辨識，分餐時段只在沒有更明確分類時建議',()=>{
+  const opts={...cfg,assumedTime:'19:10',accounts:[{id:'wallet',name:'測試錢包'}]};
+  const r=story('拉麵480測試錢包',opts).rows[0];
+  assert.deepEqual([r.n,r.amt,r.account,r.c,r.s,r.source],['拉麵','480','wallet','飲食','晚餐','依記帳時間建議']);
+  assert.equal(story('午餐拉麵480測試錢包',opts).rows[0].s,'午餐');
+  assert.equal(story('12:30 拉麵480測試錢包',opts).rows[0].s,'午餐');
+  assert.equal(story('7點 拉麵480測試錢包',opts).rows[0].s,'');
+  assert.equal(story('拉麵480測試錢包',{...opts,assumedTime:'15:10'}).rows[0].s,'');
+  assert.equal(story('拉麵480測試錢包',{...opts,history:()=>({c:'其他',s:'測試'})}).rows[0].s,'測試');
+  assert.equal(story('拉麵480測試錢包',{...opts,history:()=>({conflict:true})}).rows[0].c,'');
+});

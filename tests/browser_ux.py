@@ -1428,7 +1428,7 @@ def quick_review_save_without_form(a):
     expect(a.q(save)).to_be_disabled()
     expect(a.q('#quick-result [data-quick-review="n"]')).to_have_value('牛肉麵')
     a.q('#quick-result [data-quick-review="amt"]').fill('88')
-    a.tap('#quick-result .account-trigger')
+    a.tap('#quick-result .account-trigger:has(+ #quick-review-account)')
     expect(a.q('#account-picker')).to_have_count(1)
     a.q('#account-picker .account-option').filter(has_text='測試現金').tap()
     expect(a.q('#account-picker')).to_have_count(0)
@@ -1439,7 +1439,7 @@ def quick_review_save_without_form(a):
     expect(a.q('#quick-result')).to_contain_text('第 2 / 2 筆')
     assert a.page.evaluate("S.recs.some(r=>r.n==='牛肉麵'&&r.m===-88&&r.a==='a')")
     assert a.q('#f-amt').count()==0
-    a.tap('#quick-result .account-trigger')
+    a.tap('#quick-result .account-trigger:has(+ #quick-review-account)')
     expect(a.q('#account-picker')).to_have_count(1)
     a.q('#account-picker .account-option').filter(has_text='測試銀行').tap()
     expect(a.q('#account-picker')).to_have_count(0)
@@ -1646,15 +1646,15 @@ def quick_account_one_tap(a):
     expect(a.q('#quick-review-account')).to_have_value('fixture-card')
     expect(a.q('#quick-result [data-quick-review="n"]')).to_have_value('腳踏車租借')
     expect(a.q('#quick-result [data-quick-review="amt"]')).to_have_value('31')
-    a.tap('#quick-result .account-trigger')
+    a.tap('#quick-result .account-trigger:has(+ #quick-review-account)')
     expect(a.q('#account-picker .account-option[aria-pressed="true"]')).to_contain_text('虛構銀行信用卡')
     a.tap('#account-picker [data-act="account-picker-close"]')
     expect(a.q('#quick-review-account')).to_have_value('fixture-card')
-    a.tap('#quick-result .account-trigger')
+    a.tap('#quick-result .account-trigger:has(+ #quick-review-account)')
     a.q('#account-picker .account-option').filter(has_text='測試現金').tap()
     expect(a.q('#account-picker')).to_have_count(0)
     expect(a.q('#quick-review-account')).to_have_value('a')
-    expect(a.q('#quick-result .account-trigger')).to_be_focused()
+    expect(a.q('#quick-result .account-trigger:has(+ #quick-review-account)')).to_be_focused()
     expect(a.q('#quick-result [data-quick-review="amt"]')).to_have_value('31')
     if os.environ.get('LEDGER_ACCOUNT_SCREENSHOT'):
         a.page.screenshot(path=os.environ['LEDGER_ACCOUNT_SCREENSHOT'])
@@ -1811,6 +1811,42 @@ def full_group_detail_labels(a):
     a.tap('#sheet.ed [data-act="close-sheet"]:visible')
     expect(a.q(sheet)).to_be_visible()
     a.mark('多類別短標籤同列、長標籤完整換行，點擊編輯可回明細')
+def quick_category_first_tap(a):
+    a.view('home')
+    a.tap('.tab.add')
+    a.page.evaluate("EF.tm='19:10'")
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    a.q('#quick-input').fill('拉麵480測試現金')
+    a.tap('#quick-entry button[type=submit]')
+    expect(a.q('#quick-result [data-quick-review="n"]')).to_have_value('拉麵')
+    expect(a.q('#quick-result [data-quick-review="amt"]')).to_have_value('480')
+    expect(a.q('#quick-review-account')).to_have_value('a')
+    expect(a.q('#quick-review-cat')).to_have_value('飲食\x01晚餐')
+    expect(a.q('#quick-result .quick-source')).to_have_text('依記帳時間建議')
+    category = '#quick-result [data-choice="quick-category"]'
+    picker = '#account-picker'
+    option = picker+' button[data-option]'
+    expect(a.q(category)).to_contain_text('飲食 / 晚餐')
+    # While a numeric field has focus, the first tap opens the chooser.
+    a.q('#quick-result [data-quick-review="amt"]').focus()
+    a.tap(category)
+    expect(a.q(picker+'[open] h2')).to_have_text('選擇分類')
+    expect(a.q(option+'[aria-pressed="true"] .account-choice-name')).to_have_text('飲食 / 晚餐')
+    a.q(option).filter(has_text=re.compile(r'^飲食 / 午餐$')).tap()
+    expect(a.q(picker)).to_have_count(0)
+    expect(a.q(category)).to_be_focused()
+    expect(a.q(category)).to_contain_text('飲食 / 午餐')
+    expect(a.q('#quick-review-account')).to_have_value('a')
+    a.tap(category)
+    a.tap(picker+' [data-act="account-picker-close"]')
+    expect(a.q(picker)).to_have_count(0)
+    expect(a.q('#quick-review-cat')).to_have_value('飲食\x01午餐')
+    if os.environ.get('LEDGER_QUICK_CATEGORY_SCREENSHOT'):
+        a.page.screenshot(path=os.environ['LEDGER_QUICK_CATEGORY_SCREENSHOT'],animations='disabled')
+    a.tap('[data-act="quick-save"]')
+    expect(a.q('#sheet')).to_have_count(0)
+    assert a.page.evaluate("D.live.filter(r=>r.n==='拉麵'&&r.m===-480&&r.a==='a'&&r.s==='午餐').length===1")
+    a.mark('一按辨識、一按開分類、點選後即生效；取消不變更且只儲存一筆')
 
 
 def run():
@@ -1822,7 +1858,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
