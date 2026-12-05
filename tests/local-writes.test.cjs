@@ -361,7 +361,7 @@ test('ChatGPT 收據分項共享一組、同步後維持同組、完成憑證可
   const oldRecords=other.S.recs.map(r=>({...r,gn:'舊主項名稱'}));
   const view=renderGroups(other.S.recs);
   assert.match(renderGroups(oldRecords),/<span class="home-scan-title">舊主項名稱<\/span>/);
-  assert.match(renderGroups(oldRecords.map((r,i)=>({...r,p:i===0?'出遊':''}))), /2 個專案/);
+  assert.match(renderGroups(oldRecords.map((r,i)=>({...r,p:i===0?'出遊':''}))), /專案 2 個</);
   assert.equal((view.match(/data-act="grp-toggle"/g)||[]).length,1);
   assert.match(view,/>-\$35<\/span>/);
   assert.match(view,/<span class="home-scan-title">測試商店<\/span>/);
