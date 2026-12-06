@@ -59,7 +59,8 @@ def run():
                 expect(active).to_have_count(1)
                 expect(active).to_have_attribute('data-v',view)
                 expect(active).to_have_attribute('aria-current','page')
-                assert active.evaluate("e=>getComputedStyle(e).backgroundColor!=='rgba(0, 0, 0, 0)'")
+                # 純白清新版：選中分頁不加底色塊，改用強調色圖示＋較粗字，仍需和未選中分頁明顯不同。
+                assert active.evaluate("e=>{const o=document.querySelector('.tab[data-v]:not(.on)'),st=x=>getComputedStyle(x.querySelector('svg')).stroke;return st(e)!==st(o)&&+getComputedStyle(e).fontWeight>+getComputedStyle(o).fontWeight}")
                 if view=='more':
                     expect(a.q('#main [data-p="search"]')).to_have_count(0)
                     screenshot(page,'05-更多隱藏搜尋和分頁深色')
