@@ -1,4 +1,4 @@
-const CACHE='passbook-ledger-v5.0.38';
+const CACHE='passbook-ledger-v5.0.40';
 const CORE=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png','./jsQR.js'];
 CORE.push(...['fubon','richart','taishin','cathay','esun','union','linebank','post'].map(name=>'./bank-icons/'+name+'.png'));
 CORE.push(...['suica','ipass-money','line-pay-money'].map(name=>'./bank-icons/'+name+'.png'));
