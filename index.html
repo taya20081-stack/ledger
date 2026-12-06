@@ -1071,13 +1071,30 @@ h1{font-weight:600}
 /* 文字不用綠色：綠色只留給圓圈、圖示、底線與主要按鈕 */
 .stat-period,.more-btn,details.adv summary,.nsi .nn b,#quick-modes button[aria-pressed="true"],.stat-select-trigger[aria-pressed="true"],.design-search-select[aria-pressed="true"],.chip.on,.tab[data-v].on,:root:not([data-app="dark"]) .tab[data-v].on{color:var(--ink)}
 .tab[data-v].on{font-weight:600}.tab[data-v].on svg{stroke:var(--accent)}
+/* v5.0.34 子頁面比照：圓形返回＋置中標題、平鋪列表、淡灰操作鈕、綠色開關 */
+.top:has(>[data-act="back"]) .ibtn{width:44px;height:44px;border-radius:50%;background:var(--paper);border:1px solid var(--rule);box-shadow:var(--lift)}
+.top:has(>[data-act="back"])>h1{text-align:center}
+.top:has(>[data-act="back"]):not(:has(>:nth-child(3)))::after{content:'';width:44px;flex:none}
+.list{background:transparent;border:0;border-radius:0}
+.list>.li,.list>*>.li{padding-inline:4px}
+.grph{letter-spacing:0;font-size:var(--fs-sm);padding:0 4px 8px;border-bottom:1px solid var(--rule)}
+.card.catcard{background:transparent;border-radius:0;border-bottom:1px solid var(--rule);margin-top:0;padding:14px 4px}
+.catcard .btn.sm,.li .btn.sm{border-color:transparent;background:transparent;color:var(--muted)}
+.catcard .btn.sm.danger,.li .btn.sm.danger{color:var(--danger)}
+.catcard .subrow{border:0;border-bottom:1px solid var(--rule);border-radius:0;background:transparent}
+.card,.sum,:root:not([data-app="dark"]) .sum{background:transparent;border-radius:0;padding-inline:4px;border-bottom:1px solid var(--rule)}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:44px;height:26px;margin:0;border-radius:var(--r-pill);background:var(--neutral-fill);position:relative;cursor:pointer;transition:background .2s}
+input[type=checkbox]::after{content:'';position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:var(--white);box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .2s}
+input[type=checkbox]:checked{background:var(--accent)}
+input[type=checkbox]:checked::after{transform:translateX(18px)}
+input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-offset:2px}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.33';
+window.APP_VER='v5.0.34';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
