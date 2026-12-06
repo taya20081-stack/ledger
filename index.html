@@ -1145,7 +1145,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.36';
+window.APP_VER='v5.0.37';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2696,7 +2696,8 @@ function pageAccts(){
   return{head:`<h1>帳戶</h1><button class="ibtn" data-act="acct-new" aria-label="新增帳戶">${IC.plus}</button>`,
     body:`<div class="sum nw-sum"><div class="nw-main"><div class="lbl">淨資產（TWD）</div><div class="huge num">${fmt(asset+debt)}</div></div><div class="cash-io nw-side"><div><span class="lbl">資產</span><strong class="num">${fmt(asset)}</strong></div><div><span class="lbl">負債</span><strong class="num neg">${fmt(debt)}</strong></div></div></div>${monthCashCard(S.acctMode||'M')}
     ${acctChartHTML()}
-    <div class="toolbar mt"><div class="chips"><button class="chip${S.settings.hideZero?' on':''}" data-act="toggle-set" data-k="hideZero">隱藏零餘額帳戶</button><button class="chip${S.settings.showArch?' on':''}" data-act="toggle-set" data-k="showArch">顯示已封存</button><button class="chip" data-act="acct-sort">排序</button></div><button class="btn sm" data-act="add" data-kind="tr">轉帳</button></div>${groups||'<div class="empty">尚未建立帳戶</div>'}`};
+    ${groups||'<div class="empty">尚未建立帳戶</div>'}
+    <div class="toolbar mt acct-tools"><div class="chips"><button class="chip${S.settings.hideZero?' on':''}" data-act="toggle-set" data-k="hideZero">隱藏零餘額帳戶</button><button class="chip${S.settings.showArch?' on':''}" data-act="toggle-set" data-k="showArch">顯示已封存</button><button class="chip" data-act="acct-sort">排序</button></div><button class="btn sm" data-act="add" data-kind="tr">轉帳</button></div>`};
 }
 function pageAcct(id){
   const a=D.acct.get(id);if(!a)return{head:'<h1>帳戶</h1>',body:'<div class="empty">帳戶不存在</div>'};
