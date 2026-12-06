@@ -1972,6 +1972,74 @@ def home_calendar_controls(a):
     a.mark('首頁日期不再依結餘上色；橫向月曆一點回當月，仍保留明細日期')
 
 
+def subcategory_batch_move(a):
+    a.page.evaluate("""()=>{
+      const from='測試來源', to='測試目的地', ss=['樣本甲','樣本乙','樣本丙'];
+      S.cats.exp=[...S.cats.exp,{n:from,ci:1,subs:ss},{n:to,ci:2,subs:['既有']},{n:'同名阻擋',ci:3,subs:[ss[0]]}];
+      S.cats.inc=[...S.cats.inc,{n:from,ci:1,subs:[ss[0]]},{n:'只有收入',ci:2,subs:[]}];
+      const f={...blankForm('exp'),c:from,s:ss[0],amt:'123'};
+      const old=S.recs[0], mk=(id,s,m)=>({...old,id,c:from,s,m,g:'fixture-batch'});
+      S.recs.push(mk('分類甲',ss[0],-123),mk('分類乙',ss[1],-456),mk('分類丙',ss[2],-10),
+        {...mk('收入同名',ss[0],130),t:'收入',g:''});
+      S.byId=new Map(S.recs.map(r=>[r.id,r]));
+      S.rules.push({id:'test-category-rule',fs:{...f,splits:[{c:from,s:ss[1],amt:'456'}]},on:0});
+      S.tpls=[{id:'test-category-tpl',fs:f}];
+      S.settings.icons={...S.settings.icons,[from+'|'+ss[0]]:'🐠'};
+      S.settings.pend=[{id:'test-category-pend',fs:f}];
+      S.catTab='exp';recompute();render();
+    }""")
+    a.view('more')
+    a.tap('[data-act="push"][data-p="cats"]')
+    a.tap('[data-act="cat-open"][aria-label="測試來源 的子類別"]')
+    first='.catsub .subrow[data-sn="樣本甲"]'
+    second='.catsub .subrow[data-sn="樣本乙"]'
+    a.tap(first)
+    expect(a.q('#sheet [data-act="cat-sub-move-one"]')).to_be_visible()
+    a.close()
+    a.hold(first, first+'[aria-pressed="true"]')
+    expect(a.q('#sheet')).to_have_count(0)
+    a.tap(second)
+    expect(a.q('.catsub-move-bar [role="status"]')).to_have_text('已選 2 個')
+    a.tap('[data-act="cat-sub-move"]')
+    assert a.q('#cat-sub-target option[value="同名阻擋"]').evaluate("el=>el.disabled")
+    expect(a.q('#cat-sub-target option[value="只有收入"]')).to_have_count(0)
+    expect(a.q('#sheet')).to_contain_text('這 2 筆相關記錄')
+    a.close()
+    expect(a.q(first)).to_have_attribute('aria-pressed','true')
+    a.tap('[data-act="cat-sub-move"]')
+    a.q('#cat-sub-target').select_option('測試目的地')
+    a.page.evaluate("""()=>{window.__catDBRun=DB.run;DB.run=function(stores,fn){
+      if(stores.includes('rec')&&stores.includes('kv'))return window.__catDBRun.call(this,stores,tx=>{fn(tx);tx.abort()});
+      return window.__catDBRun.call(this,stores,fn);
+    }}""")
+    a.tap('#cat-sub-move-confirm')
+    expect(a.q('#toast')).to_contain_text('沒有移動任何項目')
+    assert a.page.evaluate("S.byId.get('分類甲').c==='測試來源'&&S.cats.exp.find(c=>c.n==='測試來源').subs.length===3")
+    a.page.evaluate('()=>{DB.run=window.__catDBRun}')
+    assert a.page.evaluate("async()=>!(await DB.load()).recs.some(r=>r.id==='分類甲'&&r.c==='測試目的地')")
+    a.tap('#cat-sub-move-confirm')
+    expect(a.q('#sheet')).to_have_count(0)
+    expect(a.q(first)).to_have_count(0)
+    expect(a.q(second)).to_have_count(0)
+    expect(a.q('.catsub .subrow[data-sn="樣本丙"]')).to_be_visible()
+    assert a.page.evaluate("""async()=>{
+      const a=S.byId.get('分類甲'),b=S.byId.get('分類乙'),c=S.byId.get('分類丙');
+      const state=await DB.load(),saved=state.recs.find(r=>r.id==='分類甲');
+      const cats=state.kv.cats;
+      return a.c==='測試目的地'&&b.c===a.c&&c.c==='測試來源'&&a.m===-123&&b.m===-456&&
+        a.g===b.g&&a.a===b.a&&a.dt===b.dt&&S.byId.get('收入同名').c===c.c&&
+        S.rules.find(r=>r.id==='test-category-rule').fs.splits[0].c===a.c&&
+        S.tpls[0].fs.c===a.c&&S.settings.pend[0].fs.c===a.c&&
+        S.settings.icons['測試目的地|樣本甲']==='🐠'&&S.settings.icons['測試來源|樣本甲']==='🐠'&&
+        saved?.c===a.c&&cats.exp.find(c=>c.n===a.c).subs.join(',')==='既有,樣本甲,樣本乙';
+    }""")
+    a.tap('#main .top [data-act="back"]')
+    a.tap('[data-act="cat-open"][aria-label="測試目的地 的子類別"]')
+    expect(a.q(first)).to_be_visible()
+    expect(a.q(second)).to_be_visible()
+    a.mark('長按多選、取消、同名保護與失敗回復；移動後保留交易欄位並更新相關設定')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1981,7 +2049,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring,home_calendar_controls]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring,home_calendar_controls,subcategory_batch_move]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
