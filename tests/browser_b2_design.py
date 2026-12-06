@@ -88,9 +88,10 @@ def run():
             expect(a.q('#main .home-cash')).to_be_visible()
             assert page.evaluate("""()=>{
                 const n=document.querySelector('#main .home-cash');
-                const exp=n.querySelectorAll('.home-cash-totals strong'),ym=TODAY().slice(0,7);
+                const exp=n.querySelectorAll('.cash-io strong'),ym=TODAY().slice(0,7);
                 const sums=sumPeriod(r=>r.dt.startsWith(ym));
-                return n.previousElementSibling?.tagName==='HEADER'&&
+                // 淨資產在最上面，現金流緊接在後（使用者 2026-12-06 要求）
+                return n.previousElementSibling?.matches('.sum')&&n.previousElementSibling.previousElementSibling?.tagName==='HEADER'&&
                        exp[0].textContent===fmt(sums.inc)&&exp[1].textContent===fmt(sums.exp);
             }""")
             screenshot(page,'02-帳戶頁頂端現金流')
@@ -110,9 +111,11 @@ def run():
             screenshot(page,'01-帳戶四個選項滿版')
 
             a.view('cats')
-            cards=a.q('#catList .catcard')
-            i=next(i for i,x in enumerate(cards.all()) if x.locator('.subrow').count()>=4)
-            card=cards.nth(i);rs=card.locator('.subrow');rs.first.scroll_into_view_if_needed()
+            # 兩頁式：主類別列表不含子類別，點進去才是子類別頁
+            expect(a.q('#catList .subrow')).to_have_count(0)
+            i=page.evaluate("S.cats[S.catTab||'exp'].findIndex(c=>c.subs.length>=4)")
+            a.tap(f'#catList .catrow-main[data-i="{i}"]')
+            card=a.q('.catsub');rs=card.locator('.subrow');rs.first.scroll_into_view_if_needed()
             loc=[z.bounding_box() for z in rs.all()[:4]]
             assert all(abs(z['x']-loc[0]['x'])<1 for z in loc)
             assert all(a2['y']>a1['y']+a1['height']-1 for a1,a2 in zip(loc,loc[1:]))
