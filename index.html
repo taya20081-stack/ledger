@@ -909,11 +909,6 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
   .shell.home .cal:not(.col) .cd::after,
   .shell.home .cal:not(.col) .cal-handle::after{pointer-events:none}
 }
-/* 月曆熱力圖：每日收支抵減後的淨額，紅＝淨支出、綠＝淨收入（跟著「紅綠對調」設定） */
-.cd.hn{--hmc:var(--seal)}.cd.hp{--hmc:var(--gain)}
-:root[data-swap] .cd.hn{--hmc:var(--gain)}:root[data-swap] .cd.hp{--hmc:var(--seal)}
-.cd.l1{--hma:14%}.cd.l2{--hma:26%}.cd.l3{--hma:40%}.cd.l4{--hma:56%}
-.cd.hn>span,.cd.hp>span{background:color-mix(in srgb,var(--hmc) var(--hma),transparent);color:var(--ink)}
 /* 設定頁「主題」「收支顏色」：兩個選項各佔一半，撐滿外框 */
 .seg.duo{display:flex;flex-wrap:nowrap}.seg.duo>button{flex:1 1 0;min-width:0;min-height:44px}
 
@@ -1113,7 +1108,8 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 .bc-head{display:flex;align-items:center;gap:8px;flex:none}
 .bc-head>.ibtn,.bc-sp{width:44px;flex:none}
 .bc-nav{flex:1;display:flex;align-items:center;justify-content:center;gap:16px}
-.bc-nav h2{margin:0;font:500 var(--fs-xl)/1.2 var(--sans);min-width:9em;text-align:center}
+.bc-nav h2{margin:0;font:500 var(--fs-xl)/1.2 var(--sans);text-align:center}
+.bc-month{border:0;padding:0 8px;min-width:9em;min-height:44px;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
 .bc-wd,.bc-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .bc-wd{flex:none;padding:4px 0}
 .bc-wd span{font-size:var(--fs-xs);color:var(--muted);padding-left:8px}
@@ -1145,7 +1141,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.38';
+window.APP_VER='v5.0.39';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -6247,17 +6243,11 @@ function calCells(){
   const ym=S.month;const[y,m]=ym.split('-').map(Number);const first=ym+'-01';
   const dow=(new Date(y,m-1,1).getDay()+6)%7;let start=addDays(first,-dow);
   let n=42;if(S.calCol){const d=S.day;const dd=(new Date(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8)).getDay()+6)%7;start=addDays(d,-dd);n=7}
-  const has=new Set(),net=new Map();
-  for(const r of D.live){if(hiddenInList(r))continue;has.add(r.dt);if(excluded(r))continue;const v=(incomeOf(r)-spendOf(r))*rateOf(curOf(r));if(v)net.set(r.dt,(net.get(r.dt)||0)+v)}
-  // 熱力圖：深淺依「當月」每日淨額的四分位數分 4 級，避免單筆大額（如薪水）讓其他天都變淡
-  const refM=S.calCol?S.day.slice(0,7):ym;const mags=[];for(const[d,v]of net)if(d.slice(0,7)===refM&&Math.abs(v)>=0.5)mags.push(Math.abs(v));mags.sort((a,b)=>a-b);
-  const q=f=>mags.length?mags[Math.min(mags.length-1,Math.floor(mags.length*f))]:0;const qs=[q(.25),q(.5),q(.75)];
-  const lvl=a=>a<0.5?0:a<=qs[0]?1:a<=qs[1]?2:a<=qs[2]?3:4;
+  const has=new Set(D.live.filter(r=>!hiddenInList(r)).map(r=>r.dt));
   const td=TODAY();let h='';
   for(let i=0;i<n;i++){const d=addDays(start,i);const day=+d.slice(8);const col=i%7;
     const cls=['cd'];if(!S.calCol&&d.slice(0,7)!==ym)cls.push('o');if(has.has(d))cls.push('h');if(col===5)cls.push('sa');if(col===6)cls.push('su');if(d===S.day)cls.push('on');if(d===td)cls.push('td');
-    const nv=net.get(d)||0,lv=lvl(Math.abs(nv));if(lv)cls.push(nv<0?'hn':'hp','l'+lv);
-    h+=`<button class="${cls.join(' ')}" data-act="cal-day" data-d="${d}" aria-label="${d}${lv?(nv<0?' 淨支出 ':' 淨收入 ')+money(Math.round(Math.abs(nv))):''}"><span class="num">${p2(day)}</span></button>`}
+    h+=`<button class="${cls.join(' ')}" data-act="cal-day" data-d="${d}" aria-label="${d}" aria-pressed="${d===S.day}"><span class="num">${p2(day)}</span></button>`}
   return h;
 }
 function pendHTML(){const td=TODAY();const ps=(S.settings.pend||[]).slice().sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1);if(!ps.length)return'';
@@ -6452,7 +6442,7 @@ function bigCalHTML(ym){
     cells+=`<div class="bc-cell${inM?'':' out'}${o&&net>0?' pos':o&&net<0?' neg':''}${d===td?' td':''}${col===5?' sa':col===6?' su':''}"><b class="num">${d.slice(8)}</b>${o?`<span class="bc-amt num">${Math.round(o.e)?`<i class="e">${fmt(Math.round(o.e))}</i>`:''}${Math.round(o.i)?`<i class="i">${fmt(Math.round(o.i))}</i>`:''}</span>`:''}</div>`}
   const tn=Math.round(ti)-Math.round(te);
   return`<div class="bc-in" role="dialog" aria-modal="true" aria-label="${y} 年 ${m} 月收支月曆">
-    <div class="bc-head"><button class="ibtn" data-act="bigcal-close" aria-label="關閉">${IC.x}</button><div class="bc-nav"><button class="ibtn" data-act="bigcal-nav" data-d="-1" aria-label="上個月">${IC.l}</button><h2 class="num">${y} 年 ${m} 月</h2><button class="ibtn" data-act="bigcal-nav" data-d="1" aria-label="下個月">${IC.r}</button></div><span class="bc-sp"></span></div>
+    <div class="bc-head"><button class="ibtn" data-act="bigcal-close" aria-label="關閉">${IC.x}</button><div class="bc-nav"><button class="ibtn" data-act="bigcal-nav" data-d="-1" aria-label="上個月">${IC.l}</button><h2 class="num"><button type="button" class="bc-month" data-act="bigcal-current" aria-label="${y} 年 ${m} 月，回到當月">${y} 年 ${m} 月</button></h2><button class="ibtn" data-act="bigcal-nav" data-d="1" aria-label="下個月">${IC.r}</button></div><span class="bc-sp"></span></div>
     <div class="bc-wd">${['一','二','三','四','五','六','日'].map(w=>`<span>週${w}</span>`).join('')}</div>
     <div class="bc-grid" style="grid-template-rows:repeat(${rows},minmax(0,1fr))">${cells}</div>
     <div class="bc-foot num"><span>每月支出 <b class="e">${money(Math.round(te))}</b></span><span>每月收入 <b class="i">${money(Math.round(ti))}</b></span><span>每月結餘 <b class="${tn>0?'i':tn<0?'e':''}">${money(tn)}</b></span></div>
@@ -6463,6 +6453,7 @@ function bigCalClose(){BIGCAL=null;$('#bigcal')?.remove();try{screen.orientation
 Object.assign(ACT,{
   'bigcal':()=>bigCalOpen((S.day||TODAY()).slice(0,7)),
   'bigcal-close':()=>bigCalClose(),
+  'bigcal-current':()=>{const ym=TODAY().slice(0,7);if(BIGCAL&&BIGCAL.ym!==ym){bigCalOpen(ym);$('#bigcal .bc-month')?.focus({preventScroll:true})}},
   'bigcal-nav':el=>{if(BIGCAL)bigCalOpen(shiftYM(BIGCAL.ym,+el.dataset.d))},
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&BIGCAL)bigCalClose()});

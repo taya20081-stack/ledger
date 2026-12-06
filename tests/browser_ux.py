@@ -1936,6 +1936,42 @@ def bright_report_ring(a):
     a.mark('圓環總額、環內外標籤均無重疊；下鑽返回、深色圖例維持可用')
 
 
+def home_calendar_controls(a):
+    selected = a.page.evaluate("""()=>{
+      const current=TODAY(), past=addDays(current,-1), sample=S.recs[0];
+      S.recs.push({...sample,id:'sample-calendar-exp',dt:past,m:-105},
+        {...sample,id:'sample-calendar-inc',t:'收入',dt:current,m:950});
+      S.byId=new Map(S.recs.map(r=>[r.id,r]));recompute();setDay(current);
+      S.calCol=false;render();return {current,past};
+    }""")
+    current,past=selected['current'],selected['past']
+    expect(a.q(f'#cal [data-d="{current}"]')).to_have_attribute('aria-pressed','true')
+    for theme in ('light','dark'):
+        a.page.evaluate("(theme)=>{S.settings.theme=theme;applyTheme();render()}",theme)
+        for day in (current,past):
+            control=a.q(f'#cal [data-d="{day}"]')
+            expect(control).to_have_class(re.compile(r'\bh\b'))
+            assert control.locator('span').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgba(0, 0, 0, 0)'
+        assert not a.q('#cal .hp,#cal .hn').count()
+    a.tap(f'#cal [data-d="{past}"]')
+    expect(a.q(f'#cal [data-d="{past}"]')).to_have_attribute('aria-pressed','true')
+    a.tap('[data-act="bigcal"]')
+    a.tap('[data-act="bigcal-nav"][data-d="-1"]')
+    a.tap('[data-act="bigcal-nav"][data-d="-1"]')
+    expect(a.q('#bigcal .bc-month')).not_to_have_text(f'{current[:4]} 年 {int(current[5:7])} 月')
+    assert a.q('#bigcal .bc-month').evaluate('el=>el.offsetHeight')>=44
+    a.tap('#bigcal .bc-month')
+    expect(a.q('#bigcal .bc-month')).to_have_text(f'{current[:4]} 年 {int(current[5:7])} 月')
+    expect(a.q('#bigcal .bc-month')).to_be_focused()
+    expect(a.q('#bigcal .bc-cell.td')).to_have_count(1)
+    assert a.q('#bigcal .bc-cell.pos').count() > 0
+    a.tap('#bigcal .bc-month')
+    a.tap('[data-act="bigcal-close"]')
+    expect(a.q('#bigcal')).to_have_count(0)
+    expect(a.q(f'#cal [data-d="{past}"]')).to_have_attribute('aria-pressed','true')
+    a.mark('首頁日期不再依結餘上色；橫向月曆一點回當月，仍保留明細日期')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -1945,7 +1981,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring,home_calendar_controls]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
