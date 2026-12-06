@@ -1130,13 +1130,22 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 #bigcal .e{color:var(--exp)}#bigcal .i{color:var(--inc)}
 .bc-foot{flex:none;display:flex;flex-wrap:wrap;gap:4px 20px;padding-top:8px;font-size:var(--fs-sm);color:var(--muted)}
 .bc-foot b{font-weight:500}
+/* 帳戶頁收攏：淨資產與現金流各壓成一列，打開就看得到整個圖表 */
+.nw-sum{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding-block:8px 12px}
+.nw-sum .huge{margin:2px 0 0;line-height:1.1}
+.nw-side{text-align:right}.nw-side>div{justify-content:flex-end}
+#main .home-cash{padding-block:10px 12px;margin-bottom:0}
+#main .home-cash-head{margin-bottom:2px}
+#main .home-cash .cash-row{margin-top:0}
+#main .cash-net .home-cash-net{font-size:clamp(24px,7vw,32px)}
+#main .home-cash~.card{margin-top:4px}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.35';
+window.APP_VER='v5.0.36';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2647,7 +2656,7 @@ function acctChartHTML(){
   const asc=D.live.slice().reverse();let j=0;const nw=[];
   for(const b of bks){const lim=b.to<td?b.to:td;while(j<asc.length&&asc[j].dt<=lim){const r=asc[j];if(act.has(r.a)&&r.dt<=td)base+=val(r)*rateOf(curOf(r));j++}nw.push(Math.round(base))}
   const last=ts[ts.length-1]||{exp:0,inc:0};const lb=bks[bks.length-1];const names={D:'按日',W:'按週',M:'按月',Y:'按年'};const tips=bks.map(bucketTip),labels=bks.map(b=>b.short);
-  const W=340,L=52,R=8,T=8,B=22,barsH=134,nwH=120,offset=barsH+24;
+  const W=340,L=52,R=8,T=8,B=22,barsH=118,nwH=100,offset=barsH+24;   // v5.0.36 收攏：帳戶頁打開就看得到整個圖表
   const bars=acctBarsPlot(labels,ts.map(x=>x.exp),ts.map(x=>x.inc),W,barsH,L,R,T);
   const assets=acctNwPlot(labels,nw,W,nwH,L,R,B,offset);
   const g=`<g class="acct-bars">${bars.markup}</g><line x1="1.5" x2="10" y1="${barsH+12}" y2="${barsH+12}" stroke="var(--nw)" stroke-width="2" stroke-linecap="round"/><text class="axs" x="15" y="${barsH+16}">淨資產 ${money(nw[nw.length-1]||0)}</text><g class="acct-net" transform="translate(0 ${offset})">${assets.markup}</g>`;
@@ -2685,7 +2694,7 @@ function pageAccts(){
     groups+=`<div class="grp"><div class="grph"><span>${g}</span>${as.length>1?`<span class="num">${money(tot)}</span>`:''}</div><div class="list">${as.map(a=>{const b=acctBal(a);const cc=a.grp==='信用卡'?cardCycle(a):null;
       return`<button class="li account-list-row" data-act="push" data-p="acct" data-id="${a.id}"><span class="account-list-icon" aria-hidden="true">${accountIcon(a,true)}</span><div class="grow"><div>${esc(a.name)}${a.arch?'<span class="pill">已封存</span>':''}</div>${cc?`<small>本期 ${money(cc.cyc)} · ${cc.due?'繳款日 '+cc.due.slice(5).replace('-','/'):'結帳日 '+a.stmt+' 日'}</small>`:a.cur!=='TWD'?`<small>${a.cur} · 1 = ${S.rates.r[a.cur]||'?'} TWD</small>`:''}</div><div class="r"><div class="num ${b<0?'neg':''}">${money(b,a.cur)}</div>${a.cur!=='TWD'?`<small class="num">≈ ${money(Math.round(b*rateOf(a.cur)))}</small>`:''}</div><span class="chev">${IC.chev}</span></button>`}).join('')}</div></div>`}
   return{head:`<h1>帳戶</h1><button class="ibtn" data-act="acct-new" aria-label="新增帳戶">${IC.plus}</button>`,
-    body:`<div class="sum"><div class="lbl">淨資產（TWD）</div><div class="huge num">${fmt(asset+debt)}</div><div class="sumrow" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="lbl">資產</div><div class="num" style="font-size:var(--fs-lg)">${fmt(asset)}</div></div><div><div class="lbl">負債</div><div class="num neg" style="font-size:var(--fs-lg)">${fmt(debt)}</div></div></div></div>${monthCashCard(S.acctMode||'M')}
+    body:`<div class="sum nw-sum"><div class="nw-main"><div class="lbl">淨資產（TWD）</div><div class="huge num">${fmt(asset+debt)}</div></div><div class="cash-io nw-side"><div><span class="lbl">資產</span><strong class="num">${fmt(asset)}</strong></div><div><span class="lbl">負債</span><strong class="num neg">${fmt(debt)}</strong></div></div></div>${monthCashCard(S.acctMode||'M')}
     ${acctChartHTML()}
     <div class="toolbar mt"><div class="chips"><button class="chip${S.settings.hideZero?' on':''}" data-act="toggle-set" data-k="hideZero">隱藏零餘額帳戶</button><button class="chip${S.settings.showArch?' on':''}" data-act="toggle-set" data-k="showArch">顯示已封存</button><button class="chip" data-act="acct-sort">排序</button></div><button class="btn sm" data-act="add" data-kind="tr">轉帳</button></div>${groups||'<div class="empty">尚未建立帳戶</div>'}`};
 }
