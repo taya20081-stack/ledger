@@ -1035,13 +1035,49 @@ body:is(.calc-on,.kb-on) .sheet.ed:is([data-k="tr"],[data-k="exp"],[data-k="inc"
 .search-filters summary span{font-size:var(--fs-xs);font-weight:400;color:var(--muted)}
 .search-filters .grid2{padding:0 12px 12px}
 @media(prefers-reduced-motion:reduce){#pull-sync{transition:none}.record-returned{animation:none}}
+
+/* v5.1 純白清新：近白底、白色表面、極淡分隔線、一個綠色強調色；層次靠留白與字色，不靠陰影與外框 */
+:root:not([data-app="dark"]){
+  --bg:#F7F7F7;--paper:#FFFFFF;--paper2:#F1F1F2;--summary-bottom:#F1F1F2;--ink:#2A2C31;--muted:#6E7178;--rule:#EAEAEC;
+  --accent:#43A047;--accent-t:#2E7D32;--accent-ink:#FFFFFF;--accent-soft:#E8F5E9;--white:#FFFFFF;--black:#17181A;
+  --seal:#D64545;--seal-t:#C0392B;--gain:#5FAE3C;--gain-t:#3F7F25;--warn:#B7791F;--danger:#C0392B;
+  --nw:#2F6FDB;--ok-soft:#E8F5E9;--faint:#B4B6BB;--neutral-fill:#E4E5E7;--neutral-ink:#6E7178;
+  --c0:#E07A4F;--c1:#4A90D9;--c2:#4CAF7A;--c3:#9B72CF;--c4:#D4A72C;--c5:#D9608E;
+  --c6:#3FAAB6;--c7:#8FA33F;--c8:#B07D5B;--c9:#6773D6;--c10:#E08A47;--c11:#8A939E;
+  --apill-fg:#3A7F91;--apill-bd:#A9D6E1;--ppill-fg:#A35813;--ppill-bd:#F0C9A6;
+  --shadow:0 2px 12px rgba(20,22,26,.06);--lift:0 1px 6px rgba(20,22,26,.07);
+}
+:root[data-app="dark"]{
+  --bg:#111213;--paper:#1A1B1D;--paper2:#222326;--ink:#E8E8EA;--muted:#9A9CA1;--rule:#2B2C2F;
+  --accent:#6CC77A;--accent-t:#7FD18B;--accent-ink:#111213;--accent-soft:#1F3323;--shadow:0 6px 20px rgba(0,0,0,.4);--lift:none;
+}
+.card,.sum,.pcard{border:0;box-shadow:none;background:var(--paper)}
+:root:not([data-app="dark"]) .sum{background:var(--paper)}
+.shell.home>.home-recon,.home-recon{border:0;background:transparent;padding:4px 0 0}
+.tabbar{border-top:1px solid var(--rule)}
+.tab[data-v].on,:root:not([data-app="dark"]) .tab[data-v].on{background:none;color:var(--accent-t);font-weight:500}
+.tab.add{color:var(--accent-t)}
+.tab.add span.plus{background:var(--paper);border:2.5px solid var(--accent);border-radius:50%;box-shadow:var(--lift)}
+.tab.add svg{stroke:var(--accent-t);stroke-width:2}
+.cd.on>span{border-width:2px;border-color:var(--accent);background:transparent}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-t)}
+#calc .calc-g .ok{background:var(--accent-t)}
+.row .t,.hrow .t{font-weight:500}
+.hrow .amt .num{font-weight:500}
+h1{font-weight:600}
+.ctile .cbd:not(.plus),.hb.txt{background:color-mix(in srgb,var(--bc,var(--c11)) 24%,var(--paper));color:color-mix(in srgb,var(--bc,var(--c11)) 70%,var(--ink))}
+.hb{background:color-mix(in srgb,var(--bc,var(--c11)) 26%,var(--paper))}
+.mbtn,.amtwrap,.mcard{border-color:transparent;background:var(--paper2)}
+/* 文字不用綠色：綠色只留給圓圈、圖示、底線與主要按鈕 */
+.stat-period,.more-btn,details.adv summary,.nsi .nn b,#quick-modes button[aria-pressed="true"],.stat-select-trigger[aria-pressed="true"],.design-search-select[aria-pressed="true"],.chip.on,.tab[data-v].on,:root:not([data-app="dark"]) .tab[data-v].on{color:var(--ink)}
+.tab[data-v].on{font-weight:600}.tab[data-v].on svg{stroke:var(--accent)}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.32';
+window.APP_VER='v5.0.33';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
