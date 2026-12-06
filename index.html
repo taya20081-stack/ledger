@@ -1088,13 +1088,55 @@ input[type=checkbox]::after{content:'';position:absolute;top:2px;left:2px;width:
 input[type=checkbox]:checked{background:var(--accent)}
 input[type=checkbox]:checked::after{transform:translateX(18px)}
 input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-offset:2px}
+/* 分類管理兩頁：主類別列表 → 子類別頁 */
+.catrow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--rule);min-width:0}
+.catrow .badge{width:40px;height:40px;border-radius:50%}
+.catrow-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:0;background:none;padding:4px 0;text-align:left;color:var(--ink);font-size:var(--fs-md)}
+.catrow-main b{font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.catrow .btns{flex:none;flex-wrap:nowrap;gap:0;width:auto;margin:0}
+.catrow .btns .btn.sm{border-color:transparent;background:transparent;color:var(--muted);padding-inline:6px}
+.catrow .btns .btn.sm.danger{color:var(--danger)}
+.catrow .chev{flex:none;color:var(--muted);font-size:var(--fs-xl);padding-inline:2px;cursor:pointer}
+.catsub .sublist{display:grid;grid-template-columns:minmax(0,1fr)}
+.catsub .subrow{min-height:56px;border:0;border-bottom:1px solid var(--rule);border-radius:0;background:transparent;font-size:var(--fs-md)}
+/* 帳戶頁現金流：收入／支出上下靠左，結餘靠右 */
+.cash-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:6px}
+.cash-io{display:grid;gap:6px;min-width:0}
+.cash-io>div{display:flex;align-items:baseline;gap:10px}
+.cash-io strong{font-size:var(--fs-lg);font-weight:500}
+.cash-net{text-align:right;min-width:0}
+.cash-net .home-cash-net{margin:0;font-size:clamp(28px,8.5vw,40px)}
+/* 橫向收支月曆：直式手機時把整個月曆轉 90 度鋪滿 */
+#bigcal{position:fixed;inset:0;z-index:80;background:var(--bg)}
+#bigcal .bc-in{position:absolute;inset:0;display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(8px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+@media (orientation:portrait){#bigcal .bc-in{inset:auto;top:0;left:100%;width:100dvh;height:100dvw;transform-origin:top left;transform:rotate(90deg);padding:12px max(16px,env(safe-area-inset-bottom,0px)) 12px max(16px,env(safe-area-inset-top,0px))}}
+.bc-head{display:flex;align-items:center;gap:8px;flex:none}
+.bc-head>.ibtn,.bc-sp{width:44px;flex:none}
+.bc-nav{flex:1;display:flex;align-items:center;justify-content:center;gap:16px}
+.bc-nav h2{margin:0;font:500 var(--fs-xl)/1.2 var(--sans);min-width:9em;text-align:center}
+.bc-wd,.bc-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.bc-wd{flex:none;padding:4px 0}
+.bc-wd span{font-size:var(--fs-xs);color:var(--muted);padding-left:8px}
+.bc-grid{flex:1;min-height:0;border-top:1px solid var(--rule);border-left:1px solid var(--rule)}
+.bc-cell{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-width:0;min-height:0;padding:4px 8px;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);overflow:hidden}
+.bc-cell>b{font:600 var(--fs-md)/1.2 var(--sans);color:var(--ink)}
+.bc-cell.sa>b{color:var(--inc)}.bc-cell.su>b{color:var(--exp)}
+.bc-cell.out>b{color:var(--faint);font-weight:400}
+.bc-cell.td>b{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:3px}
+.bc-cell.pos{background:color-mix(in srgb,var(--inc) 14%,transparent)}
+.bc-cell.neg{background:color-mix(in srgb,var(--exp) 14%,transparent)}
+.bc-amt{display:flex;flex-direction:column;align-items:flex-end;font-size:var(--fs-xs);line-height:1.25}
+.bc-amt i{font-style:normal;white-space:nowrap}
+#bigcal .e{color:var(--exp)}#bigcal .i{color:var(--inc)}
+.bc-foot{flex:none;display:flex;flex-wrap:wrap;gap:4px 20px;padding-top:8px;font-size:var(--fs-sm);color:var(--muted)}
+.bc-foot b{font-weight:500}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.34';
+window.APP_VER='v5.0.35';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2643,7 +2685,7 @@ function pageAccts(){
     groups+=`<div class="grp"><div class="grph"><span>${g}</span>${as.length>1?`<span class="num">${money(tot)}</span>`:''}</div><div class="list">${as.map(a=>{const b=acctBal(a);const cc=a.grp==='信用卡'?cardCycle(a):null;
       return`<button class="li account-list-row" data-act="push" data-p="acct" data-id="${a.id}"><span class="account-list-icon" aria-hidden="true">${accountIcon(a,true)}</span><div class="grow"><div>${esc(a.name)}${a.arch?'<span class="pill">已封存</span>':''}</div>${cc?`<small>本期 ${money(cc.cyc)} · ${cc.due?'繳款日 '+cc.due.slice(5).replace('-','/'):'結帳日 '+a.stmt+' 日'}</small>`:a.cur!=='TWD'?`<small>${a.cur} · 1 = ${S.rates.r[a.cur]||'?'} TWD</small>`:''}</div><div class="r"><div class="num ${b<0?'neg':''}">${money(b,a.cur)}</div>${a.cur!=='TWD'?`<small class="num">≈ ${money(Math.round(b*rateOf(a.cur)))}</small>`:''}</div><span class="chev">${IC.chev}</span></button>`}).join('')}</div></div>`}
   return{head:`<h1>帳戶</h1><button class="ibtn" data-act="acct-new" aria-label="新增帳戶">${IC.plus}</button>`,
-    body:`${monthCashCard(TODAY().slice(0,7))}<div class="sum"><div class="lbl">淨資產（TWD）</div><div class="huge num">${fmt(asset+debt)}</div><div class="sumrow" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="lbl">資產</div><div class="num" style="font-size:var(--fs-lg)">${fmt(asset)}</div></div><div><div class="lbl">負債</div><div class="num neg" style="font-size:var(--fs-lg)">${fmt(debt)}</div></div></div></div>
+    body:`<div class="sum"><div class="lbl">淨資產（TWD）</div><div class="huge num">${fmt(asset+debt)}</div><div class="sumrow" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="lbl">資產</div><div class="num" style="font-size:var(--fs-lg)">${fmt(asset)}</div></div><div><div class="lbl">負債</div><div class="num neg" style="font-size:var(--fs-lg)">${fmt(debt)}</div></div></div></div>${monthCashCard(S.acctMode||'M')}
     ${acctChartHTML()}
     <div class="toolbar mt"><div class="chips"><button class="chip${S.settings.hideZero?' on':''}" data-act="toggle-set" data-k="hideZero">隱藏零餘額帳戶</button><button class="chip${S.settings.showArch?' on':''}" data-act="toggle-set" data-k="showArch">顯示已封存</button><button class="chip" data-act="acct-sort">排序</button></div><button class="btn sm" data-act="add" data-kind="tr">轉帳</button></div>${groups||'<div class="empty">尚未建立帳戶</div>'}`};
 }
@@ -2744,8 +2786,16 @@ function pageTpls(){return{back:1,head:`<h1>範本</h1>`,body:S.tpls.length?`<di
 function pageCats(){
   const k=S.catTab||'exp';const used=new Map();for(const r of D.live){if((k==='exp'&&r.t==='支出')||(k==='inc'&&r.t==='收入'))used.set(r.c,(used.get(r.c)||0)+1)}
   return{back:1,head:`<h1>分類管理</h1>`,body:`<div class="toolbar"><div class="seg"><button class="${k==='exp'?'on':''}" data-act="cat-tab" data-k="exp">支出</button><button class="${k==='inc'?'on':''}" data-act="cat-tab" data-k="inc">收入</button></div><button class="btn sm pri" data-act="cat-add">新增主類別</button></div>
-  <div id="catList">${S.cats[k].map((c,i)=>`<div class="card stack catcard" style="gap:10px" data-cn="${esc(c.n)}"><div class="toolbar"><div style="display:flex;gap:6px;align-items:center;min-width:0"><span class="cat-h" aria-label="拖曳排序">≡</span><button class="badge" style="background:var(--c${c.ci});border:0" data-act="cat-color" data-i="${i}" aria-label="變更顏色">${esc(c.n.slice(0,1))}</button><div style="min-width:0"><b>${esc(c.n)}</b><div class="hint">${used.get(c.n)||0} 筆</div></div></div><div class="btns"><button class="btn sm" data-act="cat-move" data-i="${i}" data-d="-1" aria-label="上移">↑</button><button class="btn sm" data-act="cat-move" data-i="${i}" data-d="1" aria-label="下移">↓</button><button class="btn sm" data-act="cat-ren" data-i="${i}">改名</button><button class="btn sm" data-act="cat-sub-add" data-i="${i}">＋子類別</button>${c.subs.length>1?`<button class="btn sm" data-act="sub-sort" data-i="${i}">子類別排序</button>`:''}${used.get(c.n)?'':`<button class="btn sm danger" data-act="cat-del" data-i="${i}">刪除</button>`}</div></div><div class="sublist">${c.subs.map((s,j)=>`<div class="subrow" role="button" tabindex="0" data-act="cat-sub-ren" data-i="${i}" data-j="${j}" data-sn="${esc(s)}"><span class="sub-h" aria-label="拖曳排序">≡</span><span class="hb sm" style="--bc:${(CAT_ICON[c.n]||{}).col||`var(--c${c.ci})`}">${iconOf(c.n,s)||esc(s.slice(0,1))}</span><span>${esc(s)}</span></div>`).join('')}</div></div>`).join('')}</div>
-  <div class="hint mt">按主類別或子類別左邊的 ≡ 可直接拖曳調整順序（記帳時的選單也會照這個順序）。點子類別可改名、換圖示或刪除。改名會同步更新所有相關記錄。</div>`};
+  <div id="catList">${S.cats[k].map((c,i)=>`<div class="catcard catrow" data-cn="${esc(c.n)}"><span class="cat-h" aria-label="拖曳排序">≡</span><button class="badge" style="background:var(--c${c.ci});border:0" data-act="cat-color" data-i="${i}" aria-label="變更顏色">${esc(c.n.slice(0,1))}</button><button class="catrow-main" data-act="cat-open" data-i="${i}" aria-label="${esc(c.n)} 的子類別"><b>${esc(c.n)}</b><span class="hint">${c.subs.length} 個子類別 · ${used.get(c.n)||0} 筆</span></button><div class="btns"><button class="btn sm" data-act="cat-move" data-i="${i}" data-d="-1" aria-label="上移">↑</button><button class="btn sm" data-act="cat-move" data-i="${i}" data-d="1" aria-label="下移">↓</button><button class="btn sm" data-act="cat-ren" data-i="${i}">改名</button>${used.get(c.n)?'':`<button class="btn sm danger" data-act="cat-del" data-i="${i}">刪除</button>`}</div><span class="chev" data-act="cat-open" data-i="${i}" aria-hidden="true">›</span></div>`).join('')}</div>
+  <div class="hint mt">點主類別進入子類別頁。按左邊 ≡ 可拖曳調整順序（記帳時的選單也會照這個順序）。改名會同步更新所有相關記錄。</div>`};
+}
+/* 子類別頁：從分類管理點主類別進入，避免在主列表滑動時誤拖到子類別 */
+function pageCatSub(i){
+  const k=S.catTab||'exp';const c=S.cats[k][+i];
+  if(!c)return{back:1,head:`<h1>子類別</h1>`,body:'<div class="empty">找不到這個主類別</div>'};
+  return{back:1,head:`<h1>${esc(c.n)}</h1><button class="ibtn" data-act="cat-sub-add" data-i="${i}" aria-label="新增子類別">${IC.plus}</button>`,body:`<div class="catcard catsub" data-cn="${esc(c.n)}"><div class="sublist">${c.subs.map((s,j)=>`<div class="subrow" role="button" tabindex="0" data-act="cat-sub-ren" data-i="${i}" data-j="${j}" data-sn="${esc(s)}"><span class="sub-h" aria-label="拖曳排序">≡</span><span class="hb sm" style="--bc:${(CAT_ICON[c.n]||{}).col||`var(--c${c.ci})`}">${iconOf(c.n,s)||esc(s.slice(0,1))}</span><span>${esc(s)}</span></div>`).join('')||'<div class="empty">還沒有子類別，按右上角 ＋ 新增</div>'}</div></div>
+  ${c.subs.length>1?`<button class="btn mt" data-act="sub-sort" data-i="${i}">子類別排序</button>`:''}
+  <div class="hint mt">按左邊 ≡ 可拖曳排序；點子類別可改名、換圖示或刪除。</div>`};
 }
 async function subSaveOrder(cn,order){const k=S.catTab||'exp';const c=S.cats[k].find(x=>x.n===cn);if(!c)return;
   const next=order.filter(n=>c.subs.includes(n));for(const n of c.subs)if(!next.includes(n))next.push(n);   // 保險：名稱沒對上的補回結尾
@@ -2779,7 +2829,7 @@ function pageSettings(){
   <div class="card stack"><div class="lbl">危險操作</div><button class="btn danger" data-act="wipe">清除此裝置上的所有資料</button>${window.Cloud&&Cloud.user?`<button class="btn danger" data-act="acct-delete">刪除帳號（含雲端資料）</button>`:''}</div><div class="hint mt">存摺記帳 ${esc(window.APP_VER||'')}</div>`};
 }
 /* ================= render ================= */
-const PAGES={home:pageHome,accts:pageAccts,stats:pageStats,more:pageMore,acct:pageAcct,inst:pageInst,budget:pageBudget,projects:pageProjects,project:pageProject,debts:pageDebts,debt:pageDebt,rules:pageRules,tpls:pageTpls,cats:pageCats,rates:pageRates,backup:pageBackup,settings:pageSettings,search:pageSearch};
+const PAGES={home:pageHome,accts:pageAccts,stats:pageStats,more:pageMore,acct:pageAcct,inst:pageInst,budget:pageBudget,projects:pageProjects,project:pageProject,debts:pageDebts,debt:pageDebt,rules:pageRules,tpls:pageTpls,cats:pageCats,catsub:pageCatSub,rates:pageRates,backup:pageBackup,settings:pageSettings,search:pageSearch};
 function render(keepScroll){
   if(!S.ready||$('#date-picker')?.opener?.closest('#main')||$('#account-picker')?.open)return;
   // 回到前景時的背景重繪應保留仍在輸入的頁面表單。
@@ -3548,6 +3598,7 @@ const ACT={
   'tpl-use':el=>{const t=S.tpls.find(x=>x.id===el.dataset.id);if(!t)return;const f={...blankForm(t.fs.kind),...t.fs,dt:TODAY(),tm:NOWTM(),ids:[],_edit:false};if(!D.acct.has(f.a))f.a=blankForm().a;openEditor(f)},
   'tpl-del':async el=>{S.tpls=S.tpls.filter(x=>x.id!==el.dataset.id);await saveKV('tpls');render(true)},
   'cat-tab':el=>{S.catTab=el.dataset.k;render()},
+  'cat-open':el=>push('catsub',+el.dataset.i),
   'cat-add':async()=>{const k=S.catTab||'exp';const v=await askText('新增主類別','','名稱');if(!v||!v.trim())return;if(S.cats[k].some(c=>c.n===v.trim()))return toast('已有此分類');S.cats[k].push({n:v.trim(),subs:[],ci:S.cats[k].length%11});S.cats.u=Date.now();await saveKV('cats');recompute();render(true)},
   'cat-move':async el=>{const k=S.catTab||'exp';const i=+el.dataset.i,j=i+(+el.dataset.d);const a=S.cats[k];if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];S.cats.u=Date.now();await saveKV('cats');render(true)},
   'cat-color':async el=>{const k=S.catTab||'exp';const c=S.cats[k][+el.dataset.i];c.ci=(c.ci+1)%12;S.cats.u=Date.now();await saveKV('cats');recompute();render(true)},
@@ -5538,7 +5589,7 @@ for(const ev of ['pointerup','pointercancel'])window.addEventListener(ev,e=>{
 window.addEventListener('blur',()=>{if(ACCT_POINTER===null)return;ACCT_POINTER=null;mlHide(ML_ACTIVE);ML_ACTIVE=null});
 const DIMS=[['cat','分類'],['acct','帳戶'],['proj','專案'],['name','名稱'],['shop','商家']];
 const DIML=Object.fromEntries(DIMS);
-const NONE={proj:'（未指定專案）',shop:'（未填商家）',acct:'（無帳戶）',name:'（未填名稱）'};
+const NONE={proj:'（未指定專案）',shop:'無商家',acct:'（無帳戶）',name:'（未填名稱）'};
 const isNone=n=>Object.values(NONE).includes(n);
 function dimKey(r,dim){switch(dim){case'cat':return r.c;case'proj':return r.p||NONE.proj;case'shop':return r.sh||NONE.shop;
   case'acct':return r.a||NONE.acct;case'name':return r.n||r.gn||NONE.name}
@@ -5654,7 +5705,7 @@ function pageStats(){
     body:`<div class="stack stctl"><div class="toolbar sx"><div class="seg"><button class="${st.kind==='exp'?'on':''}" data-act="stat-kind" data-k="exp">支出</button><button class="${st.kind==='inc'?'on':''}" data-act="stat-kind" data-k="inc">收入</button></div>${allTime?'':`<div class="seg">${MODES.map(([k,l])=>`<button class="${mode===k?'on':''}" data-act="stat-mode" data-k="${k}">${l}</button>`).join('')}</div>`}</div>
     ${projScope?`<div class="toolbar"><span class="lbl">專案範圍</span><div class="seg"><button class="${allTime?'on':''}" data-act="stat-pall" data-k="1">全部期間</button><button class="${allTime?'':'on'}" data-act="stat-pall" data-k="0">依上方期間</button></div></div>`:''}
     ${allTime?'':`${navTop?'':`<div class="toolbar">${nav}</div>`}${quick}`}
-    <div class="toolbar sel2">${dr?'':`<label class="stsel"><span class="lbl">分組</span><select class="in" id="st-dim" aria-label="分組">${DIMS.map(([k,l])=>`<option value="${k}" ${dim===k?'selected':''}>${l}</option>`).join('')}</select></label>`}<label class="stsel"><span class="lbl">商家</span><select class="in" id="st-sh" data-stsh="1" aria-label="商家"><option value="">全部商家</option><option value="__none__" ${st.sh==='__none__'?'selected':''}>其他（未填商家）</option>${shopList().map(([n,c])=>`<option value="${esc(n)}" ${st.sh===n?'selected':''}>${esc(n)}（${c}）</option>`).join('')}</select></label></div></div>
+    <div class="toolbar sel2">${dr?'':`<label class="stsel"><span class="lbl">分組</span><select class="in" id="st-dim" aria-label="分組">${DIMS.map(([k,l])=>`<option value="${k}" ${dim===k?'selected':''}>${l}</option>`).join('')}</select></label>`}<label class="stsel"><span class="lbl">商家</span><select class="in" id="st-sh" data-stsh="1" aria-label="商家"><option value="">全部商家</option><option value="__none__" ${st.sh==='__none__'?'selected':''}>無商家</option>${shopList().map(([n,c])=>`<option value="${esc(n)}" ${st.sh===n?'selected':''}>${esc(n)}（${c}）</option>`).join('')}</select></label></div></div>
     <div class="card"><div class="kv${!allTime&&mode!=='D'&&chg!=null?' stat-kv-triple':''}"><div><div class="lbl">${!dr&&dim==='proj'?'專案'+(st.kind==='exp'?'總支出':'總收入'):!dr&&omitMissing?'有填'+dimName+'的'+(st.kind==='exp'?'支出':'收入'):st.kind==='exp'?'總支出':'總收入'}</div><div class="v num stat-summary-total">${money(total)}</div></div>${allTime?(spanF?`<div><div class="lbl">期間</div><div class="v num" style="font-size:var(--fs-sm)">${spanF.replace(/-/g,'/')}<br>– ${spanT.replace(/-/g,'/')}</div></div>`:''):mode!=='D'?`<div><div class="lbl">日平均</div><div class="v num">${money(Math.round(total/elapsed))}</div></div>`:''}${chg!=null?`<div><div class="lbl">比上一期</div><div class="v num ${chg>0===(st.kind==='exp')?'neg':'pos'}">${chg>0?'+':''}${(chg*100).toFixed(1)}%</div></div>`:''}${!dr&&dim!=='cat'?`<div><div class="lbl">${dimName}數</div><div class="v num">${arr.filter(([n])=>!isNone(n)).length}</div></div>`:''}</div>
     ${arr.length?`${groupTitle?`<h3 style="margin:14px 0 0;font:600 var(--fs-sm) var(--serif)">${groupTitle}</h3>`:''}<div class="stat-distribution"><p class="hint">點色塊看記錄</p>${distributionBlock(segs,Math.round(gtotal),pieLabel,dr?'back':'',legend,arr.length,true)}</div>`:`<div class="empty">${projScope&&!dr?'沒有設定專案的記錄。記帳時在「專案」欄填名稱即可，例如「202610 日本沖繩」。':'這段期間沒有資料'}</div>`}
     ${none?`<div class="hint mt">${NONE[dim]}的記錄另有 <span class="num">${money(Math.round(none.v))}</span>（${none.n} 筆），未計入上方金額與圖表</div>`:''}${S.settings.excl.length?`<div class="hint mt">已排除：${S.settings.excl.map(esc).join('、')}（在「設定」調整）</div>`:''}</div>
@@ -5861,9 +5912,9 @@ function shopList(){const m=new Map();for(const r of D.live)if(r.sh)m.set(r.sh,(
 function shopRank(res){const q=S.search;const m=new Map();let tot=0;
   for(const r of res){const v=spendOf(r)*rateOf(curOf(r));if(!(v>0))continue;const k=r.sh||'';const o=m.get(k)||{v:0,n:0};o.v+=v;o.n++;m.set(k,o);tot+=v}
   if(!tot)return'';const arr=[...m.entries()].sort((a,b)=>b[1].v-a[1].v);
-  if(q.sh){const o=arr[0]?.[1];if(!o)return'';return`<div class="card"><div class="kv"><div><div class="lbl">${esc(q.sh==='__none__'?'未填商家':q.sh)}・支出</div><div class="v num" style="font-size:var(--fs-xl)">${money(Math.round(o.v))}</div></div><div><div class="lbl">筆數</div><div class="v num">${o.n}</div></div><div><div class="lbl">平均每筆</div><div class="v num">${money(Math.round(o.v/o.n))}</div></div></div></div>`}
+  if(q.sh){const o=arr[0]?.[1];if(!o)return'';return`<div class="card"><div class="kv"><div><div class="lbl">${esc(q.sh==='__none__'?'無商家':q.sh)}・支出</div><div class="v num" style="font-size:var(--fs-xl)">${money(Math.round(o.v))}</div></div><div><div class="lbl">筆數</div><div class="v num">${o.n}</div></div><div><div class="lbl">平均每筆</div><div class="v num">${money(Math.round(o.v/o.n))}</div></div></div></div>`}
   if(arr.length<2&&!arr[0]?.[0])return'';const top=arr.slice(0,10),mx=top[0][1].v;
-  return`<div class="card"><h3 style="margin:0 0 8px">商家支出排名<small>${arr.filter(x=>x[0]).length} 家</small></h3>${top.map(([n,o])=>`<button class="row" style="display:grid;grid-template-columns:1fr auto;gap:4px 10px;width:100%;text-align:left" data-act="search-shop" data-sh="${esc(n||'__none__')}"><span>${esc(n||'（未填商家）')} <small class="hint">${o.n} 筆・${(o.v/tot*100).toFixed(1)}%</small></span><span class="num">${money(Math.round(o.v))}</span><span class="bar" style="grid-column:1/-1"><i style="width:${(o.v/mx*100).toFixed(1)}%"></i></span></button>`).join('')}${arr.length>10?`<div class="hint">另有 ${arr.length-10} 家，可用上方「全部商家」選單查看</div>`:''}</div>`}
+  return`<div class="card"><h3 style="margin:0 0 8px">商家支出排名<small>${arr.filter(x=>x[0]).length} 家</small></h3>${top.map(([n,o])=>`<button class="row" style="display:grid;grid-template-columns:1fr auto;gap:4px 10px;width:100%;text-align:left" data-act="search-shop" data-sh="${esc(n||'__none__')}"><span>${esc(n||'無商家')} <small class="hint">${o.n} 筆・${(o.v/tot*100).toFixed(1)}%</small></span><span class="num">${money(Math.round(o.v))}</span><span class="bar" style="grid-column:1/-1"><i style="width:${(o.v/mx*100).toFixed(1)}%"></i></span></button>`).join('')}${arr.length>10?`<div class="hint">另有 ${arr.length-10} 家，可用上方「全部商家」選單查看</div>`:''}</div>`}
 function searchFiltersUsed(q){return [q.from||q.to,q.type,q.a,q.c,q.p,q.sh,q.min||q.max].filter(Boolean).length}
 function updateSearchFilterLabel(){const count=searchFiltersUsed(S.search),label=$('#s-filter-count');if(label)label.textContent=count?'（已套用 '+count+' 項）':''}
 document.addEventListener('toggle',e=>{
@@ -6193,25 +6244,17 @@ function pendHTML(){const td=TODAY();const ps=(S.settings.pend||[]).slice().sort
   return`<div class="lbl">待入帳（${ps.length}）</div>`+ps.map(x=>{const f=x.fs;const a=D.acct.get(f.a);const v=evalAmt(f.amt)||0;const late=x.due&&x.due<=td;
     return`<div class="note${late?' alert':''}" style="flex-wrap:wrap"><div class="grow"><b>${esc(f.n||f.s||f.c||'')}</b><span class="pill">${esc(x.label||'待確認')}</span><br><small class="num">${money(v,f.cu||a?.cur)} · ${esc(a?.name||'')}${x.due?' · '+(late?'已到期 ':'預計 ')+x.due.replace(/-/g,'/'):''}</small></div><div class="btns" style="width:100%;margin-top:6px"><button class="btn sm pri" data-act="pend-post" data-id="${x.id}" data-today="1">今天入帳</button>${x.due&&x.due!==td?`<button class="btn sm" data-act="pend-post" data-id="${x.id}">依 ${x.due.slice(5).replace('-','/')} 入帳</button>`:''}<button class="btn sm danger" data-act="pend-del" data-id="${x.id}">刪除</button></div></div>`}).join('')}
 function notifCount(){const h=reminders();const td=TODAY();return(h.match(/class="note/g)||[]).length+(S.settings.pend||[]).filter(x=>!x.due||x.due<=td).length}
-function monthCashCard(ym){
-  const td=TODAY(),dates=new Map();let exp=0,inc=0;
-  for(const r of D.live){if(r.dt>td||!r.dt.startsWith(ym+'-')||excluded(r))continue;
-    const rate=rateOf(curOf(r)),out=spendOf(r)*rate,inp=incomeOf(r)*rate;
-    exp+=out;inc+=inp;const d=+r.dt.slice(8,10);dates.set(d,(dates.get(d)||0)+inp-out);
-  }
-  const end=ym<td.slice(0,7)?+addDays(shiftYM(ym,1)+'-01',-1).slice(8,10):ym===td.slice(0,7)?+td.slice(8,10):0;
-  let total=0;const values=[0];for(let d=1;d<=end;d++){total+=dates.get(d)||0;values.push(total)}
-  if(values.length===1)values.push(0);
-  const lo=Math.min(...values),hi=Math.max(...values),w=340,h=48;
-  const points=values.map((v,i)=>[(w*i/(values.length-1)).toFixed(1),(hi===lo?h/2:4+(h-8)*(hi-v)/(hi-lo)).toFixed(1)]);
-  const path='M'+points.map(p=>p.join(',')).join(' L'),last=points.at(-1);
-  return `<section class="home-cash sum" aria-label="本月現金流">
-    <div class="home-cash-head"><b>本月現金流</b><span>${+ym.slice(5)} 月</span></div>
-    <div class="lbl">本月結餘</div><div class="home-cash-net num"><small>NT$</small> ${fmt(Math.round(inc)-Math.round(exp))}</div>
-    <svg class="home-cash-line" viewBox="-3 0 346 48" preserveAspectRatio="none" role="img" aria-label="本月累計收支走勢">
-      <path class="fill" d="${path} L340,48 L0,48 Z"/><path class="line" d="${path}"/><circle cx="${last[0]}" cy="${last[1]}" r="2.8"/>
-    </svg>
-    <div class="home-cash-totals"><div><div class="lbl">收入</div><strong class="num">${fmt(Math.round(inc))}</strong></div><div><div class="lbl">支出</div><strong class="num">${fmt(Math.round(exp))}</strong></div></div>
+function monthCashCard(mode){
+  // 帳戶頁現金流：跟著下方「按日／週／月／年」切換，統計當期（到今天為止）的收入、支出與結餘；使用者要求不放折線圖
+  const td=TODAY();mode=['D','W','M','Y'].includes(mode)?mode:'M';const pr=periodRange(mode,td);const end=pr.to<td?pr.to:td;
+  let exp=0,inc=0;
+  for(const r of D.live){if(r.dt<pr.from||r.dt>end||excluded(r))continue;const rate=rateOf(curOf(r));exp+=spendOf(r)*rate;inc+=incomeOf(r)*rate}
+  const name={D:'今日',W:'本週',M:'本月',Y:'今年'}[mode];
+  const tag=mode==='D'?td.slice(5).replace('-','/'):mode==='W'?pr.from.slice(5).replace('-','/')+'–'+pr.to.slice(5).replace('-','/'):mode==='M'?(+td.slice(5,7))+' 月':td.slice(0,4)+' 年';
+  return `<section class="home-cash sum" aria-label="${name}現金流">
+    <div class="home-cash-head"><b>${name}現金流</b><span>${tag}</span></div>
+    <div class="cash-row"><div class="cash-io"><div><span class="lbl">收入</span><strong class="num">${fmt(Math.round(inc))}</strong></div><div><span class="lbl">支出</span><strong class="num">${fmt(Math.round(exp))}</strong></div></div>
+    <div class="cash-net"><div class="lbl">${name}結餘</div><div class="home-cash-net num"><small>NT$</small> ${fmt(Math.round(inc)-Math.round(exp))}</div></div></div>
   </section>`;
 }
 function pageHome(){
@@ -6222,15 +6265,12 @@ function pageHome(){
   const cloud=!window.__ARTIFACT__&&Cloud.state!=='off'?`<span class="cdot" id="cloud-dot" data-st="${Cloud.state}" title="${esc(Cloud.label())}"></span>`:'';
   const head=`<button class="cbtn" data-act="notif" aria-label="${nc?'通知 '+nc+' 則':'通知'}">${IC.bell}${nc?`<b class="nb">${nc}</b>`:''}${cloud}</button>
     <button type="button" id="day-pick" class="dtitle" data-act="cal-today" value="${day}" aria-label="${day.replace(/-/g,'/')}，輕點回到今天，長按開啟月曆" aria-haspopup="dialog"><h1 class="num">${day.replace(/-/g,'/')}</h1></button>
-    <button class="cbtn" data-act="push" data-p="search" aria-label="搜尋">${IC.search}</button>`;
+    <button class="cbtn" data-act="bigcal" aria-label="收支月曆（橫向）">${IC.cal}</button><button class="cbtn" data-act="push" data-p="search" aria-label="搜尋">${IC.search}</button>`;
   const list=D.live.filter(r=>r.dt===day&&!hiddenInList(r)).sort((a,b)=>(a.tm||'')>(b.tm||'')?-1:(a.tm||'')<(b.tm||'')?1:(b.o||0)-(a.o||0));
   let dexp=0,dinc=0;for(const r of list){if(excluded(r))continue;const k=rateOf(curOf(r));dexp+=spendOf(r)*k;dinc+=incomeOf(r)*k}
   const wdh=['一','二','三','四','五','六','日'].map((w,i)=>`<span class="${i===5?'sa':i===6?'su':''}">週${w}</span>`).join('');
   const body=`${S.settings.sample?`<div class="note alert" style="margin-bottom:12px"><div class="grow">目前顯示的是<b>範例資料</b>，可以先試用各項功能。</div><button class="btn sm" data-act="clear-sample">清除並開始</button></div>`:''}
-  <div class="cal${S.calCol?' col':''}" id="cal"><div class="calnav">
-    <div class="cal-pages"><button class="ibtn" data-act="cal-nav" data-d="-1" aria-label="上一頁">${IC.l}</button><button class="ibtn" data-act="cal-nav" data-d="1" aria-label="下一頁">${IC.r}</button></div>
-    <button class="cal-toggle" data-act="cal-col" aria-expanded="${!S.calCol}" aria-controls="cal-days"><span>${S.calCol?'展開月曆':'收合月曆'}</span><span aria-hidden="true">${S.calCol?'▾':'▴'}</span></button>
-  </div>
+  <div class="cal${S.calCol?' col':''}" id="cal" aria-label="月曆：左右滑動換頁，往下滑展開、往上滑收合">
     <div class="cal-wd">${wdh}</div><div class="cal-grid" id="cal-days">${calCells()}</div></div>
   <div class="hlist home-recon">
     <div class="home-recon-head"><h2>對帳明細</h2><span class="num">支 ${money(Math.round(dexp))}${dinc?' ／ 收 '+money(Math.round(dinc)):''}</span></div>
@@ -6375,8 +6415,42 @@ let calTX=null,calTY=0;
 document.addEventListener('touchstart',e=>{if(!e.target.closest('#cal'))return;const t=e.touches[0];calTX=t.clientX;calTY=t.clientY},{passive:true});
 document.addEventListener('touchend',e=>{if(calTX==null)return;const t=e.changedTouches[0];const dx=t.clientX-calTX,dy=t.clientY-calTY;calTX=null;
   if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.4)calMove(dx<0?1:-1);
-  else if(Math.abs(dy)>50&&Math.abs(dy)>Math.abs(dx)*1.4&&e.target.closest('.cal-handle,.cal-grid')){const c=dy<0;if(c!==!!S.calCol)calSet(c)}},{passive:true});
+  else if(Math.abs(dy)>50&&Math.abs(dy)>Math.abs(dx)*1.4&&e.target.closest('#cal')){const c=dy<0;if(c!==!!S.calCol)calSet(c)}},{passive:true});
 
+
+/* ---------- 橫向收支月曆：每天的支出／收入，底色依當日結餘正負套收入或支出色 ---------- */
+let BIGCAL=null;
+function bigCalHTML(ym){
+  const td=TODAY(),y=+ym.slice(0,4),m=+ym.slice(5,7),first=ym+'-01',days=new Date(y,m,0).getDate();
+  const lead=(new Date(y,m-1,1).getDay()+6)%7,start=addDays(first,-lead),rows=Math.ceil((lead+days)/7);
+  const by=new Map();let te=0,ti=0;
+  for(const r of D.live){if(!r.dt.startsWith(ym+'-')||r.dt>td||excluded(r))continue;const k=rateOf(curOf(r)),e=spendOf(r)*k,i=incomeOf(r)*k;if(!e&&!i)continue;
+    const o=by.get(r.dt)||{e:0,i:0};o.e+=e;o.i+=i;by.set(r.dt,o);te+=e;ti+=i}
+  let cells='';
+  for(let n=0;n<rows*7;n++){const d=addDays(start,n),inM=d.startsWith(ym+'-'),o=inM&&by.get(d),col=n%7;
+    const net=o?Math.round(o.i)-Math.round(o.e):0;
+    cells+=`<div class="bc-cell${inM?'':' out'}${o&&net>0?' pos':o&&net<0?' neg':''}${d===td?' td':''}${col===5?' sa':col===6?' su':''}"><b class="num">${d.slice(8)}</b>${o?`<span class="bc-amt num">${Math.round(o.e)?`<i class="e">${fmt(Math.round(o.e))}</i>`:''}${Math.round(o.i)?`<i class="i">${fmt(Math.round(o.i))}</i>`:''}</span>`:''}</div>`}
+  const tn=Math.round(ti)-Math.round(te);
+  return`<div class="bc-in" role="dialog" aria-modal="true" aria-label="${y} 年 ${m} 月收支月曆">
+    <div class="bc-head"><button class="ibtn" data-act="bigcal-close" aria-label="關閉">${IC.x}</button><div class="bc-nav"><button class="ibtn" data-act="bigcal-nav" data-d="-1" aria-label="上個月">${IC.l}</button><h2 class="num">${y} 年 ${m} 月</h2><button class="ibtn" data-act="bigcal-nav" data-d="1" aria-label="下個月">${IC.r}</button></div><span class="bc-sp"></span></div>
+    <div class="bc-wd">${['一','二','三','四','五','六','日'].map(w=>`<span>週${w}</span>`).join('')}</div>
+    <div class="bc-grid" style="grid-template-rows:repeat(${rows},minmax(0,1fr))">${cells}</div>
+    <div class="bc-foot num"><span>每月支出 <b class="e">${money(Math.round(te))}</b></span><span>每月收入 <b class="i">${money(Math.round(ti))}</b></span><span>每月結餘 <b class="${tn>0?'i':tn<0?'e':''}">${money(tn)}</b></span></div>
+  </div>`}
+function bigCalOpen(ym){BIGCAL={ym};let el=$('#bigcal');if(!el){el=document.createElement('div');el.id='bigcal';document.body.appendChild(el)}el.innerHTML=bigCalHTML(ym);
+  try{screen.orientation?.lock?.('landscape').catch(()=>{})}catch(_){}}
+function bigCalClose(){BIGCAL=null;$('#bigcal')?.remove();try{screen.orientation?.unlock?.()}catch(_){}}
+Object.assign(ACT,{
+  'bigcal':()=>bigCalOpen((S.day||TODAY()).slice(0,7)),
+  'bigcal-close':()=>bigCalClose(),
+  'bigcal-nav':el=>{if(BIGCAL)bigCalOpen(shiftYM(BIGCAL.ym,+el.dataset.d))},
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&BIGCAL)bigCalClose()});
+{let x0=null,y0=0;document.addEventListener('touchstart',e=>{x0=e.target.closest?.('#bigcal')&&e.touches.length===1?e.touches[0].clientX:null;y0=e.touches[0]?.clientY||0},{passive:true});
+ document.addEventListener('touchend',e=>{if(x0==null||!BIGCAL)return;const t=e.changedTouches[0];
+   // 直式畫面時月曆轉了 90 度，手指的上下對應月曆的左右
+   const port=innerHeight>innerWidth,d=port?(t.clientY-y0):(t.clientX-x0),o=port?(t.clientX-x0):(t.clientY-y0);x0=null;
+   if(Math.abs(d)>60&&Math.abs(d)>Math.abs(o)*1.4)bigCalOpen(shiftYM(BIGCAL.ym,(port?d>0:d<0)?1:-1))},{passive:true})}
 /* ---------- 子類別排序（拖曳或上下移） ---------- */
 let SRT=null;
 function srtHTML(){const c=S.cats[SRT.k][SRT.i];return c.subs.map((x,j)=>`<div class="srt-row" data-n="${esc(x)}"><span class="srt-h" aria-label="拖曳排序">≡</span><span class="grow">${esc(x)}</span><button class="btn sm" data-act="srt-mv" data-j="${j}" data-d="-1" ${j?'':'disabled'} aria-label="上移">↑</button><button class="btn sm" data-act="srt-mv" data-j="${j}" data-d="1" ${j<c.subs.length-1?'':'disabled'} aria-label="下移">↓</button><button class="btn sm" data-act="srt-mv" data-j="${j}" data-d="top" ${j?'':'disabled'}>置頂</button></div>`).join('')}

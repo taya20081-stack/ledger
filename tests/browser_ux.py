@@ -228,7 +228,7 @@ def search(a):
     a.q('#st-dim').select_option('shop')
     a.tap('[data-act="stat-kind"][data-k="inc"]')
     a.open_legend()
-    a.tap('[data-act="stat-drill"][data-v="（未填商家）"]')
+    a.tap('[data-act="stat-drill"][data-v="無商家"]')
     expect(a.q('#main h1')).to_have_text('其他')
     a.open_legend()
     a.tap('[data-act="stat-sub"]')
@@ -696,7 +696,7 @@ def all_pages(a):
     routes = {
         'home':'', 'accts':'', 'stats':'', 'more':'', 'acct':'a', 'inst':'plan',
         'budget':'', 'projects':'', 'project':'測試專案', 'debts':'', 'debt':'應收款項|測試對象',
-        'rules':'', 'tpls':'', 'cats':'', 'rates':'', 'backup':'', 'settings':'', 'search':'',
+        'rules':'', 'tpls':'', 'cats':'', 'catsub':0, 'rates':'', 'backup':'', 'settings':'', 'search':'',
         'cloud':'', 'applepay':'', 'gold':'', 'market':'', 'fx':'', 'recon':'a',
         'invest':'', 'goals':'', 'notify':'',
     }
