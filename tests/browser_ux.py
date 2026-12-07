@@ -2040,6 +2040,23 @@ def subcategory_batch_move(a):
     a.mark('長按多選、取消、同名保護與失敗回復；移動後保留交易欄位並更新相關設定')
 
 
+def stats_first_screen(a):
+    a.view('stats')
+    a.visible('.stat-first-screen .spread-donut')
+    result=a.page.evaluate("""()=>{
+      const card=document.querySelector('.stat-first-screen');
+      const nav=document.querySelector('.tabbar');
+      const bottom=Math.min(nav.getBoundingClientRect().top,nav.querySelector('.plus').getBoundingClientRect().top);
+      const details=card.querySelector('.lgdet summary').getBoundingClientRect().bottom;
+      return {gap:bottom-details,trend:card.nextElementSibling.getBoundingClientRect().top,bottom};
+    }""")
+    assert 0<=result['gap']<=28 and result['trend']>=result['bottom'],result
+    a.open_legend()
+    a.tap('.lgdet summary')
+    expect(a.q('.lgdet[open]')).to_have_count(0)
+    a.mark('統計摘要首屏：圖表及明細沒有被底部選單蓋住，趨勢往下滑可看')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -2049,7 +2066,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring,home_calendar_controls,subcategory_batch_move]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring,stats_first_screen,home_calendar_controls,subcategory_batch_move]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')

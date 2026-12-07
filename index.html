@@ -315,6 +315,13 @@ details.adv[open] summary{margin-bottom:8px}
 .stat-kv-triple .v{overflow-wrap:anywhere}
 .stat-distribution>.hint{margin:8px 0 2px}
 .stat-distribution>.donutwrap{margin-top:0}
+@media (max-width:600px) and (orientation:portrait){
+  .stat-first-screen{min-block-size:var(--stat-screen-room,0px);display:flex;flex-direction:column}
+  .stat-first-screen>.stat-distribution{flex:1;display:flex;flex-direction:column;min-inline-size:0}
+  .stat-first-screen .donutwrap{flex:1;grid-template-rows:minmax(min-content,1fr) auto}
+  .stat-first-screen .donutwrap:has(.stat-small-items){grid-template-rows:minmax(min-content,1fr) auto auto}
+  .stat-first-screen svg.spread-donut{align-self:start}
+}
 .kv .v{font-size:var(--fs-md);font-weight:600}
 .kv .stat-summary-total{font-size:var(--fs-xl)}
 @media(max-width:380px){.stat-kv-triple .stat-summary-total{font-size:var(--fs-lg)}}
@@ -1146,7 +1153,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.40';
+window.APP_VER='v5.0.41';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2441,9 +2448,10 @@ function donut(segs,total,label,center,layout=false){
 }
 /* 圖＋明細：明細預設摺疊，開關記在本機（lg-open），下次沿用 */
 /* 統計圓環：保留環內文字，其餘名稱放在兩側；搜尋起始角度而不是把文字堆到圖頂。 */
-function spreadDonut(segs,total,label,center,labelMin=0,roomy=false){
-  const tau=2*Math.PI,X=175,outer=roomy?112:88,inner=roomy?67:40,R=(outer+inner)/2,SW=outer-inner,C=tau*R;
-  const minHeight=roomy?242:216,labelWidth=roomy?44:74,labelX=outer+12;
+function spreadDonut(segs,total,label,center,labelMin=0,roomy=false,featured=false){
+  const wide=roomy&&featured&&matchMedia('(max-width:600px) and (orientation:portrait)').matches;
+  const tau=2*Math.PI,X=175,outer=wide?126:roomy?112:88,inner=wide?75:roomy?67:40,R=(outer+inner)/2,SW=outer-inner,C=tau*R;
+  const minHeight=wide?270:roomy?242:216,labelWidth=wide?34:roomy?44:74,labelX=outer+12;
   const sum=segs.reduce((acc,s)=>acc+Math.max(0,s.v),0)||1;
   const ctx=document.createElement('canvas').getContext('2d');
   const measure=(s,fs=11.5)=>{
@@ -2538,13 +2546,13 @@ function spreadDonut(segs,total,label,center,labelMin=0,roomy=false){
   const mid=`<text class="dcs" x="${X}" y="${Y-(roomy?12:5)}" text-anchor="middle">${esc(title)}</text><text class="dct" x="${X}" y="${Y+13}" text-anchor="middle">${ctrNum(total)}</text>${center?`<circle class="dc" cx="${X}" cy="${Y}" r="${inner}" data-act="${center}" role="button" aria-label="返回上一層"><title>返回上一層</title></circle>`:''}`;
   return `<svg class="chart ring donut-i spread-donut${roomy?' report-ring':''}" viewBox="0 0 350 ${best.H}" data-rotation="${best.angle}" role="img" aria-label="${esc(label)}分布圖">${g}${hit}${labels}${mid}</svg>`;
 }
-function distributionBlock(segs,total,label,center,legend,n,compactSmall=false){
+function distributionBlock(segs,total,label,center,legend,n,compactSmall=false,featured=false){
   const sum=segs.reduce((a,s)=>a+Math.max(0,s.v),0)||1;
   const roomy=compactSmall&&segs.length<=6;
   const small=compactSmall&&!roomy?segs.filter(x=>x.v>0&&x.v/sum<.05&&x.act):[];
   const inline=small.length?'<section class="stat-small-items" aria-label="占比較小的項目"><p>占比較小的項目</p>'+small.map(x=>
     '<button type="button" class="stat-small-item" data-act="stat-sub" data-v="'+esc(x.act.v)+'"><i style="background:'+x.col+'"></i><span>'+esc(x.n)+'</span><span class="percent num">'+(x.v/sum<.0005?'&lt;0.1':(x.v/sum*100).toFixed(1))+'%</span><strong class="num">'+esc(money(Math.round(x.v)))+'</strong></button>').join('')+'</section>':'';
-  return chartBlock(spreadDonut(segs,total,label,center,compactSmall&&!roomy?.05:0,roomy)+inline,legend,n);
+  return chartBlock(spreadDonut(segs,total,label,center,compactSmall&&!roomy?.05:0,roomy,featured)+inline,legend,n);
 }
 function chartBlock(chart,legend,n){
   let open=false;try{open=localStorage.getItem('lg-open')==='1'}catch(e){}
@@ -2973,6 +2981,7 @@ function render(keepScroll){
   const statBack=!top&&S.view==='stats'&&statTrail.length;
   main.innerHTML=`<header class="top">${back?`<button class="ibtn${statBack?' stat-trail-back':''}" data-act="back" aria-label="${statBack?'返回上一層統計':'返回'}">${IC.back}</button>`:''}${pg.head}</header>${pg.body}${pg.footer?saveBar(pg.footer,'page-save-bar'):''}`;
   if(pg.footer)positionPageSaveBar();
+  positionStatFirstScreen();
   if(top?.p==='search')updateSearchSelection();
   document.querySelectorAll('.tab[data-v]').forEach(b=>{
     const active=b.dataset.v===S.view;b.classList.toggle('on',active);
@@ -2990,6 +2999,16 @@ function positionPageSaveBar(){
   footer.parentElement.style.setProperty('--page-save-height',footer.offsetHeight+'px');
 }
 window.addEventListener('resize',positionPageSaveBar);
+function positionStatFirstScreen(){
+  const card=$('#main > .stat-first-screen');
+  if(!card)return;
+  if(!matchMedia('(max-width:600px) and (orientation:portrait)').matches){card.style.removeProperty('--stat-screen-room');return;}
+  const nav=$('.tabbar');
+  const bottom=Math.min(nav.getBoundingClientRect().top,nav.querySelector('.plus').getBoundingClientRect().top);
+  const top=card.getBoundingClientRect().top+window.scrollY;
+  card.style.setProperty('--stat-screen-room',Math.max(0,Math.floor(bottom-top-10))+'px');
+}
+window.addEventListener('resize',positionStatFirstScreen);
 function homeLedgerList(){const main=$('#main.shell.home');return main&&/auto|scroll/.test(getComputedStyle(main).overflowY)?main:null}
 function push(p,id){S.stack.push({p,id,y:window.scrollY,homeY:homeLedgerList()?.scrollTop});S.acctLimit=300;render();window.scrollTo(0,0);refreshInvestmentPrices();if(p==='notify')ntfReadView()}
 function back(){
@@ -5839,14 +5858,15 @@ function pageStats(){
   const showList=mode==='D'||dr;const dimName=DIML[dim]||'分類';
   const pieLabel=dr?dr.v:(st.kind==='exp'?'支出':'收入');
   const groupTitle=dr?(dr.dim==='cat'?'小項目':'大項目')+'分布':'';
+  const featureRing=!dr&&mode!=='D'&&arr.length>0;
   const navTop=!dr&&!allTime&&mode!=='C';   // 月份列放標題右側（自訂區間的兩個日期欄太寬，維持在內容區）
   return{back:!!dr||statTrail.length>0,head:`<h1>${dr?esc(dr.v):'統計'}</h1>${navTop?`<div class="hnav">${nav}</div>`:''}`,
     body:`<div class="stack stctl"><div class="toolbar sx"><div class="seg"><button class="${st.kind==='exp'?'on':''}" data-act="stat-kind" data-k="exp">支出</button><button class="${st.kind==='inc'?'on':''}" data-act="stat-kind" data-k="inc">收入</button></div>${allTime?'':`<div class="seg">${MODES.map(([k,l])=>`<button class="${mode===k?'on':''}" data-act="stat-mode" data-k="${k}">${l}</button>`).join('')}</div>`}</div>
     ${projScope?`<div class="toolbar"><span class="lbl">專案範圍</span><div class="seg"><button class="${allTime?'on':''}" data-act="stat-pall" data-k="1">全部期間</button><button class="${allTime?'':'on'}" data-act="stat-pall" data-k="0">依上方期間</button></div></div>`:''}
     ${allTime?'':`${navTop?'':`<div class="toolbar">${nav}</div>`}${quick}`}
     <div class="toolbar sel2">${dr?'':`<label class="stsel"><span class="lbl">分組</span><select class="in" id="st-dim" aria-label="分組">${DIMS.map(([k,l])=>`<option value="${k}" ${dim===k?'selected':''}>${l}</option>`).join('')}</select></label>`}<label class="stsel"><span class="lbl">商家</span><select class="in" id="st-sh" data-stsh="1" aria-label="商家"><option value="">全部商家</option><option value="__none__" ${st.sh==='__none__'?'selected':''}>無商家</option>${shopList().map(([n,c])=>`<option value="${esc(n)}" ${st.sh===n?'selected':''}>${esc(n)}（${c}）</option>`).join('')}</select></label></div></div>
-    <div class="card"><div class="kv${!allTime&&mode!=='D'&&chg!=null?' stat-kv-triple':''}"><div><div class="lbl">${!dr&&dim==='proj'?'專案'+(st.kind==='exp'?'總支出':'總收入'):!dr&&omitMissing?'有填'+dimName+'的'+(st.kind==='exp'?'支出':'收入'):st.kind==='exp'?'總支出':'總收入'}</div><div class="v num stat-summary-total">${money(total)}</div></div>${allTime?(spanF?`<div><div class="lbl">期間</div><div class="v num" style="font-size:var(--fs-sm)">${spanF.replace(/-/g,'/')}<br>– ${spanT.replace(/-/g,'/')}</div></div>`:''):mode!=='D'?`<div><div class="lbl">日平均</div><div class="v num">${money(Math.round(total/elapsed))}</div></div>`:''}${chg!=null?`<div><div class="lbl">比上一期</div><div class="v num ${chg>0===(st.kind==='exp')?'neg':'pos'}">${chg>0?'+':''}${(chg*100).toFixed(1)}%</div></div>`:''}${!dr&&dim!=='cat'?`<div><div class="lbl">${dimName}數</div><div class="v num">${arr.filter(([n])=>!isNone(n)).length}</div></div>`:''}</div>
-    ${arr.length?`${groupTitle?`<h3 style="margin:14px 0 0;font:600 var(--fs-sm) var(--serif)">${groupTitle}</h3>`:''}<div class="stat-distribution"><p class="hint">點色塊看記錄</p>${distributionBlock(segs,Math.round(gtotal),pieLabel,dr?'back':'',legend,arr.length,true)}</div>`:`<div class="empty">${projScope&&!dr?'沒有設定專案的記錄。記帳時在「專案」欄填名稱即可，例如「202610 日本沖繩」。':'這段期間沒有資料'}</div>`}
+    <div class="card${featureRing?' stat-first-screen':''}"><div class="kv${!allTime&&mode!=='D'&&chg!=null?' stat-kv-triple':''}"><div><div class="lbl">${!dr&&dim==='proj'?'專案'+(st.kind==='exp'?'總支出':'總收入'):!dr&&omitMissing?'有填'+dimName+'的'+(st.kind==='exp'?'支出':'收入'):st.kind==='exp'?'總支出':'總收入'}</div><div class="v num stat-summary-total">${money(total)}</div></div>${allTime?(spanF?`<div><div class="lbl">期間</div><div class="v num" style="font-size:var(--fs-sm)">${spanF.replace(/-/g,'/')}<br>– ${spanT.replace(/-/g,'/')}</div></div>`:''):mode!=='D'?`<div><div class="lbl">日平均</div><div class="v num">${money(Math.round(total/elapsed))}</div></div>`:''}${chg!=null?`<div><div class="lbl">比上一期</div><div class="v num ${chg>0===(st.kind==='exp')?'neg':'pos'}">${chg>0?'+':''}${(chg*100).toFixed(1)}%</div></div>`:''}${!dr&&dim!=='cat'?`<div><div class="lbl">${dimName}數</div><div class="v num">${arr.filter(([n])=>!isNone(n)).length}</div></div>`:''}</div>
+    ${arr.length?`${groupTitle?`<h3 style="margin:14px 0 0;font:600 var(--fs-sm) var(--serif)">${groupTitle}</h3>`:''}<div class="stat-distribution"><p class="hint">點色塊看記錄</p>${distributionBlock(segs,Math.round(gtotal),pieLabel,dr?'back':'',legend,arr.length,true,featureRing)}</div>`:`<div class="empty">${projScope&&!dr?'沒有設定專案的記錄。記帳時在「專案」欄填名稱即可，例如「202610 日本沖繩」。':'這段期間沒有資料'}</div>`}
     ${none?`<div class="hint mt">${NONE[dim]}的記錄另有 <span class="num">${money(Math.round(none.v))}</span>（${none.n} 筆），未計入上方金額與圖表</div>`:''}${S.settings.excl.length?`<div class="hint mt">已排除：${S.settings.excl.map(esc).join('、')}（在「設定」調整）</div>`:''}</div>
     ${ptable}${tb.length?`<div class="card"><h3>${trendTitle}${dr?' · '+esc(dr.v):''}<small>${dr?'':'<span class="lgd se"></span>支出 <span class="lgd si"></span>收入'}</small></h3>${multiLine(tb.map(b=>b.short),series,tb.map(bucketTip),GRAN_PREV[tb[0]?.g])}</div>`:''}
     ${table}${showList?dayGroups(recs,'home',300):''}${dr?'':nw}`};
