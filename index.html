@@ -44,11 +44,11 @@
 /* 收支語意色：預設 支出＝--seal、收入＝--gain；「紅綠對調」(data-swap) 時互換。圖表、圖例、日曆條一律用這兩個 token */
 :root{--exp:var(--seal);--inc:var(--gain)}
 :root[data-swap]{--exp:var(--gain);--inc:var(--seal)}
-:root{--transfer-ink:#805d00;--transfer-fill:#f1d36b}
+:root{--transfer-ink:#805d00;--transfer-fill:#f1d36b;--transfer-on-fill:#3b2a00}
 :root[data-app="dark"]{--transfer-ink:#f5d67a;--transfer-fill:#b88b22}
 .transfer-tone{color:var(--transfer-ink)}
 .pill.transfer-tone{background:color-mix(in srgb,var(--transfer-fill) 36%,var(--paper));color:var(--transfer-ink)}
-.badge.tr{background:var(--transfer-fill);color:#3b2a00}
+.badge.tr{background:var(--transfer-fill);color:var(--transfer-on-fill)}
 .mtabs button.on[data-k="tr"]{color:var(--transfer-ink);border-bottom-color:var(--transfer-fill)}
 .transfer-amounts #f-amt,.transfer-amounts #f-amt2{color:var(--transfer-ink)}
 *{box-sizing:border-box}
@@ -3915,26 +3915,27 @@ document.addEventListener('mousedown',e=>{
      active===CK&&e.target.closest('#sheet button, #sheet input[data-act=calendar-picker], .page-save-bar button'))e.preventDefault();
 });
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const fn=ACT[el.dataset.act];if(fn){e.preventDefault();try{Promise.resolve(fn(el,e)).catch(onActionError)}catch(error){onActionError(error)}}});
-// 在 WebKit，SVG 線段收到 touchend 後不一定會合成 click；只補單指短點，拖動與捲動照舊。
-let donutTouch=null;
+// SVG 可漏掉 click，表單也可能因按下後鍵盤收合移動儲存鍵。以仍指向同一控制項的短點送出一次。
+const STABLE_TAP='.donut-i [data-act], #sheet.ed .efbar button[data-act="ef-save"]:not(:disabled)';
+let stableTap=null;
 document.addEventListener('touchstart',e=>{
-  donutTouch=null;
-  const el=e.target.closest?.('.donut-i [data-act]');
+  stableTap=null;
+  const el=e.target.closest?.(STABLE_TAP);
   if(!el||e.touches.length!==1)return;
-  const t=e.touches[0];donutTouch={el,id:t.identifier,x:t.clientX,y:t.clientY};
+  const t=e.touches[0];stableTap={el,id:t.identifier,x:t.clientX,y:t.clientY};
 },{passive:true});
 document.addEventListener('touchmove',e=>{
-  if(!donutTouch)return;
+  if(!stableTap)return;
   const t=e.touches[0];
-  if(e.touches.length!==1||!t||Math.hypot(t.clientX-donutTouch.x,t.clientY-donutTouch.y)>10)donutTouch=null;
+  if(e.touches.length!==1||!t||Math.hypot(t.clientX-stableTap.x,t.clientY-stableTap.y)>10)stableTap=null;
 },{passive:true});
-document.addEventListener('touchcancel',()=>{donutTouch=null},{passive:true});
+document.addEventListener('touchcancel',()=>{stableTap=null},{passive:true});
 document.addEventListener('touchend',e=>{
-  const start=donutTouch;donutTouch=null;
+  const start=stableTap;stableTap=null;
   if(!start?.el.isConnected||e.touches.length||!e.cancelable)return;
   const t=Array.from(e.changedTouches).find(x=>x.identifier===start.id);
   if(!t||Math.hypot(t.clientX-start.x,t.clientY-start.y)>10)return;
-  if(document.elementFromPoint(t.clientX,t.clientY)?.closest('.donut-i [data-act]')!==start.el)return;
+  if(document.elementFromPoint(t.clientX,t.clientY)?.closest(STABLE_TAP)!==start.el)return;
   e.preventDefault(); // 不再送第二個合成 click。
   start.el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
 },{passive:false});
