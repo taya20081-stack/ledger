@@ -134,11 +134,12 @@ button.note.act-jump:active{background:var(--rule)}
 .notif-row .grow{min-width:0;overflow-wrap:anywhere}
 .notif-row-end{flex:none;text-align:right;max-width:46%;overflow-wrap:anywhere}
 /* 即將到來：只用金額文字區分收、支、轉帳，日期維持中性色。 */
-.notif-section[data-notif-section="up"] .notif-row{background:var(--paper);--schedule-red:#DD3038;--schedule-green:#21872D;--schedule-orange:#BD5600}
+.notif-section[data-notif-section="up"] .notif-row{background:var(--paper);--schedule-red:#BF6264;--schedule-green:#81AA50;--schedule-orange:#C28B55}
 :root[data-app="dark"] .notif-section[data-notif-section="up"] .notif-row{--schedule-red:#FF948A;--schedule-green:#77E5B4;--schedule-orange:#FFA45C}
 .notif-row-end>.pos,:root[data-swap] .notif-row-end>.neg{color:var(--schedule-green)}
 .notif-row-end>.neg,:root[data-swap] .notif-row-end>.pos{color:var(--schedule-red)}
 .notif-row-end>.transfer-tone{color:var(--schedule-orange)}
+.notif-section[data-notif-section="up"] .notif-row-end>b{font-weight:400}
 @media(min-width:700px){.sheet.notif-sheet{height:min(88dvh,730px)}}
 
 .jump-hl{animation:jumphl 2.4s ease-out}
@@ -1186,7 +1187,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.43';
+window.APP_VER='v5.0.44';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
