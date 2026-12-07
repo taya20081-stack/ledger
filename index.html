@@ -44,6 +44,13 @@
 /* 收支語意色：預設 支出＝--seal、收入＝--gain；「紅綠對調」(data-swap) 時互換。圖表、圖例、日曆條一律用這兩個 token */
 :root{--exp:var(--seal);--inc:var(--gain)}
 :root[data-swap]{--exp:var(--gain);--inc:var(--seal)}
+:root{--transfer-ink:#805d00;--transfer-fill:#f1d36b}
+:root[data-app="dark"]{--transfer-ink:#f5d67a;--transfer-fill:#b88b22}
+.transfer-tone{color:var(--transfer-ink)}
+.pill.transfer-tone{background:color-mix(in srgb,var(--transfer-fill) 36%,var(--paper));color:var(--transfer-ink)}
+.badge.tr{background:var(--transfer-fill);color:#3b2a00}
+.mtabs button.on[data-k="tr"]{color:var(--transfer-ink);border-bottom-color:var(--transfer-fill)}
+.transfer-amounts #f-amt,.transfer-amounts #f-amt2{color:var(--transfer-ink)}
 *{box-sizing:border-box}
 html,body{background:var(--bg);color:var(--ink);overflow-x:hidden;overscroll-behavior-x:none;overscroll-behavior-y:contain;max-width:100%}
 html{overflow-x:clip}
@@ -110,6 +117,24 @@ button.note.act-jump:active{background:var(--rule)}
 .fold-h i{font-style:normal;transition:transform .15s}
 .fold-h[aria-expanded="false"] i{transform:rotate(-90deg)}
 .fold-b[hidden]{display:none}
+.sheet.notif-sheet{height:min(92dvh,750px)}
+.notif-sheet .sh{flex:none}
+.notif-sheet .sb{flex:1;min-height:0}
+.notif-filters{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px;border-bottom:1px solid var(--rule)}
+.notif-filters button{flex:1 0 auto;min-height:44px;padding:0 7px;border:1px solid var(--rule);border-radius:var(--r-pill);background:var(--paper2);color:var(--ink);font-size:var(--fs-sm);white-space:nowrap}
+.notif-filters button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:650}
+.notif-section[hidden]{display:none}
+.notif-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.notif-section-head h3{margin:0;font-size:var(--fs-lg);font-weight:650}
+.notif-count{background:var(--paper2);padding:2px 7px;border-radius:var(--r-pill);color:var(--muted);font-size:var(--fs-sm)}
+.notif-more{min-height:44px;border:0;background:none;color:var(--accent-t);font-size:var(--fs-sm);white-space:nowrap}
+.notif-row{width:100%;min-height:54px;text-align:left;color:inherit}
+.notif-row b,.notif-row small{display:block}
+.notif-row small{color:var(--muted);overflow-wrap:anywhere}
+.notif-row .grow{min-width:0;overflow-wrap:anywhere}
+.notif-row-end{flex:none;text-align:right;max-width:46%;overflow-wrap:anywhere}
+@media(min-width:700px){.sheet.notif-sheet{height:min(88dvh,730px)}}
+
 .jump-hl{animation:jumphl 2.4s ease-out}
 @keyframes jumphl{0%,35%{box-shadow:inset 0 0 0 2px var(--seal);background:var(--paper2)}100%{box-shadow:inset 0 0 0 2px transparent}}
 .stack{display:grid;gap:12px}
@@ -129,7 +154,7 @@ button.note.act-jump:active{background:var(--rule)}
 .row.future{opacity:.62}
 .row.sel{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .badge{width:36px;height:36px;border-radius:var(--r-md);display:grid;place-items:center;color:var(--white);font:600 var(--fs-md)/1 var(--sans);background:var(--c11);flex:none}
-.badge.tr{background:var(--accent);color:var(--accent-ink)}
+
 .badge.debt{background:var(--warn)}
 .badge.sys{background:var(--c11)}
 .pill{display:inline-block;font-size:var(--fs-xs);padding:1px 6px;border-radius:var(--r-pill);border:1px solid var(--rule);color:var(--muted);margin-left:6px;vertical-align:1px;letter-spacing:.04em}
@@ -1536,7 +1561,7 @@ function recentActivityHTML(){
     const cur=e.cu||D.acct.get(e.a)?.cur||'TWD';
     const name=(e.cnt>1?e.n+'（'+e.cnt+' 項）':e.n)||'（無品名）';
     const amt=e.tr?money(Math.abs(e.m),cur):money(Math.abs(e.m),cur,false);
-    const cls=e.tr?'':e.m<0?' neg':' pos';
+    const cls=e.tr?' transfer-tone':e.m<0?' neg':' pos';
     return `<button type="button" class="note act-jump" data-act="act-jump" data-i="${i}" data-act-log="${e.act}" data-act-state="${e.st}" aria-label="跳到 ${esc(name)} 這筆紀錄"><div class="grow"><b>${esc(name)}</b><span class="pill">${ACT_NAME[e.act]||''}</span><span class="pill">${ACT_STATE[e.st]||''}</span><br><small class="num">${when} · ${esc(ACT_SRC[e.src]??'手動')} · 日期 ${esc((e.dt||'').slice(5).replace('-','/'))}${acct?' · '+esc(acct):''}</small></div><span class="num${cls}">${amt}</span></button>`;
   }).join(''):'<div class="empty" style="padding:12px 0">尚無紀錄（更新後新增或修改的才會顯示）</div>';
   return `<div>${foldHead('recent','最近修改的五筆紀錄')}<div class="fold-b stack"${notifFolded('recent')?' hidden':''}>${body}</div></div>`;
@@ -2310,12 +2335,13 @@ function rowMetaParts(r,ctx){
   return bits.filter(Boolean);
 }
 function subOf(r,ctx){return rowMetaParts(r,ctx).join(' · ')}
+function isTransferRecord(r){return r.t==='轉出'||r.t==='轉入'}
 function rowHTML(r,ctx){
   const td=TODAY();const cur=r.cu||curOf(r);const v=raw(r);
-  const isTr=r.t==='轉出'||r.t==='轉入';
+  const isTr=isTransferRecord(r);
   let amt;
-  if(isTr&&ctx!=='acct'){const o=r.t==='轉出'?r:partner(r)||r;amt=`<span class="num">${money(Math.abs(o.m),curOf(o))}</span>`}
-  else amt=`<span class="num ${v<0?'neg':v>0?'pos':''}">${money(v,cur,true)}</span>`;
+  if(isTr&&ctx!=='acct'){const o=r.t==='轉出'?r:partner(r)||r;amt=`<span class="num transfer-tone">${money(Math.abs(o.m),curOf(o))}</span>`}
+  else amt=`<span class="num ${isTr?'transfer-tone':v<0?'neg':v>0?'pos':''}">${money(v,cur,true)}</span>`;
   const conv=cur!=='TWD'&&!(isTr&&ctx!=='acct')?`<small class="num">≈ ${money(Math.round(val(r)*rateOf(curOf(r))),'TWD')}</small>`:'';
   const fut=r.dt>td,selecting=ctx==='search'&&S.search.selMode,sel=selecting&&S.search.sel.has(r.id);
   const bits=rowMetaParts(r,ctx);
@@ -2573,15 +2599,25 @@ function cardCycle(a){
   for(const r of D.live){if(r.a!==a.id||r.dt>td)continue;if(r.dt>prev&&r.dt<=last&&r.t!=='轉入')bill-=val(r);if(r.dt>last){if(r.t==='轉入')paid+=val(r);else cyc-=val(r)}}
   return{last,prev,due,bill:r2(bill),paid:r2(paid),cyc:r2(cyc),remain:r2(Math.max(0,bill-paid))};
 }
-function reminders(){
-  const out=[];const td=TODAY();
-  for(const a of S.accts){if(a.arch||a.grp!=='信用卡')continue;const c=cardCycle(a);if(!c||!c.due||c.remain<=0)continue;const dd=dayDiff(td,c.due);
-    if(dd<=7&&dd>=-20)out.push(`<div class="note${dd<=2?' alert':''}"><div class="grow"><b>${esc(a.name)}</b> ${dd<0?'已逾期 '+(-dd)+' 天':dd===0?'今天到期':dd+' 天後到期'}（${c.due.slice(5).replace('-','/')}）待繳 <span class="num">${money(c.remain)}</span></div><button class="btn sm" data-act="pay-card" data-id="${a.id}">繳款</button></div>`)}
+function cardBillNotes(onlyReminder=false){
+  const td=TODAY(),rows=[];
+  for(const a of S.accts){
+    if(a.arch||a.grp!=='信用卡')continue;
+    const c=cardCycle(a);if(!c||!c.due||c.remain<=0)continue;
+    const dd=dayDiff(td,c.due);
+    if(onlyReminder&&(dd>7||dd< -20))continue;
+    rows.push({a,c,dd});
+  }
+  return (onlyReminder?rows:rows.sort((a,b)=>a.dd-b.dd)).map(({a,c,dd})=>`<div class="note${dd<=2?' alert':''}"><div class="grow"><b>${esc(a.name)}</b> ${dd<0?'已逾期 '+(-dd)+' 天':dd===0?'今天到期':dd+' 天後到期'}（${c.due.slice(5).replace('-','/')}）待繳 <span class="num">${money(c.remain,a.cur)}</span></div><button class="btn sm" data-act="pay-card" data-id="${esc(a.id)}">繳款</button></div>`);
+}
+function syncReminderNotes(){
+  const out=[];
   if(!S.settings.sample&&D.live.length&&!synced()){const days=S.settings.lastBackup?Math.floor((Date.now()-S.settings.lastBackup)/864e5):null;
     if(days===null||days>=7)out.push(`<div class="note"><div class="grow">${days===null?'尚未備份過資料':'上次備份是 '+days+' 天前'}。資料只存在這台裝置，建議定期匯出。</div><button class="btn sm" data-act="export-json">備份</button></div>`)}
   if(synced()&&(BK.err||BK.warn))out.push(`<div class="note alert"><div class="grow">${BK.err?'雲端備份失敗：'+esc(BK.err.msg)+'。雲端仍保留上一份備份。':esc(BK.warn)}</div><button class="btn sm" data-act="bk-now">${BK.err?'重試':'立即備份'}</button></div>`)
-  return out.join('');
+  return out;
 }
+function reminders(){return [...cardBillNotes(true),...syncReminderNotes()].join('')}
 function budgetBlock(ym,compact){
   const B=S.budgets;if(!B.total&&!Object.keys(B.cats||{}).length)return'';
   const by=new Map();let used=0;const td=TODAY();
@@ -2733,7 +2769,7 @@ function pageAcct(id){
   const visible=showFuture?future:posted.reverse(),lim=S.acctLimit;
   const b=acctBal(a);const cc=a.grp==='信用卡'?cardCycle(a):null;
   const rows=visible.slice(0,lim).map(r=>{const v=val(r);const fut=showFuture;
-    return`<div class="pbr${fut?' future':''}" data-act="edit-rec" data-id="${r.id}" role="button" tabindex="0"><div class="d num">${r.dt.slice(2).replace(/-/g,'/')}</div><div class="m"><div>${esc(titleOf(r))}${fut?'<span class="pill warn">未入帳</span>':''}</div><small>${esc(subOf(r,'acct'))}</small></div><div class="a num ${v<0?'neg':'pos'}">${fmt(v,a.cur,true)}<small class="num">${fut?'—':fmt(rb.get(r.id)??0,a.cur)}</small></div><div class="b num">${fut?'—':fmt(rb.get(r.id)??0,a.cur)}</div></div>`}).join('');
+    return`<div class="pbr${fut?' future':''}" data-act="edit-rec" data-id="${r.id}" role="button" tabindex="0"><div class="d num">${r.dt.slice(2).replace(/-/g,'/')}</div><div class="m"><div>${esc(titleOf(r))}${fut?'<span class="pill warn">未入帳</span>':''}</div><small>${esc(subOf(r,'acct'))}</small></div><div class="a num ${isTransferRecord(r)?'transfer-tone':v<0?'neg':'pos'}">${fmt(v,a.cur,true)}<small class="num">${fut?'—':fmt(rb.get(r.id)??0,a.cur)}</small></div><div class="b num">${fut?'—':fmt(rb.get(r.id)??0,a.cur)}</div></div>`}).join('');
   return{back:1,head:`<h1>${esc(a.name)}</h1><button class="ibtn" data-act="acct-edit" data-id="${a.id}" aria-label="編輯帳戶">${IC.edit}</button>`,
     body:`<div class="sum"><div class="lbl">${esc(a.grp)} · ${a.cur}${a.arch?' · 已封存':''}</div><div class="huge num ${b<0?'neg':''}">${money(b,a.cur)}</div>${a.cur!=='TWD'?`<div class="hint num">≈ ${money(Math.round(b*rateOf(a.cur)))}（1 ${a.cur} = ${S.rates.r[a.cur]} TWD）</div>`:''}
     ${cc?`<div class="kv"><div><div class="lbl">本期消費</div><div class="v num">${fmt(cc.cyc)}</div></div><div><div class="lbl">上期帳單</div><div class="v num">${fmt(cc.bill)}</div></div><div><div class="lbl">已繳</div><div class="v num">${fmt(cc.paid)}</div></div><div><div class="lbl">待繳</div><div class="v num ${cc.remain>0?'neg':''}">${fmt(cc.remain)}</div></div>${a.limit?`<div><div class="lbl">可用額度</div><div class="v num">${fmt(a.limit+b)}</div></div>`:''}<div><div class="lbl">結帳 / 繳款</div><div class="v num">${cc.last.slice(5).replace('-','/')} / ${cc.due?cc.due.slice(5).replace('-','/'):'—'}</div></div></div>`:a.grp==='信用卡'?`<div class="hint">在「編輯帳戶」設定結帳日與繳款日，即可顯示帳單與到期提醒。</div>`:''}
@@ -3023,7 +3059,7 @@ function back(){
   }
   if(S.stack.at(-1)?.p==='search'){S.search.selMode=false;S.search.sel.clear()}
   const t=S.stack.pop();render();
-  if(t){window.scrollTo(0,t.y||0);const list=homeLedgerList();if(list&&t.homeY!=null)list.scrollTop=t.homeY}
+  if(t){window.scrollTo(0,t.y||0);const list=homeLedgerList();if(list&&t.homeY!=null)list.scrollTop=t.homeY;if(t.notifReturn)openLedgerNotifications(t.notifReturn)}
 }
 // 從螢幕左緣右滑只回到應用程式內的上一頁，表單和互動控制項留在原處。
 let backSwipe=null;
@@ -3879,6 +3915,29 @@ document.addEventListener('mousedown',e=>{
      active===CK&&e.target.closest('#sheet button, #sheet input[data-act=calendar-picker], .page-save-bar button'))e.preventDefault();
 });
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const fn=ACT[el.dataset.act];if(fn){e.preventDefault();try{Promise.resolve(fn(el,e)).catch(onActionError)}catch(error){onActionError(error)}}});
+// 在 WebKit，SVG 線段收到 touchend 後不一定會合成 click；只補單指短點，拖動與捲動照舊。
+let donutTouch=null;
+document.addEventListener('touchstart',e=>{
+  donutTouch=null;
+  const el=e.target.closest?.('.donut-i [data-act]');
+  if(!el||e.touches.length!==1)return;
+  const t=e.touches[0];donutTouch={el,id:t.identifier,x:t.clientX,y:t.clientY};
+},{passive:true});
+document.addEventListener('touchmove',e=>{
+  if(!donutTouch)return;
+  const t=e.touches[0];
+  if(e.touches.length!==1||!t||Math.hypot(t.clientX-donutTouch.x,t.clientY-donutTouch.y)>10)donutTouch=null;
+},{passive:true});
+document.addEventListener('touchcancel',()=>{donutTouch=null},{passive:true});
+document.addEventListener('touchend',e=>{
+  const start=donutTouch;donutTouch=null;
+  if(!start?.el.isConnected||e.touches.length||!e.cancelable)return;
+  const t=Array.from(e.changedTouches).find(x=>x.identifier===start.id);
+  if(!t||Math.hypot(t.clientX-start.x,t.clientY-start.y)>10)return;
+  if(document.elementFromPoint(t.clientX,t.clientY)?.closest('.donut-i [data-act]')!==start.el)return;
+  e.preventDefault(); // 不再送第二個合成 click。
+  start.el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+},{passive:false});
 document.addEventListener('keydown',e=>{
   if($('#account-picker[open], .sp-item-menu[open]'))return;
   if(e.key==='Escape'&&$('#ef-schedule')?.open){e.preventDefault();ACT['ef-schedule-cancel']();return}
@@ -6392,7 +6451,7 @@ function catEmoji(r){
   if(r.n)for(const[w,x]of CAT_EMOJI)if(r.n.includes(w))return x;
   return'';
 }
-function catCol(r){if(r.t==='轉出'||r.t==='轉入')return'#C98A4B';if(SYS_ICON[r.t])return SYS_ICON[r.t].col;const m=CAT_ICON[r.c];if(m&&(r.t==='支出'||r.t==='收入'))return m.col;return catColor(r)||(r.t==='轉出'||r.t==='轉入'?'var(--accent)':r.t==='應收款項'||r.t==='應付款項'?'var(--warn)':'var(--c11)')}
+function catCol(r){if(isTransferRecord(r))return'var(--transfer-fill)';if(SYS_ICON[r.t])return SYS_ICON[r.t].col;const m=CAT_ICON[r.c];if(m&&(r.t==='支出'||r.t==='收入'))return m.col;return catColor(r)||(r.t==='轉出'||r.t==='轉入'?'var(--accent)':r.t==='應收款項'||r.t==='應付款項'?'var(--warn)':'var(--c11)')}
 function hbadge(r){const e=catEmoji(r);const col=catCol(r);
   if(e)return`<span class="hb" style="--bc:${col}">${e}</span>`;
   return`<span class="hb txt" style="--bc:${col}">${esc((r.s&&r.s!=='其它'&&r.s!=='其他'?r.s:r.c||r.t||'?').slice(0,1))}</span>`}
@@ -6409,9 +6468,9 @@ function receiptProjectText(rows,homeLabel=false){
 }
 const projPill=t=>t?`<span class="ppill">${esc(t)}</span>`:'';
 function homeRow(r,noShop,allowSearchSelection=true,fullDetailNames=false){
-  const td=TODAY();const cur=r.cu||curOf(r);const v=raw(r);const isTr=r.t==='轉出'||r.t==='轉入';const a=D.acct.get(r.a);
+  const td=TODAY();const cur=r.cu||curOf(r);const v=raw(r);const isTr=isTransferRecord(r);const a=D.acct.get(r.a);
   let amt,acct=a?a.name:'';
-  if(isTr){const o=r.t==='轉出'?r:partner(r)||r;const p=partner(o);amt=`<span class="num">${money(Math.abs(o.m),curOf(o))}</span>`;acct=D.acct.get(o.a)?.name||acct;
+  if(isTr){const o=r.t==='轉出'?r:partner(r)||r;const p=partner(o);amt=`<span class="num transfer-tone">${money(Math.abs(o.m),curOf(o))}</span>`;acct=D.acct.get(o.a)?.name||acct;
     var sub=[];const rt0=ruleTag(r);if(rt0)sub.push(rt0);
     var trl=`<div class="trl"><span class="apill">${esc(D.acct.get(o.a)?.name||'—')}</span><span class="arr">→</span><span class="apill">${esc(p&&D.acct.get(p.a)?.name||'—')}</span></div>`;acct=''}
   else{var trl='';amt=`<span class="num ${v<0?'neg':v>0?'pos':''}">${money(Math.abs(v),cur)}</span>`;
@@ -6439,7 +6498,7 @@ function calCells(){
 }
 function pendHTML(){const td=TODAY();const ps=(S.settings.pend||[]).slice().sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1);if(!ps.length)return'';
   return`<div class="lbl">待入帳（${ps.length}）</div>`+ps.map(x=>{const f=x.fs;const a=D.acct.get(f.a);const v=evalAmt(f.amt)||0;const late=x.due&&x.due<=td;
-    return`<div class="note${late?' alert':''}" style="flex-wrap:wrap"><div class="grow"><b>${esc(f.n||f.s||f.c||'')}</b><span class="pill">${esc(x.label||'待確認')}</span><br><small class="num">${money(v,f.cu||a?.cur)} · ${esc(a?.name||'')}${x.due?' · '+(late?'已到期 ':'預計 ')+x.due.replace(/-/g,'/'):''}</small></div><div class="btns" style="width:100%;margin-top:6px"><button class="btn sm pri" data-act="pend-post" data-id="${x.id}" data-today="1">今天入帳</button>${x.due&&x.due!==td?`<button class="btn sm" data-act="pend-post" data-id="${x.id}">依 ${x.due.slice(5).replace('-','/')} 入帳</button>`:''}<button class="btn sm danger" data-act="pend-del" data-id="${x.id}">刪除</button></div></div>`}).join('')}
+    return`<div class="note${late?' alert':''}" style="flex-wrap:wrap"><div class="grow"><b>${esc(f.n||f.s||f.c||'')}</b><span class="pill">${esc(x.label||'待確認')}</span><br><small class="num"><span${f.kind==='tr'?' class="transfer-tone"':''}>${money(v,f.cu||a?.cur)}</span> · ${esc(a?.name||'')}${x.due?' · '+(late?'已到期 ':'預計 ')+x.due.replace(/-/g,'/'):''}</small></div><div class="btns" style="width:100%;margin-top:6px"><button class="btn sm pri" data-act="pend-post" data-id="${x.id}" data-today="1">今天入帳</button>${x.due&&x.due!==td?`<button class="btn sm" data-act="pend-post" data-id="${x.id}">依 ${x.due.slice(5).replace('-','/')} 入帳</button>`:''}<button class="btn sm danger" data-act="pend-del" data-id="${x.id}">刪除</button></div></div>`}).join('')}
 function notifCount(){const h=reminders();const td=TODAY();return(h.match(/class="note/g)||[]).length+(S.settings.pend||[]).filter(x=>!x.due||x.due<=td).length}
 function monthCashCard(mode){
   // 帳戶頁現金流：跟著下方「按日／週／月／年」切換，統計當期（到今天為止）的收入、支出與結餘；使用者要求不放折線圖
@@ -6600,10 +6659,61 @@ Object.assign(ACT,{
       row.scrollIntoView({block:'center'});row.classList.remove('jump-hl');void row.offsetWidth;row.classList.add('jump-hl');setTimeout(()=>row.classList.remove('jump-hl'),2600)})},
   'cal-col':()=>{calSet(!S.calCol);S.settings.calOpen=!S.calCol;saveKV('settings').catch(()=>{})},
   'cal-nav':el=>calMove(+el.dataset.d),
-  notif:()=>{const h=reminders();const splits=inboxSplitSummary(Cloud.inboxSplits);const cl=!window.__ARTIFACT__?`<div class="note" id="notif-inbox-status"><div class="grow">雲端同步：<span data-inbox-cloud>${esc(Cloud.label())}</span><br><small style="display:block">共用 Firestore 收件匣：<span data-inbox-shared>${esc(inboxSharedStatus())}</span></small><small data-inbox-splits aria-live="polite" style="white-space:pre-line"${splits?'':' hidden'}>${esc(splits)}</small>${Object.entries(INBOX_SOURCES).map(([source,label])=>`<small style="display:block">${label}：<span data-inbox-source="${source}">${esc(inboxConnectionStatus(Cloud))}</span></small>`).join('')}<small style="display:block">版本：${esc(window.APP_VER)}</small></div><button class="btn sm" data-act="notif-cloud">設定</button></div>`:'';
-    const ph=pendHTML();openSheet('通知',`<div class="stack">${ph}${h||(ph?'':'<div class="empty" style="padding:20px 0">目前沒有待辦提醒</div>')}${recentActivityHTML()}${cl}</div>`);if(cl&&Cloud.online){Cloud.pollInbox()}},
-  'notif-cloud':()=>{closeSheet();push('cloud')}
+  notif:()=>openLedgerNotifications(),
+  'notif-filter':el=>{
+    const sh=el.closest('.notif-sheet');const k=el.dataset.k;
+    if(!sh||!NOTIF_FILTERS.some(([id])=>id===k))return;
+    showLedgerNotificationFilter(sh,k);
+  },
+  'notif-detail':el=>openLedgerNotificationDetail(el.dataset.p,el.dataset.id),
+  'notif-cloud':()=>openLedgerNotificationDetail('cloud')
 });
+const NOTIF_FILTERS=[['all','全部'],['sync','同步'],['card','信用卡帳單'],['debt','借還款追蹤'],['up','即將到來']];
+function showLedgerNotificationFilter(sh,k){
+  sh.dataset.filter=k;
+  sh.querySelectorAll('[data-act="notif-filter"]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.k===k)));
+  sh.querySelectorAll('[data-notif-section]').forEach(el=>{
+    el.hidden=k==='all'?el.dataset.populated!=='1':el.dataset.notifSection!==k;
+  });
+  sh.querySelector('#sb').scrollTop=0;
+}
+function openLedgerNotifications(filter='all'){
+  const titles=Object.fromEntries(NOTIF_FILTERS);
+  const chips=NOTIF_FILTERS.map(([k,title])=>`<button type="button" data-act="notif-filter" data-k="${k}" aria-pressed="false">${title}</button>`).join('');
+  const section=(key,rows,count,empty,link='')=>`<section class="notif-section stack" data-notif-section="${key}" data-populated="${rows?'1':'0'}" aria-labelledby="notif-title-${key}"><div class="notif-section-head"><h3 id="notif-title-${key}">${titles[key]}${count==null?'':` <span class="notif-count num" aria-label="${count} 項">${count}</span>`}</h3>${link}</div>${rows||`<div class="empty">${empty}</div>`}</section>`;
+  const readMore=(p,label)=>`<button type="button" class="notif-more" data-act="notif-detail" data-p="${p}">${label}</button>`;
+  const bills=cardBillNotes();
+  const debt=debtSummary().filter(o=>!debtStopped(o)&&Math.abs(o.v)>0.004).sort((a,b)=>b.last.localeCompare(a.last));
+  const debtRows=debt.map(o=>{
+    const recv=o.t==='應收款項';
+    return `<button type="button" class="note notif-row" data-act="notif-detail" data-p="debt" data-id="${esc(o.t+'|'+o.w)}"><span class="grow"><b>${esc(o.w||'不限定對象')}</b><small>${recv?'應收':'應付'} · ${o.c} 筆</small></span><span class="notif-row-end"><b class="num">${money(o.v)}</b><small class="num">${esc(o.last.slice(5).replace('-','/'))}</small></span></button>`;
+  }).join('');
+  const td=TODAY(),scheduled=upcoming(30);
+  const pend=S.settings.pend||[];
+  const scheduleRows=scheduled.map(o=>{
+    const sign=o.k==='收入'?'+':o.k==='支出'?'−':'', tone=o.k==='轉帳'?' transfer-tone':o.k==='收入'?' pos':' neg';
+    return `<div class="note notif-row"><span class="grow"><b>${esc(o.n)}</b><small>${esc(o.tag+' · '+o.k+(o.a?' · '+o.a:''))}</small></span><span class="notif-row-end"><b class="num${tone}">${sign}${money(Math.abs(o.twd))}</b><small class="num">${o.dt.slice(5).replace('-','/')} · ${dayDiff(td,o.dt)} 天後</small></span></div>`;
+  }).join('');
+  const splits=inboxSplitSummary(Cloud.inboxSplits);
+  const syncStatus=!window.__ARTIFACT__?`<div class="note" id="notif-inbox-status"><div class="grow">雲端同步：<span data-inbox-cloud>${esc(Cloud.label())}</span><br><small style="display:block">共用 Firestore 收件匣：<span data-inbox-shared>${esc(inboxSharedStatus())}</span></small><small data-inbox-splits aria-live="polite" style="white-space:pre-line"${splits?'':' hidden'}>${esc(splits)}</small>${Object.entries(INBOX_SOURCES).map(([source,label])=>`<small style="display:block">${label}：<span data-inbox-source="${source}">${esc(inboxConnectionStatus(Cloud))}</span></small>`).join('')}<small style="display:block">版本：${esc(window.APP_VER)}</small></div><button class="btn sm" data-act="notif-cloud">設定</button></div>`:'<div class="note"><div class="grow">這個版本無法連線雲端。</div></div>';
+  const body=section('card',bills.join(''),bills.length,'沒有待繳信用卡帳單')
+    +section('debt',debtRows,debt.length,'沒有尚未結清的借還款',readMore('debts','查看全部'))
+    +section('up',pendHTML()+(scheduleRows?'<div class="lbl">近 30 天排程</div>'+scheduleRows:''),pend.length+scheduled.length,'沒有待入帳或未來 30 天的排程',readMore('rules','查看排程'))
+    +section('sync',syncStatus+syncReminderNotes().join('')+recentActivityHTML(),null,'目前沒有同步通知');
+  openSheet('通知',body);
+  const sh=$('#sheet');sh.classList.add('notif-sheet');
+  sh.querySelector('.sh').insertAdjacentHTML('afterend',`<div class="notif-filters" role="group" aria-label="通知分類">${chips}</div>`);
+  showLedgerNotificationFilter(sh,NOTIF_FILTERS.some(([id])=>id===filter)?filter:'all');
+  if(!window.__ARTIFACT__&&Cloud.online)Cloud.pollInbox();
+}
+function openLedgerNotificationDetail(page,id){
+  const sh=$('#sheet.notif-sheet');
+  if(!sh||!['cloud','debt','debts','rules'].includes(page))return;
+  const from=sh.dataset.filter;
+  closeSheet();
+  push(page,id);
+  S.stack.at(-1).notifReturn=from;
+}
 function calMove(d){if(S.calCol){setDay(addDays(S.day,7*d));return}
   const nm=shiftYM(S.month,d);const[y,m]=nm.split('-').map(Number);const dd=Math.min(+S.day.slice(8),daysIn(y,m));
   setDay(nm===TODAY().slice(0,7)?TODAY():nm+'-'+p2(dd))}
@@ -6976,14 +7086,14 @@ function pageRules(){
   // 週期
   const kinds=['支出','收入','轉帳'];const mEq=k=>Math.round(rs.filter(r=>r.on&&ruleNext(r)&&ruleKind(r.fs)===k).reduce((s,r)=>s+ruleAmtTWD(r.fs).twd*rulePerMonth(r),0));
   const ruleLi=r=>{const am=ruleAmtTWD(r.fs);const a=D.acct.get(r.fs.a),a2=D.acct.get(r.fs.a2);const k=ruleKind(r.fs);
-    return`<div class="li sch"><div class="grow"><div>${esc(rLabel(r)||k)}<span class="pill">${k}</span>${r.on?'':'<span class="pill warn">已暫停</span>'}</div>
-    <small class="num">${ruleDesc(r)} · ${money(am.v,am.cur)} · ${esc(a?.name||'')}${k==='轉帳'&&a2?' → '+esc(a2.name):''}</small>
+    return`<div class="li sch"><div class="grow"><div>${esc(rLabel(r)||k)}<span class="pill${k==='轉帳'?' transfer-tone':''}">${k}</span>${r.on?'':'<span class="pill warn">已暫停</span>'}</div>
+    <small class="num">${ruleDesc(r)} · <span${k==='轉帳'?' class="transfer-tone"':''}>${money(am.v,am.cur)}</span> · ${esc(a?.name||'')}${k==='轉帳'&&a2?' → '+esc(a2.name):''}</small>
     <small class="num">${ruleNext(r)?'下次 '+ruleNext(r).replace(/-/g,'/'):(r.on?'已結束':'已暫停')} · 已入帳 ${rulePosted(r)+(r.off||0)} 次${r.cnt?` · 剩 ${Math.max(0,r.cnt-(r.off||0)-rulePosted(r))} 次`:(r.end?'':' · 無限期')}</small></div>
     <button class="btn sm" data-act="rule-toggle" data-id="${r.id}">${r.on?'暫停':'啟用'}</button><button class="btn sm danger" data-act="rule-del" data-id="${r.id}">刪除</button></div>`};
-  const upRows=up.slice(0,60).map(x=>`<div class="li"><div class="grow"><div>${esc(x.n)}<span class="pill">${x.tag}</span></div><small class="num">${x.dt.slice(5).replace('-','/')} 週${WD[new Date(+x.dt.slice(0,4),+x.dt.slice(5,7)-1,+x.dt.slice(8)).getDay()]}${x.a?' · '+esc(x.a):''}</small></div><div class="r num ${x.k==='支出'?'neg':x.k==='收入'?'pos':''}">${money(Math.round(x.twd))}</div></div>`).join('');
+  const upRows=up.slice(0,60).map(x=>`<div class="li"><div class="grow"><div>${esc(x.n)}<span class="pill">${x.tag}</span></div><small class="num">${x.dt.slice(5).replace('-','/')} 週${WD[new Date(+x.dt.slice(0,4),+x.dt.slice(5,7)-1,+x.dt.slice(8)).getDay()]}${x.a?' · '+esc(x.a):''}</small></div><div class="r num ${x.k==='支出'?'neg':x.k==='收入'?'pos':x.k==='轉帳'?'transfer-tone':''}">${money(Math.round(x.twd))}</div></div>`).join('');
   return{back:1,head:`<h1>週期與分期</h1>`,body:`
   <div class="sum"><div class="toolbar" style="margin:0"><div class="lbl">未來 ${H} 天預計</div><div class="seg">${[30,60,90].map(d=>`<button class="${H===d?'on':''}" data-act="sched-days" data-d="${d}">${d} 天</button>`).join('')}</div></div>
-    <div class="kv mt"><div><div class="lbl">支出</div><div class="v num neg">${money(sum('支出'))}</div></div><div><div class="lbl">收入</div><div class="v num pos">${money(sum('收入'))}</div></div><div><div class="lbl">轉帳</div><div class="v num">${money(sum('轉帳'))}</div></div></div>
+    <div class="kv mt"><div><div class="lbl">支出</div><div class="v num neg">${money(sum('支出'))}</div></div><div><div class="lbl">收入</div><div class="v num pos">${money(sum('收入'))}</div></div><div><div class="lbl">轉帳</div><div class="v num transfer-tone">${money(sum('轉帳'))}</div></div></div>
     <div class="hint mt">分期進行中 ${act.length} 筆，尚未繳的總額 <span class="num">${money(totRemain)}</span>${act.length?`，下一期合計約 <span class="num">${money(totPer)}</span>`:''}。</div></div>
   ${pendHTML()?`<div class="stack" style="margin-top:14px">${pendHTML()}</div>`:''}
   <div class="grp"><div class="grph"><span>分期付款 · 進行中（${act.length}）</span><span class="num">剩 ${money(totRemain)}</span></div><div class="list">${act.length?act.map(instLi).join(''):'<div class="empty" style="padding:18px 0">沒有進行中的分期。記帳時把「記帳方式」切到「分期」即可建立。</div>'}</div></div>

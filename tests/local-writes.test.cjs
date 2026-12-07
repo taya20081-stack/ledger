@@ -306,7 +306,7 @@ test('通知依實際收件匣連線顯示狀態', () => {
   assert.equal(status(), '離線');
   f.Cloud.user = null;
   assert.equal(status(), '尚未登入');
-  const notification = section('  notif:()=>', "  'notif-cloud':");
+  const notification = section('function openLedgerNotifications(', 'function openLedgerNotificationDetail(');
   assert.match(notification, /inboxConnectionStatus/);
   assert.doesNotMatch(notification, /最近入帳|inboxSourceStatus/);
 });

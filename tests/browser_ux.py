@@ -718,14 +718,14 @@ def stats_editor_return(a):
     a.page.evaluate("S.search.selMode=true;S.search.sel.add('單筆')")
     a.tap('[data-act="stat-sub"]')
     expect(a.q('#sheet.stat-detail-sheet')).not_to_contain_text('點一筆可編輯')
-    title = a.q('#sheet h2').inner_text()
+    title = a.q('#sheet.stat-detail-sheet > .sh h2').inner_text()
     row = '#sheet [data-id="單筆"]'
     expect(a.q(row)).to_have_attribute('data-act','edit-rec')
     a.tap(row)
     a.visible('#sheet.ed')
     a.q('#f-n').fill('不應儲存的草稿')
     a.tap('#sheet.ed [data-act="close-sheet"]')
-    expect(a.q('#sheet h2')).to_have_text(title)
+    expect(a.q('#sheet.stat-detail-sheet > .sh h2')).to_have_text(title)
     expect(a.q(row)).not_to_contain_text('不應儲存的草稿')
     a.tap(row)
     a.visible('#sheet.ed')
@@ -733,7 +733,7 @@ def stats_editor_return(a):
     a.q('#f-amt').fill('321')
     a.dismiss_calculator()
     a.tap('#sheet.ed [data-act="ef-save"]:not([data-again])')
-    expect(a.q('#sheet h2')).to_have_text(title)
+    expect(a.q('#sheet.stat-detail-sheet > .sh h2')).to_have_text(title)
     expect(a.q(row)).to_contain_text('修改後的測試記錄')
     expect(a.q(row)).to_contain_text('321')
     expect(a.q('#main h1')).to_have_text(category)
@@ -754,7 +754,7 @@ def stats_editor_return(a):
     a.tap('#sheet.ed [data-act="close-sheet"]')
     a.visible('#sheet.group-summary')
     a.tap('#sheet.group-summary .summary-tools [data-act="close-sheet"]')
-    expect(a.q('#sheet h2')).to_have_text(title)
+    expect(a.q('#sheet.stat-detail-sheet > .sh h2')).to_have_text(title)
     a.close()
     a.mark('統計多類別摘要與單項編輯逐層返回')
 
@@ -2123,6 +2123,42 @@ def editor_single_save_with_storage_delay(a):
     a.mark('延遲儲存不重複，一般編輯與 AI 儲存失敗保留內容')
 
 
+def yellow_transfer_consistency(a):
+    page=a.page
+    page.evaluate("""()=>{
+      const seed=S.byId.get('單筆'),dt=TODAY(),pair='audited-transfer';
+      const out={...seed,id:'yt-out',t:'轉出',c:'轉帳',s:'',n:'測試轉出',k:pair,m:-321,a:'a',dt,sh:'',p:''};
+      const into={...out,id:'yt-in',t:'轉入',a:'b',m:321};
+      S.recs.push(out,into);S.byId.set(out.id,out);S.byId.set(into.id,into);
+      const future=blankForm('tr');Object.assign(future,{a:'a',a2:'b',amt:'321',n:'測試週期轉帳'});
+      S.rules.push({id:'future-transfer',on:1,name:'測試週期轉帳',fs:future,fq:'M',iv:1,start:addDays(dt,2),done:0});
+      recompute();render();
+    }""")
+    a.view('home')
+    row=a.q('#main [data-id="yt-out"]')
+    expect(row.locator('.transfer-tone')).to_contain_text('321')
+    assert row.locator('.hb').evaluate("e=>e.style.getPropertyValue('--bc')")=='var(--transfer-fill)'
+    expect(a.q('#main [data-id="單筆"] .transfer-tone')).to_have_count(0)
+    a.view('search')
+    a.q('#sq').fill('測試轉出')
+    expect(a.q('#sres [data-id="yt-out"] .transfer-tone')).to_contain_text('321')
+    a.view('acct','a')
+    expect(a.q('.pbr[data-id="yt-out"] .transfer-tone')).to_contain_text('-321')
+    a.view('acct','b')
+    expect(a.q('.pbr[data-id="yt-in"] .transfer-tone')).to_contain_text('+321')
+    a.view('rules')
+    expect(a.q('#main .transfer-tone').filter(has_text='321').first).to_be_visible()
+    a.view('home')
+    a.tap('#main [data-id="yt-out"]')
+    expect(a.q('[data-act="ef-kind"][data-k="tr"]')).to_have_class(re.compile('on'))
+    css=a.q('#f-amt').evaluate('e=>getComputedStyle(e).color')
+    page.evaluate("document.documentElement.dataset.app='dark'")
+    dark=a.q('#f-amt').evaluate('e=>getComputedStyle(e).color')
+    assert css=='rgb(128, 93, 0)' and dark=='rgb(245, 214, 122)',(css,dark)
+    a.close()
+    a.mark('首頁、搜尋、兩邊帳戶、週期和表單使用同一轉帳黃色，深淺色不混入收支')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -2132,7 +2168,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,editor_single_save_with_storage_delay,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring,stats_first_screen,home_calendar_controls,subcategory_batch_move]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,yellow_transfer_consistency,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,editor_single_save_with_storage_delay,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring,stats_first_screen,home_calendar_controls,subcategory_batch_move]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
