@@ -6676,19 +6676,20 @@ Object.assign(ACT,{
   'notif-detail':el=>openLedgerNotificationDetail(el.dataset.p,el.dataset.id),
   'notif-cloud':()=>openLedgerNotificationDetail('cloud')
 });
-const NOTIF_FILTERS=[['all','全部'],['sync','同步'],['card','信用卡帳單'],['debt','借還款追蹤'],['up','即將到來']];
+const DEFAULT_NOTIF_FILTER='up';
+const NOTIF_FILTERS=[['sync','同步'],['card','信用卡帳單'],['debt','借還款追蹤'],['up','即將到來']];
 function showLedgerNotificationFilter(sh,k){
   sh.dataset.filter=k;
   sh.querySelectorAll('[data-act="notif-filter"]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.k===k)));
   sh.querySelectorAll('[data-notif-section]').forEach(el=>{
-    el.hidden=k==='all'?el.dataset.populated!=='1':el.dataset.notifSection!==k;
+    el.hidden=el.dataset.notifSection!==k;
   });
   sh.querySelector('#sb').scrollTop=0;
 }
-function openLedgerNotifications(filter='all'){
+function openLedgerNotifications(filter=DEFAULT_NOTIF_FILTER){
   const titles=Object.fromEntries(NOTIF_FILTERS);
   const chips=NOTIF_FILTERS.map(([k,title])=>`<button type="button" data-act="notif-filter" data-k="${k}" aria-pressed="false">${title}</button>`).join('');
-  const section=(key,rows,count,empty,link='')=>`<section class="notif-section stack" data-notif-section="${key}" data-populated="${rows?'1':'0'}" aria-labelledby="notif-title-${key}"><div class="notif-section-head"><h3 id="notif-title-${key}">${titles[key]}${count==null?'':` <span class="notif-count num" aria-label="${count} 項">${count}</span>`}</h3>${link}</div>${rows||`<div class="empty">${empty}</div>`}</section>`;
+  const section=(key,rows,count,empty,link='')=>`<section class="notif-section stack" data-notif-section="${key}" aria-labelledby="notif-title-${key}"><div class="notif-section-head"><h3 id="notif-title-${key}">${titles[key]}${count==null?'':` <span class="notif-count num" aria-label="${count} 項">${count}</span>`}</h3>${link}</div>${rows||`<div class="empty">${empty}</div>`}</section>`;
   const readMore=(p,label)=>`<button type="button" class="notif-more" data-act="notif-detail" data-p="${p}">${label}</button>`;
   const bills=cardBillNotes();
   const debt=debtSummary().filter(o=>!debtStopped(o)&&Math.abs(o.v)>0.004).sort((a,b)=>b.last.localeCompare(a.last));
@@ -6711,7 +6712,7 @@ function openLedgerNotifications(filter='all'){
   openSheet('通知',body);
   const sh=$('#sheet');sh.classList.add('notif-sheet');
   sh.querySelector('.sh').insertAdjacentHTML('afterend',`<div class="notif-filters" role="group" aria-label="通知分類">${chips}</div>`);
-  showLedgerNotificationFilter(sh,NOTIF_FILTERS.some(([id])=>id===filter)?filter:'all');
+  showLedgerNotificationFilter(sh,NOTIF_FILTERS.some(([id])=>id===filter)?filter:DEFAULT_NOTIF_FILTER);
   if(!window.__ARTIFACT__&&Cloud.online)Cloud.pollInbox();
 }
 function openLedgerNotificationDetail(page,id){
