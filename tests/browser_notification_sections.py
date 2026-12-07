@@ -27,9 +27,9 @@ def test_sections(page):
     tab = modal + ' [data-act="notif-filter"]'
     section = modal + ' [data-notif-section]'
     a.tap(open_button)
-    expect(a.q(tab)).to_have_text(['全部','同步','信用卡帳單','借還款追蹤','即將到來'])
-    expect(a.q(tab+'[aria-pressed="true"]')).to_have_text('全部')
-    expect(a.q(section+':visible')).to_have_count(4)
+    expect(a.q(tab)).to_have_text(['同步','信用卡帳單','借還款追蹤','即將到來'])
+    expect(a.q(tab+'[aria-pressed="true"]')).to_have_text('即將到來')
+    expect(a.q(section+':visible')).to_have_count(1)
     assert page.evaluate("""()=>{
       const bs=[...document.querySelectorAll('.notif-filters button')];
       const boxes=bs.map(b=>b.getBoundingClientRect());
@@ -66,7 +66,7 @@ def test_sections(page):
     a.dismiss_calculator()
     a.close()
     a.tap(open_button)
-    expect(a.q(tab+'[aria-pressed="true"]')).to_have_text('全部')
+    expect(a.q(tab+'[aria-pressed="true"]')).to_have_text('即將到來')
     page.set_viewport_size({'width':320,'height':700})
     assert page.evaluate("""()=>[...document.querySelectorAll('.notif-filters button')].every(b=>{
       const r=b.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&b.scrollWidth<=b.clientWidth

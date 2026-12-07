@@ -134,11 +134,12 @@ button.note.act-jump:active{background:var(--rule)}
 .notif-row .grow{min-width:0;overflow-wrap:anywhere}
 .notif-row-end{flex:none;text-align:right;max-width:46%;overflow-wrap:anywhere}
 /* 即將到來：只用金額文字區分收、支、轉帳，日期維持中性色。 */
-.notif-section[data-notif-section="up"] .notif-row{background:var(--paper);--schedule-red:#DD3038;--schedule-green:#21872D;--schedule-orange:#BD5600}
+.notif-section[data-notif-section="up"] .notif-row{background:var(--paper);--schedule-red:#BF6264;--schedule-green:#81AA50;--schedule-orange:#C28B55}
 :root[data-app="dark"] .notif-section[data-notif-section="up"] .notif-row{--schedule-red:#FF948A;--schedule-green:#77E5B4;--schedule-orange:#FFA45C}
 .notif-row-end>.pos,:root[data-swap] .notif-row-end>.neg{color:var(--schedule-green)}
 .notif-row-end>.neg,:root[data-swap] .notif-row-end>.pos{color:var(--schedule-red)}
 .notif-row-end>.transfer-tone{color:var(--schedule-orange)}
+.notif-section[data-notif-section="up"] .notif-row-end>b{font-weight:400}
 @media(min-width:700px){.sheet.notif-sheet{height:min(88dvh,730px)}}
 
 .jump-hl{animation:jumphl 2.4s ease-out}
@@ -1186,7 +1187,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.43';
+window.APP_VER='v5.0.44';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -6675,19 +6676,20 @@ Object.assign(ACT,{
   'notif-detail':el=>openLedgerNotificationDetail(el.dataset.p,el.dataset.id),
   'notif-cloud':()=>openLedgerNotificationDetail('cloud')
 });
-const NOTIF_FILTERS=[['all','全部'],['sync','同步'],['card','信用卡帳單'],['debt','借還款追蹤'],['up','即將到來']];
+const DEFAULT_NOTIF_FILTER='up';
+const NOTIF_FILTERS=[['sync','同步'],['card','信用卡帳單'],['debt','借還款追蹤'],['up','即將到來']];
 function showLedgerNotificationFilter(sh,k){
   sh.dataset.filter=k;
   sh.querySelectorAll('[data-act="notif-filter"]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.k===k)));
   sh.querySelectorAll('[data-notif-section]').forEach(el=>{
-    el.hidden=k==='all'?el.dataset.populated!=='1':el.dataset.notifSection!==k;
+    el.hidden=el.dataset.notifSection!==k;
   });
   sh.querySelector('#sb').scrollTop=0;
 }
-function openLedgerNotifications(filter='all'){
+function openLedgerNotifications(filter=DEFAULT_NOTIF_FILTER){
   const titles=Object.fromEntries(NOTIF_FILTERS);
   const chips=NOTIF_FILTERS.map(([k,title])=>`<button type="button" data-act="notif-filter" data-k="${k}" aria-pressed="false">${title}</button>`).join('');
-  const section=(key,rows,count,empty,link='')=>`<section class="notif-section stack" data-notif-section="${key}" data-populated="${rows?'1':'0'}" aria-labelledby="notif-title-${key}"><div class="notif-section-head"><h3 id="notif-title-${key}">${titles[key]}${count==null?'':` <span class="notif-count num" aria-label="${count} 項">${count}</span>`}</h3>${link}</div>${rows||`<div class="empty">${empty}</div>`}</section>`;
+  const section=(key,rows,count,empty,link='')=>`<section class="notif-section stack" data-notif-section="${key}" aria-labelledby="notif-title-${key}"><div class="notif-section-head"><h3 id="notif-title-${key}">${titles[key]}${count==null?'':` <span class="notif-count num" aria-label="${count} 項">${count}</span>`}</h3>${link}</div>${rows||`<div class="empty">${empty}</div>`}</section>`;
   const readMore=(p,label)=>`<button type="button" class="notif-more" data-act="notif-detail" data-p="${p}">${label}</button>`;
   const bills=cardBillNotes();
   const debt=debtSummary().filter(o=>!debtStopped(o)&&Math.abs(o.v)>0.004).sort((a,b)=>b.last.localeCompare(a.last));
@@ -6710,7 +6712,7 @@ function openLedgerNotifications(filter='all'){
   openSheet('通知',body);
   const sh=$('#sheet');sh.classList.add('notif-sheet');
   sh.querySelector('.sh').insertAdjacentHTML('afterend',`<div class="notif-filters" role="group" aria-label="通知分類">${chips}</div>`);
-  showLedgerNotificationFilter(sh,NOTIF_FILTERS.some(([id])=>id===filter)?filter:'all');
+  showLedgerNotificationFilter(sh,NOTIF_FILTERS.some(([id])=>id===filter)?filter:DEFAULT_NOTIF_FILTER);
   if(!window.__ARTIFACT__&&Cloud.online)Cloud.pollInbox();
 }
 function openLedgerNotificationDetail(page,id){
