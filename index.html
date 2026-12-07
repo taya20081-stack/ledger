@@ -132,6 +132,14 @@ button.note.act-jump:active{background:var(--rule)}
 .notif-row b,.notif-row small{display:block}
 .notif-row small{color:var(--muted);overflow-wrap:anywhere}
 .notif-row .grow{min-width:0;overflow-wrap:anywhere}
+.notif-actions{display:flex;flex:none;gap:4px}
+.notif-actions button.btn.sm,.notif-item-open,.notif-ignored summary{min-height:44px}
+.notif-actions button{white-space:nowrap}
+.notif-ignore{border-color:transparent!important;background:transparent!important;color:var(--muted)!important}
+.notif-item-open{display:flex;flex:1;gap:8px;align-items:center;min-width:0;text-align:left;border:0;background:none;padding:0;color:inherit;cursor:pointer}
+.notif-ignored summary{display:list-item;padding:12px 0;cursor:pointer;color:var(--muted)}
+#notif-inbox-status [data-inbox-issues]{display:block;white-space:pre-line;overflow-wrap:anywhere}
+#notif-inbox-status [data-inbox-issues][hidden]{display:none}
 .notif-row-end{flex:none;text-align:right;max-width:46%;overflow-wrap:anywhere}
 /* 即將到來：只用金額文字區分收、支、轉帳，日期維持中性色。 */
 .notif-section[data-notif-section="up"] .notif-row{background:var(--paper);--schedule-red:#BF6264;--schedule-green:#81AA50;--schedule-orange:#C28B55}
@@ -1187,7 +1195,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.45';
+window.APP_VER='v5.0.46';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2606,16 +2614,18 @@ function cardCycle(a){
   for(const r of D.live){if(r.a!==a.id||r.dt>td)continue;if(r.dt>prev&&r.dt<=last&&r.t!=='轉入')bill-=val(r);if(r.dt>last){if(r.t==='轉入')paid+=val(r);else cyc-=val(r)}}
   return{last,prev,due,bill:r2(bill),paid:r2(paid),cyc:r2(cyc),remain:r2(Math.max(0,bill-paid))};
 }
-function cardBillNotes(onlyReminder=false){
+function cardReminderKey(a,c){return JSON.stringify([a.id,c.last])}
+function reminderIgnored(kind,key){return Object.hasOwn(S.settings.ignoredReminders?.[kind]||{},key)}
+function cardBillNotes(onlyReminder=false,ignored=false){
   const td=TODAY(),rows=[];
   for(const a of S.accts){
     if(a.arch||a.grp!=='信用卡')continue;
-    const c=cardCycle(a);if(!c||!c.due||c.remain<=0)continue;
+    const c=cardCycle(a);if(!c||!c.due||c.remain<=0||reminderIgnored('card',cardReminderKey(a,c))!==ignored)continue;
     const dd=dayDiff(td,c.due);
     if(onlyReminder&&(dd>7||dd< -20))continue;
     rows.push({a,c,dd});
   }
-  return (onlyReminder?rows:rows.sort((a,b)=>a.dd-b.dd)).map(({a,c,dd})=>`<div class="note${dd<=2?' alert':''}"><div class="grow"><b>${esc(a.name)}</b> ${dd<0?'已逾期 '+(-dd)+' 天':dd===0?'今天到期':dd+' 天後到期'}（${c.due.slice(5).replace('-','/')}）待繳 <span class="num">${money(c.remain,a.cur)}</span></div><button class="btn sm" data-act="pay-card" data-id="${esc(a.id)}">繳款</button></div>`);
+  return (onlyReminder?rows:rows.sort((a,b)=>a.dd-b.dd)).map(({a,c,dd})=>`<div class="note${dd<=2?' alert':''}"><div class="grow"><b>${esc(a.name)}</b> ${dd<0?'已逾期 '+(-dd)+' 天':dd===0?'今天到期':dd+' 天後到期'}（${c.due.slice(5).replace('-','/')}）待繳 <span class="num">${money(c.remain,a.cur)}</span></div><div class="notif-actions">${onlyReminder?'':reminderButton('card',cardReminderKey(a,c),a.name,ignored)}<button type="button" class="btn sm" data-act="pay-card" data-id="${esc(a.id)}">繳款</button></div></div>`);
 }
 function syncReminderNotes(){
   const out=[];
@@ -4082,6 +4092,8 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
   observeInbox(snap){
     if(snap.metadata.fromCache)return;
     this.inboxErr='';this.inboxOk=Date.now();this.inboxConnectionError=false;
+    this.inboxInvalid=snap.docs.filter(doc=>!doc.metadata.hasPendingWrites&&doc.data()?._ledgerInbox?.state==='invalid')
+      .map(doc=>doc.data());
     this.inboxSplits=snap.docs.filter(doc=>!doc.metadata.hasPendingWrites&&isChatGPTInboxId(doc.id))
       .map(doc=>({...doc.data(),reference:doc.id})).filter(x=>x.spv===1&&['exp','inc'].includes(x.kind)&&x._ledgerInbox?.state!=='completed')
       .sort((a,b)=>String(b.dt||'').localeCompare(String(a.dt||''))||String(b.tm||'').localeCompare(String(a.tm||'')));
@@ -4097,7 +4109,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
         if(!SYNC_KV.includes(ch.doc.id))return;
         if((S.kvu[ch.doc.id]||0)<(d.u||0)){applyKV(ch.doc.id,d);changed.push(ch.doc.id)}});
       if(!this.firstK){this.firstK=true;this.maybeReconcile()}
-      if(changed.length){recompute();scheduleRender()}
+      if(changed.length){recompute();scheduleRender();if(changed.includes('settings'))ntfLater()}
       this.touch(snap);
     },onErr));
     let firstServerInbox=true;
@@ -4281,7 +4293,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     if(push.length&&mode!=='cloud')toast('已排入雲端上傳 '+push.length.toLocaleString()+' 筆');
     this.pollInbox();
   },
-  stop(){clearTimeout(this.localReceiveTimer);clearTimeout(this.localReconcileTimer);this.localIncoming=new Map();this.localReceiveBusy=false;this.localReadError=false;this.localReconcileMode=null;this.localCloudReplaced=false;this.unsub.forEach(f=>{try{f()}catch(e){}});this.unsub=[];this.wakeRead=null;this.wakeAt=0;this.inboxOk=0;this.inboxConnectionError=false;this.inboxErr='';this.inboxSplits=[]},
+  stop(){clearTimeout(this.localReceiveTimer);clearTimeout(this.localReconcileTimer);this.localIncoming=new Map();this.localReceiveBusy=false;this.localReadError=false;this.localReconcileMode=null;this.localCloudReplaced=false;this.unsub.forEach(f=>{try{f()}catch(e){}});this.unsub=[];this.wakeRead=null;this.wakeAt=0;this.inboxOk=0;this.inboxConnectionError=false;this.inboxErr='';this.inboxSplits=[];this.inboxInvalid=[]},
   pushRecs(list){
     if(!this.user||!this.decided||!list.length)return;
     const call=++this.qCall;let size=0;
@@ -4558,15 +4570,27 @@ function inboxSplitSummary(commands){
     waiting.length?'多品項待匯入 '+waiting.length+' 筆：'+waiting.slice(0,3).join('；'):''
   ].filter(Boolean).join('\n');
 }
+function inboxNotificationIssues(cloud){
+  const out=[];
+  if(cloud.state==='error'||cloud.localReadError||!cloud.online||(cloud.err&&/上傳暫停/.test(cloud.err)))out.push('雲端同步：'+cloud.label());
+  const invalid=cloud.inboxInvalid||[];
+  if(invalid.length){
+    const reasons=[...new Set(invalid.map(x=>{try{return x.exact===1?'':inboxInvalidReason(x)}catch(e){return ''}}).filter(Boolean))].slice(0,3);
+    out.push('收件匣：'+invalid.length+' 筆指令驗證未通過，未依這些指令修改帳本。'+(reasons.length?'\n可辨識的問題：'+reasons.join('、'):'\n已保留原指令供核對。'));
+  }
+  if(cloud.inboxConnectionError)out.push('收件匣連線異常，正在等候重新連線。');
+  else if(cloud.inboxErr&&(!invalid.length||!cloud.inboxErr.includes('指令資料有誤')))out.push('收件匣：'+cloud.inboxErr);
+  const splits=inboxSplitSummary(cloud.inboxSplits||[]).split('\n').find(line=>line.startsWith('多品項匯入待核對'));
+  if(splits)out.push(splits);
+  return out.join('\n');
+}
 function refreshInboxUI(){
-  const status=document.getElementById('notif-inbox-status');
-  if(!status)return;
-  status.querySelector('[data-inbox-shared]').textContent=inboxSharedStatus();
-  status.querySelector('[data-inbox-cloud]').textContent=Cloud.label();
-  const splits=status.querySelector('[data-inbox-splits]');
-  splits.textContent=inboxSplitSummary(Cloud.inboxSplits);
-  splits.hidden=!splits.textContent;
-  for(const row of status.querySelectorAll('[data-inbox-source]'))row.textContent=inboxConnectionStatus(Cloud);
+  const status=document.getElementById('notif-inbox-status'),issues=status?.querySelector('[data-inbox-issues]');
+  if(!issues)return;
+  const text=inboxNotificationIssues(Cloud);
+  if(issues.textContent!==text)issues.textContent=text;
+  issues.hidden=!text;
+  status.classList.toggle('alert',!!text);
 }
 
 let inboxBusy=Promise.resolve();
@@ -4780,7 +4804,8 @@ function processInbox(docs){
     for(const doc of ordered){
       if(Cloud.user?.uid!==uid||Cloud.db!==db||!Cloud.decided)return;
       if(doc.ref.path!=='users/'+uid+'/inbox/'+doc.id)continue;
-      if(doc.data()?._ledgerInbox?.state==='completed'&&isRetainedInbox(doc))continue;
+      const state=doc.data()?._ledgerInbox?.state;
+      if(state==='invalid'||(state==='completed'&&isRetainedInbox(doc)))continue;
       if(DB.mem){Cloud.inboxErr='IndexedDB 無法使用，已保留收件匣指令';return}
       const key=doc.ref.path;
       const pending=inboxAwaitingCloud.get(key);
@@ -4829,7 +4854,7 @@ function processInbox(docs){
         Cloud.inboxErr=error?.code==='permission-denied'?'無法領取或更新收件匣指令，請確認 Firestore 規則':'收件匣處理未完成，已保留指令供核對';
       }
     }
-  }).catch(()=>{Cloud.inboxErr='收件匣處理未完成，已保留指令供核對'});
+  }).catch(()=>{Cloud.inboxErr='收件匣處理未完成，已保留指令供核對'}).finally(()=>{if(typeof refreshInboxUI==="function")refreshInboxUI()});
 }
 
 async function claimInbox(db,ref,token){
@@ -6673,6 +6698,7 @@ Object.assign(ACT,{
     if(!sh||!NOTIF_FILTERS.some(([id])=>id===k))return;
     showLedgerNotificationFilter(sh,k);
   },
+  'notif-ignore':asyncAction(changeReminderIgnore),
   'notif-detail':el=>openLedgerNotificationDetail(el.dataset.p,el.dataset.id),
   'notif-cloud':()=>openLedgerNotificationDetail('cloud')
 });
@@ -6686,34 +6712,72 @@ function showLedgerNotificationFilter(sh,k){
   });
   sh.querySelector('#sb').scrollTop=0;
 }
+function reminderButton(kind,key,label,ignored){
+  const text=ignored?'恢復提醒':kind==='card'?'忽略本期':'忽略';
+  return `<button type="button" class="btn sm notif-ignore" data-act="notif-ignore" data-k="${kind}" data-id="${esc(key)}"${ignored?' data-restore="1"':''} aria-label="${esc(text+' '+label)}">${text}</button>`;
+}
+let reminderSaving=false;
+async function changeReminderIgnore(el){
+  const sh=el.closest('.notif-sheet'),{k,id,restore}=el.dataset;
+  if(!sh||!['card','debt'].includes(k)||reminderSaving)return;
+  const restoring=restore==='1',byKind={...S.settings.ignoredReminders},group={...byKind[k]};
+  if(k==='card'){
+    const current=new Set(S.accts.filter(a=>!a.arch&&a.grp==='信用卡').flatMap(a=>{const c=cardCycle(a);return c?[cardReminderKey(a,c)]:[]}));
+    if(!current.has(id))return toast('帳單期別已更新，請重新開啟通知');
+    for(const old of Object.keys(group))if(!current.has(old))delete group[old];
+  }
+  if(restoring)delete group[id];
+  else group[id]=true;
+  byKind[k]=group;
+  reminderSaving=true;el.disabled=true;
+  try{
+    await saveKV('settings',{...S.settings,ignoredReminders:byKind});
+    render(true);
+    if($('#sheet')===sh){
+      const scroll=sh.querySelector('#sb').scrollTop;
+      const next=openLedgerNotifications(sh.dataset.filter);
+      if(restoring){const details=next.querySelector(`[data-notif-section="${k}"] .notif-ignored`);if(details)details.open=true}
+      next.querySelector('#sb').scrollTop=scroll;
+    }
+    toast(restoring?'已恢復提醒':k==='card'?'已忽略本期帳單提醒':'已忽略這項借還款提醒');
+    if(k==='card'&&Cloud.user){
+      if(ntfCloud()){if(!await ntfSync(true))toast('已儲存；推播排程尚未更新')}
+      else toast('已儲存；連線後更新推播排程');
+    }
+  }finally{reminderSaving=false;el.disabled=false}
+}
 function openLedgerNotifications(filter=DEFAULT_NOTIF_FILTER){
   const titles=Object.fromEntries(NOTIF_FILTERS);
   const chips=NOTIF_FILTERS.map(([k,title])=>`<button type="button" data-act="notif-filter" data-k="${k}" aria-pressed="false">${title}</button>`).join('');
   const section=(key,rows,count,empty,link='')=>`<section class="notif-section stack" data-notif-section="${key}" aria-labelledby="notif-title-${key}"><div class="notif-section-head"><h3 id="notif-title-${key}">${titles[key]}${count==null?'':` <span class="notif-count num" aria-label="${count} 項">${count}</span>`}</h3>${link}</div>${rows||`<div class="empty">${empty}</div>`}</section>`;
   const readMore=(p,label)=>`<button type="button" class="notif-more" data-act="notif-detail" data-p="${p}">${label}</button>`;
-  const bills=cardBillNotes();
+  const ignoredList=(rows,count)=>count?`<details class="notif-ignored"><summary>已忽略（${count}）</summary><div class="stack">${rows}</div></details>`:'';
+  const bills=cardBillNotes(),ignoredBills=cardBillNotes(false,true);
   const debt=debtSummary().filter(o=>!debtStopped(o)&&Math.abs(o.v)>0.004).sort((a,b)=>b.last.localeCompare(a.last));
-  const debtRows=debt.map(o=>{
+  const debtKey=o=>o.t+'|'+o.w;
+  const debtRow=(o,ignored)=>{
     const recv=o.t==='應收款項';
-    return `<button type="button" class="note notif-row" data-act="notif-detail" data-p="debt" data-id="${esc(o.t+'|'+o.w)}"><span class="grow"><b>${esc(o.w||'不限定對象')}</b><small>${recv?'應收':'應付'} · ${o.c} 筆</small></span><span class="notif-row-end"><b class="num">${money(o.v)}</b><small class="num">${esc(o.last.slice(5).replace('-','/'))}</small></span></button>`;
-  }).join('');
+    return `<div class="note notif-row"><button type="button" class="notif-item-open" data-act="notif-detail" data-p="debt" data-id="${esc(debtKey(o))}"><span class="grow"><b>${esc(o.w||'不限定對象')}</b><small>${recv?'應收':'應付'} · ${o.c} 筆</small></span><span class="notif-row-end"><b class="num">${money(o.v)}</b><small class="num">${esc(o.last.slice(5).replace('-','/'))}</small></span></button><div class="notif-actions">${reminderButton('debt',debtKey(o),o.w||'不限定對象',ignored)}</div></div>`;
+  };
+  const activeDebt=debt.filter(o=>!reminderIgnored('debt',debtKey(o))),ignoredDebt=debt.filter(o=>reminderIgnored('debt',debtKey(o)));
   const td=TODAY(),scheduled=upcoming(30);
   const pend=S.settings.pend||[];
   const scheduleRows=scheduled.map(o=>{
     const sign=o.k==='收入'?'+':o.k==='支出'?'−':'', tone=o.k==='轉帳'?' transfer-tone':o.k==='收入'?' pos':' neg';
     return `<div class="note notif-row"><span class="grow"><b>${esc(o.n)}</b><small>${esc(o.tag+' · '+o.k+(o.a?' · '+o.a:''))}</small></span><span class="notif-row-end"><b class="num${tone}">${sign}${money(Math.abs(o.twd))}</b><small class="num">${o.dt.slice(5).replace('-','/')} · ${dayDiff(td,o.dt)} 天後</small></span></div>`;
   }).join('');
-  const splits=inboxSplitSummary(Cloud.inboxSplits);
-  const syncStatus=!window.__ARTIFACT__?`<div class="note" id="notif-inbox-status"><div class="grow">雲端同步：<span data-inbox-cloud>${esc(Cloud.label())}</span><br><small style="display:block">共用 Firestore 收件匣：<span data-inbox-shared>${esc(inboxSharedStatus())}</span></small><small data-inbox-splits aria-live="polite" style="white-space:pre-line"${splits?'':' hidden'}>${esc(splits)}</small>${Object.entries(INBOX_SOURCES).map(([source,label])=>`<small style="display:block">${label}：<span data-inbox-source="${source}">${esc(inboxConnectionStatus(Cloud))}</span></small>`).join('')}<small style="display:block">版本：${esc(window.APP_VER)}</small></div><button class="btn sm" data-act="notif-cloud">設定</button></div>`:'<div class="note"><div class="grow">這個版本無法連線雲端。</div></div>';
-  const body=section('card',bills.join(''),bills.length,'沒有待繳信用卡帳單')
-    +section('debt',debtRows,debt.length,'沒有尚未結清的借還款',readMore('debts','查看全部'))
+  const syncStatus=!window.__ARTIFACT__?'<div class="note" id="notif-inbox-status"><div class="grow"><span data-inbox-issues role="status" hidden></span><small>版本：'+esc(window.APP_VER)+'</small></div><button type="button" class="btn sm" data-act="notif-cloud">設定</button></div>':'';
+  const body=section('card',bills.join('')+ignoredList(ignoredBills.join(''),ignoredBills.length),bills.length,'沒有待繳信用卡帳單')
+    +section('debt',activeDebt.map(o=>debtRow(o,false)).join('')+ignoredList(ignoredDebt.map(o=>debtRow(o,true)).join(''),ignoredDebt.length),activeDebt.length,'沒有尚未結清的借還款',readMore('debts','查看全部'))
     +section('up',pendHTML()+(scheduleRows?'<div class="lbl">近 30 天排程</div>'+scheduleRows:''),pend.length+scheduled.length,'沒有待入帳或未來 30 天的排程',readMore('rules','查看排程'))
     +section('sync',syncStatus+syncReminderNotes().join('')+recentActivityHTML(),null,'目前沒有同步通知');
   openSheet('通知',body);
   const sh=$('#sheet');sh.classList.add('notif-sheet');
   sh.querySelector('.sh').insertAdjacentHTML('afterend',`<div class="notif-filters" role="group" aria-label="通知分類">${chips}</div>`);
   showLedgerNotificationFilter(sh,NOTIF_FILTERS.some(([id])=>id===filter)?filter:DEFAULT_NOTIF_FILTER);
+  refreshInboxUI();
   if(!window.__ARTIFACT__&&Cloud.online)Cloud.pollInbox();
+  return sh;
 }
 function openLedgerNotificationDetail(page,id){
   const sh=$('#sheet.notif-sheet');
@@ -7720,7 +7784,7 @@ const VAPID_KID=VAPID_PUB.slice(0,16);   // pushSubs 記下訂閱時用的公鑰
 function ntfCfg(){return Object.assign({card:1,rule:1,pend:1,ruleMin:0},S.settings.ntf||{})}
 function notifyItems(forPreview=false){const c=ntfCfg();const td=TODAY(),to=addDays(td,30);const out=[];const add=(dt,tm,id,t,b)=>{if(dt>=td&&dt<=to)out.push({id,at:dt+'T'+tm,t,b})};
   const dated=(dt,label)=>dt.slice(5).replace('-','/')+' '+label;
-  if(c.card)for(const a of S.accts){if(a.arch||a.grp!=='信用卡')continue;const cc=cardCycle(a);if(!cc||!cc.due||!(cc.remain>0))continue;const amt=money(Math.round(cc.remain));
+  if(c.card)for(const a of S.accts){if(a.arch||a.grp!=='信用卡')continue;const cc=cardCycle(a);if(!cc||!cc.due||!(cc.remain>0)||reminderIgnored('card',cardReminderKey(a,cc)))continue;const amt=money(Math.round(cc.remain));
     const title=dated(cc.due,'繳款：'+a.name);
     add(addDays(cc.due,-3),'18:00','c3_'+a.id+'_'+cc.due,forPreview?title:a.name+' 3 天後繳款','待繳 '+amt+(forPreview?'':'（'+cc.due.slice(5).replace('-','/')+' 到期）'));add(cc.due,'18:00','c0_'+a.id+'_'+cc.due,forPreview?title:a.name+' 今天繳款','待繳 '+amt)}
   if(c.rule)for(const x of upcoming(31)){if(x.k==='收入'||x.twd<(c.ruleMin||0))continue;const label=(x.tag==='分期'?'分期扣款':'扣款')+'：'+x.n;
@@ -7799,6 +7863,7 @@ async function ntfReadView(){
 function ntfLater(){clearTimeout(_ntfT);_ntfT=setTimeout(()=>ntfSync(),4000)}
 {const _m=mutate;mutate=async function(add=[],del=[],...options){await _m(add,del,...options);ntfLater()}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.ready)ntfLater()});
+addEventListener('online',()=>{if(S.ready)ntfLater()});
 {const _nl=ntfLater;ntfLater=function(){_nl.apply(this,arguments);ntfRekey()}}
 {let n=0;const t=()=>{if(ntfRekey.done||++n>40)return;if(S.ready&&window.Cloud&&Cloud.user)ntfRekey();setTimeout(t,3000)};setTimeout(t,3000)}
 function b64u(s){const p='='.repeat((4-s.length%4)%4);const b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))}

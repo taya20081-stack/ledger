@@ -112,6 +112,10 @@ Claude 與 ChatGPT 沿用同一個 Firestore 收件匣。通知保留兩個來�
 
 ChatGPT 的文件 ID 採用 `chatgpt_` 加 36 位小寫十六進位字元。新入帳記錄的來源標記為 `chatgpt`。舊版已入帳的 ChatGPT 指令仍可透過記錄 ID 識別，現有記錄無須修改。Apple Pay 和股價更新不列入兩者的狀態。
 
+#### 無效指令的回饋
+
+App 保留已判定無效的原指令與 `_ledgerInbox.state=invalid`，不再次執行。ChatGPT 的連線服務以原 reference 讀回這個狀態，不需要列出收件匣或讀取原指令內容。收到 `invalid` 要回讀目標帳目、釐清條件後再預檢；`review` 要先確認原操作結果，不能重送。收到 `completed` 也應直接核對目標帳目。這不改變 Claude 原有的讀取權限。
+
 ### 收件匣規則與升級順序
 
 以 [收件匣規則測試範例](tests/firebase/inbox.test.rules) 的 `validInboxTransition()` 為草案，將擁有者的狀態更新規則合併到現行 Firestore 規則。保留目前已核准的指令建立者，並在每個建立路徑禁止自帶 `_ledgerInbox`。檢查是否有其他重疊的 `allow update` 規則會放寬這項限制。測試範例包含假帳號，僅用於 Emulator。
