@@ -823,6 +823,8 @@ details.grp>summary{list-style:none;cursor:pointer}details.grp>summary::-webkit-
 .efbar{flex:none;display:flex;gap:10px;padding:10px max(16px,env(safe-area-inset-left,0px)) calc(10px + env(safe-area-inset-bottom,0px));background:var(--paper);border-top:1px solid var(--rule)}
 .efbar .btn{min-height:52px;font-size:var(--fs-lg);border-radius:var(--r-lg)}
 .efbar .btn.pri{flex:1}
+.sheet.ed>.editor-save-error{flex:none;margin:0;padding:6px 16px;background:var(--paper);color:var(--seal-t);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.sheet.ed[data-saving]>.sh button[aria-label="關閉"]{opacity:.55;cursor:wait}
 .efbar .btn:not(.pri){flex:0 0 34%}
 .efbar.scoped .btn:not(.pri){flex-basis:50%}
 .sheet:has(>.efbar)>.sh{flex:none}
@@ -1153,7 +1155,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.41';
+window.APP_VER='v5.0.42';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3356,7 +3358,45 @@ function datalists(){
   const top=(m,k)=>[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,k).map(x=>`<option value="${esc(x[0])}">`).join('');
   return`<datalist id="dl-names">${top(names,80)}</datalist><datalist id="dl-shops">${top(shops,50)}</datalist><datalist id="dl-proj">${D.projs.filter(p=>!projDoneAt(p)).slice(0,60).map(p=>`<option value="${esc(p)}">`).join('')}</datalist><datalist id="dl-who">${D.whos.slice(0,60).map(p=>`<option value="${esc(p)}">`).join('')}</datalist>`;
 }
+// 一般記帳、編輯與 AI 確認共用一個本機寫入鎖。雲端回執仍由同步佇列獨立處理。
+function updateEditorSaveButtons(sheet){
+  if(!sheet?.isConnected)return;
+  sheet.querySelectorAll('.efbar [data-act="ef-save"]').forEach(button=>{
+    button.disabled=!!sheet.editorSaving;
+    if(button.matches('.pri')){
+      if(sheet.editorSaving){button.dataset.saveLabel||=button.textContent;button.textContent='儲存中…'}
+      else if(button.dataset.saveLabel){button.textContent=button.dataset.saveLabel;delete button.dataset.saveLabel}
+    }
+  });
+}
+function editorSaveError(sheet,message){
+  if(!sheet?.isConnected)return;
+  let el=sheet.querySelector('.editor-save-error');
+  if(!el){if(!message)return;el=document.createElement('p');el.className='editor-save-error';el.setAttribute('role','alert');const bar=sheet.querySelector('.efbar');if(bar)bar.before(el);else sheet.append(el)}
+  el.hidden=!message;
+  el.textContent=message;
+}
 async function saveEditor(again){
+  const sheet=$('#sheet.ed');
+  if(!sheet||sheet.editorSaving)return;
+  sheet.editorSaving=true;
+  sheet.dataset.saving='';
+  sheet.setAttribute('aria-busy','true');
+  editorSaveError(sheet,'');
+  updateEditorSaveButtons(sheet);
+  try{await saveEditorOnce(again)}
+  catch(error){
+    // 寫入失敗仍保留目前表單；區分無法確認的其他例外，避免誘導重送。
+    if(error instanceof LocalWriteError)editorSaveError(sheet,error.message+'。內容已保留。');
+    throw error;
+  }finally{
+    sheet.editorSaving=false;
+    delete sheet.dataset.saving;
+    sheet.removeAttribute('aria-busy');
+    updateEditorSaveButtons(sheet);
+  }
+}
+async function saveEditorOnce(again){
   const sheet=$('#sheet.ed'), form=EF;
   const isCurrentEditor=()=>sheet?.isConnected&&EF===form;
   let returnToList=false;
@@ -3602,6 +3642,7 @@ function efFocusAmt(){
 }
 const ACT={
   'close-sheet':el=>{
+    if($('#sheet.ed')?.editorSaving)return;
     if(el?.matches('#sheet .sh button')&&dismissCalculator())return;
     closeSheet();
   },
@@ -3690,8 +3731,10 @@ const ACT={
     renderEditor();
     $('[data-act="ef-swap-accts"]')?.focus({preventScroll:true});
   },
-  'ef-save':async el=>{if(EF)EF._scope=el.dataset.scope||'';const editor=$('#sheet.ed'),q=editor?.quickEntry;
-    if(q?.saving)return;if(q&&q.active!=null)q.saving=true;
+  'ef-save':async el=>{const editor=$('#sheet.ed'),q=editor?.quickEntry;
+    if(!editor||editor.editorSaving||q?.saving)return;
+    if(EF)EF._scope=el.dataset.scope||'';
+    if(q&&q.active!=null)q.saving=true;
     try{await saveEditor(!!el.dataset.again);if(editor&&!editor.isConnected&&!$('#sheet.ed'))savedFx()}finally{if(q)q.saving=false}},
   'ef-copy':()=>{spStore();const f={...EF,ids:[],_rowId:undefined,_edit:false,dt:TODAY(),tm:NOWTM(),splits:EF.splits?.map(({_rowId,...x})=>x)||null};if(f.kind==='tr')f.p='';const origin=statEditorOrigins.get(EF);if(origin)statEditorOrigins.set(f,origin);const src=ledgerEditorOrigins.get(EF);if(src?.group?.from)ledgerEditorOrigins.set(f,src.group.from);else if(src&&!src.group)ledgerEditorOrigins.set(f,src);f._copy=true;EF=f;$('.sheet h2').textContent='記一筆（複製）';renderEditor()},
   'ef-refund':()=>{const form=EF,sheet=$('#sheet.ed');const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};const amt=f.splits?f.splits.reduce((s,x)=>s+(evalAmt(x.amt)||0),0):evalAmt(f.amt);
@@ -3843,6 +3886,7 @@ document.addEventListener('keydown',e=>{
     if($('#date-picker')){e.preventDefault();closeDatePicker();return}
     if($('#tw')){e.preventDefault();twClose();return}
     if(dismissCalculator()){e.preventDefault();return}
+    if($('#sheet.ed')?.editorSaving){e.preventDefault();return}
     if($('#scrim')?.dataset.act==='close-sheet'){e.preventDefault();closeSheet();return}
   }
   if(e.key==='Tab'&&!$('#ef-schedule')?.open){
@@ -7816,7 +7860,7 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
 function efBar(){const sh=$('#sheet.ed');if(!sh||!EF)return;let bar=sh.querySelector('.efbar');if(!bar){bar=document.createElement('div');bar.className='efbar';sh.appendChild(bar)}
   const scoped=EF._edit&&efRule(EF);
   bar.classList.toggle('scoped',!!scoped);
-  bar.innerHTML=scoped?`<button class="btn" data-act="ef-save" data-scope="all">這一期和之後都改</button><button class="btn pri" data-act="ef-save">只改這一期</button>`:EF._edit?`<button class="btn pri" data-act="ef-save">儲存</button>`:`<button class="btn" data-act="ef-save" data-again="1">再記一筆</button><button class="btn pri" data-act="ef-save">${EF._copy?'儲存副本':'儲存'}</button>`}
+  bar.innerHTML=scoped?`<button class="btn" data-act="ef-save" data-scope="all">這一期和之後都改</button><button class="btn pri" data-act="ef-save">只改這一期</button>`:EF._edit?`<button class="btn pri" data-act="ef-save">儲存</button>`:`<button class="btn" data-act="ef-save" data-again="1">再記一筆</button><button class="btn pri" data-act="ef-save">${EF._copy?'儲存副本':'儲存'}</button>`;updateEditorSaveButtons(sh)}
 {const _rE=renderEditor;renderEditor=function(){_rE.apply(this,arguments);efBar()}}
 {const _oE=openEditor;openEditor=function(fs,isEdit,focusAmount=true){_oE.apply(this,arguments);if(isEdit||!focusAmount)return;
   setTimeout(()=>{const el=$('#f-amt');if(!el||EF!==fs||!fs.c||$('#date-picker, #tw, #account-picker')||document.activeElement!==$('#sheet')&&document.activeElement.closest('#sheet'))return;try{el.focus({preventScroll:true})}catch(e){el.focus()}if(typeof CALC_TOUCH!=='undefined'&&CALC_TOUCH&&!document.body.classList.contains('calc-on'))calcShow(el)},120)}}
@@ -8461,7 +8505,7 @@ Object.assign(ACT,{
   },
   'quick-save':async()=>{
     const sh=$('#sheet.ed'),st=sh?.quickEntry,r=st?.result?.rows[st.cursor];
-    if(!r||!quickAllowed(EF)||st.saving||st.active!=null||quickReviewIssue(st,r))return;
+    if(!r||sh.editorSaving||!quickAllowed(EF)||st.saving||st.active!=null||quickReviewIssue(st,r))return;
     const old=EF,draft=quickReviewForm(st,r),cursor=st.cursor;
     if(st.reviewDuplicate)draft._dupSig=st.reviewDuplicate.sig;
     st.saving=true;st.active=cursor;clearTimeout(_acT);EF=draft;drawQuickResult(st);

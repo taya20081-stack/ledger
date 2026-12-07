@@ -2057,6 +2057,72 @@ def stats_first_screen(a):
     a.mark('統計摘要首屏：圖表及明細沒有被底部選單蓋住，趨勢往下滑可看')
 
 
+def editor_single_save_with_storage_delay(a):
+    page=a.page
+    a.view('home')
+    a.tap('.tab.add')
+    a.tap('[data-act="ef-cat"][data-c="飲食"]')
+    a.tap('[data-act="ef-sub"][data-s="午餐"]')
+    a.dismiss_calculator()
+    page.evaluate("""()=>{
+      window.releaseWrite=null;window.delayWrites=0;window.failWrite=false;
+      window.originalWrite=DB.putRecs;
+      DB.putRecs=function(rows){
+        ++delayWrites;
+        if(failWrite)return Promise.reject(new Error('fixture write denied'));
+        return new Promise(resolve=>window.releaseWrite=resolve).then(()=>originalWrite.call(DB,rows));
+      };
+      EF.n='測試單次儲存';EF.amt='175';EF.a='a';renderEditor();
+    }""")
+    primary='#sheet.ed [data-act="ef-save"]:not([data-again])'
+    a.tap(primary)
+    page.wait_for_function('delayWrites===1 && !!releaseWrite',timeout=4000)
+    expect(a.q(primary)).to_be_disabled()
+    expect(a.q(primary)).to_have_text('儲存中…')
+    page.evaluate("""()=>{
+      ACT['ef-save']({dataset:{again:'1'}});
+      ACT['close-sheet']();
+    }""")
+    page.keyboard.press('Escape')
+    expect(a.q('#sheet.ed')).to_be_visible()
+    page.evaluate('releaseWrite()')
+    expect(a.q('#sheet.ed')).to_have_count(0)
+    page.evaluate('recordWrites')
+    result=page.evaluate("""async()=>{
+      const d=await DB.load();
+      return [delayWrites,d.recs.filter(r=>r.n==='測試單次儲存').length];
+    }""")
+    assert result==[1,1],result
+
+    a.tap('#main .row[data-id="單筆"]')
+    a.q('#f-n').fill('保留未儲存的修改')
+    page.evaluate('()=>{failWrite=true}')
+    a.tap(primary)
+    expect(a.q('.editor-save-error')).to_contain_text('內容已保留')
+    expect(a.q('#f-n')).to_have_value('保留未儲存的修改')
+    expect(a.q(primary)).to_be_enabled()
+    assert page.evaluate("S.byId.get('單筆').n")!='保留未儲存的修改'
+    page.evaluate('()=>{DB.putRecs=originalWrite}')
+    a.tap(primary)
+    expect(a.q('#sheet.ed')).to_have_count(0)
+    assert page.evaluate("S.byId.get('單筆').n")=='保留未儲存的修改'
+
+    a.tap('.tab.add')
+    a.tap('[data-act="quick-mode"][data-k="ai"]')
+    a.q('#quick-input').fill('午餐炒飯 130 測試現金')
+    a.q('#quick-input').press('Enter')
+    page.evaluate("""()=>{DB.putRecs=function(){return Promise.reject(new Error('fixture write denied'))}}""")
+    a.tap('[data-act="quick-save"]')
+    expect(a.q('.editor-save-error')).to_contain_text('內容已保留')
+    expect(a.q('#quick-input')).to_have_value('午餐炒飯 130 測試現金')
+    expect(a.q('[data-act="quick-save"]')).to_be_enabled()
+    page.evaluate('()=>{DB.putRecs=originalWrite}')
+    a.tap('[data-act="quick-save"]')
+    expect(a.q('#sheet.ed')).to_have_count(0)
+    assert page.evaluate("S.recs.filter(r=>r.m===-130).length")==1
+    a.mark('延遲儲存不重複，一般編輯與 AI 儲存失敗保留內容')
+
+
 def run():
     browser_name = os.environ.get('LEDGER_BROWSER', 'chromium')
     failed = []
@@ -2066,7 +2132,7 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring,stats_first_screen,home_calendar_controls,subcategory_batch_move]:
+        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,editor_single_save_with_storage_delay,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring,stats_first_screen,home_calendar_controls,subcategory_batch_move]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')
