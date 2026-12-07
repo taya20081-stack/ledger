@@ -2154,7 +2154,7 @@ def yellow_transfer_consistency(a):
     css=a.q('#f-amt').evaluate('e=>getComputedStyle(e).color')
     page.evaluate("document.documentElement.dataset.app='dark'")
     dark=a.q('#f-amt').evaluate('e=>getComputedStyle(e).color')
-    assert css=='rgb(128, 93, 0)' and dark=='rgb(245, 214, 122)',(css,dark)
+    assert css=='rgb(134, 104, 0)' and dark=='rgb(255, 228, 117)',(css,dark)
     a.close()
     a.mark('首頁、搜尋、兩邊帳戶、週期和表單使用同一轉帳黃色，深淺色不混入收支')
 

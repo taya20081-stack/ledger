@@ -44,8 +44,8 @@
 /* 收支語意色：預設 支出＝--seal、收入＝--gain；「紅綠對調」(data-swap) 時互換。圖表、圖例、日曆條一律用這兩個 token */
 :root{--exp:var(--seal);--inc:var(--gain)}
 :root[data-swap]{--exp:var(--gain);--inc:var(--seal)}
-:root{--transfer-ink:#805d00;--transfer-fill:#f1d36b;--transfer-on-fill:#3b2a00}
-:root[data-app="dark"]{--transfer-ink:#f5d67a;--transfer-fill:#b88b22}
+:root{--transfer-ink:#866800;--transfer-fill:#fae26b;--transfer-on-fill:#3b2a00;--transfer-amount-wash:#fff1a8}
+:root[data-app="dark"]{--transfer-ink:#ffe475;--transfer-fill:#d2b745;--transfer-amount-wash:#3c3619}
 .transfer-tone{color:var(--transfer-ink)}
 .pill.transfer-tone{background:color-mix(in srgb,var(--transfer-fill) 36%,var(--paper));color:var(--transfer-ink)}
 .badge.tr{background:var(--transfer-fill);color:var(--transfer-on-fill)}
@@ -133,6 +133,7 @@ button.note.act-jump:active{background:var(--rule)}
 .notif-row small{color:var(--muted);overflow-wrap:anywhere}
 .notif-row .grow{min-width:0;overflow-wrap:anywhere}
 .notif-row-end{flex:none;text-align:right;max-width:46%;overflow-wrap:anywhere}
+.notif-row-end>.transfer-tone{display:table;margin-inline-start:auto;border-radius:var(--r-sm);background:var(--transfer-amount-wash);box-shadow:0 0 0 2px var(--transfer-amount-wash)}
 @media(min-width:700px){.sheet.notif-sheet{height:min(88dvh,730px)}}
 
 .jump-hl{animation:jumphl 2.4s ease-out}
