@@ -1187,7 +1187,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.44';
+window.APP_VER='v5.0.45';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -7998,11 +7998,51 @@ PAGES.more=function(){
   return{head:`<h1>更多</h1>`,body:
     grp('備份',it('backup','💾','備份與匯出',bkSub()))
     +grp('資產',it('market','📈','投資市值',`更新日期 ${esc(mktDate())}<br>總計 ${money(Math.round(mt))}`)+it('goals','🎯','存錢目標',G.length?G.length+' 個目標':'設定目標金額與期限')+it('debts','🤝','應收應付',debtN+' 筆未結清'))
-    +grp('記帳設定',it('cats','🗂️','分類管理',S.cats.exp.length+' 個支出主類別 · '+S.cats.inc.length+' 個收入主類別')+it('rules','🔁','週期與分期',S.rules.filter(r=>r.fq!=='I'&&r.on).length+' 個週期 · '+S.rules.filter(r=>r.fq==='I').length+' 個分期')+it('budget','💰','預算',S.budgets.total?'每月 '+money(S.budgets.total):'尚未設定')+it('projects','📁','專案',D.projs.length+' 個專案'))
+    +grp('記帳設定',it('cats','🗂️','分類管理',S.cats.exp.length+' 個支出主類別 · '+S.cats.inc.length+' 個收入主類別')+it('rules','🔁','週期與分期',S.rules.filter(r=>r.fq!=='I'&&r.on).length+' 個週期 · '+S.rules.filter(r=>r.fq==='I').length+' 個分期')+it('budget','💰','預算',S.budgets.total?'每月 '+money(S.budgets.total):'尚未設定')+it('projects','📁','專案',D.projs.length+' 個專案')+it('merchants','🏪','商家','按月查看商家紀錄'))
     +grp('自動化',it('notify','🔔','推播提醒',n?'已開啟 · '+n+' 台裝置':'繳款日、扣款前一天提醒'))
     +grp('其他',it('rates','💱','匯率','更新：'+(S.rates.at||'—'))+it('settings','⚙️','設定','主題、統計排除分類、清除資料'))
     +`<div class="hint mt">共 ${D.live.length.toLocaleString()} 筆記錄 · ${S.accts.length} 個帳戶${DB.mem?' · <b class="neg">此環境無法永久儲存</b>':''}</div><div class="appver">存摺記帳 ${window.APP_VER||''}</div>`};
 };
+
+/* 商家：按日分組顯示所選月份的完整帳目，不受統計或搜尋設定影響。 */
+function merchantPageState(){const top=S.stack.at(-1);return top?.p==='merchants'?(top.id||={month:TODAY().slice(0,7),shop:null}):null}
+function pageMerchants(){
+  const q=merchantPageState();
+  const range=periodRange('M',q.month+'-01');
+  const rows=D.live.filter(r=>r.dt>=range.from&&r.dt<=range.to&&!hiddenInList(r)&&(q.shop===null||(r.sh||'').trim()===q.shop));
+  const title=q.shop===null?'商家':q.shop||'無商家';
+  let list='';
+  if(q.shop===null){
+    const groups=new Map();
+    for(const r of rows){
+      const name=(r.sh||'').trim();
+      if(!groups.has(name))groups.set(name,new Set());
+      groups.get(name).add(r.rv===1&&r.g?'receipt:'+gkey(r):'row:'+r.id);
+    }
+    const choices=[...groups].sort((a,b)=>!a[0]?1:!b[0]?-1:b[1].size-a[1].size||a[0].localeCompare(b[0],'zh-Hant'));
+    list=choices.length?`<div class="grp"><div class="list">${choices.map(([name,keys])=>`<button class="li" type="button" data-act="merchant-open" data-shop="${esc(name)}"><div class="grow" style="min-width:0;overflow-wrap:anywhere"><div>${esc(name||'無商家')}</div><small>${keys.size} 筆紀錄</small></div><span class="chev">${IC.chev}</span></button>`).join('')}</div></div>`:'';
+  }else if(rows.length)list=dayGroups(rows,'merchant');
+
+  return{back:1,head:`<h1>${esc(title)}</h1>`,body:`<div class="card stack" style="margin-top:0">
+    <div style="display:flex;gap:6px;align-items:end">
+      <button type="button" class="ibtn" data-act="merchant-month-step" data-d="-1" aria-label="上個月">${IC.l}</button>
+      <label class="field grow" style="flex:1;min-width:0"><span>月份</span><input class="in num" type="month" id="merchant-month" value="${esc(q.month)}" min="1900-01" max="9999-12"></label>
+      <button type="button" class="ibtn" data-act="merchant-month-step" data-d="1" aria-label="下個月">${IC.r}</button>
+      <button type="button" class="btn sm" data-act="merchant-month-today" style="min-height:44px;white-space:nowrap">本月</button>
+    </div>
+  </div>${list||'<div class="empty">這個月沒有符合的商家紀錄</div>'}`};
+}
+PAGES.merchants=pageMerchants;
+function setMerchantMonth(q,month){if(!/^(?:19\d{2}|[2-9]\d{3})-(?:0[1-9]|1[0-2])$/.test(month))return;q.month=month;render(true)}
+Object.assign(ACT,{
+  'merchant-open':el=>{const q=merchantPageState();if(q&&q.shop===null)push('merchants',{month:q.month,shop:el.dataset.shop||''})},
+  'merchant-month-step':el=>{const q=merchantPageState();if(q)setMerchantMonth(q,addMonths(q.month+'-01',Number(el.dataset.d)).slice(0,7))},
+  'merchant-month-today':()=>{const q=merchantPageState();if(q)setMerchantMonth(q,TODAY().slice(0,7))}
+});
+document.addEventListener('change',e=>{
+  const q=merchantPageState();if(!q)return;
+  if(e.target.id==='merchant-month')setMerchantMonth(q,e.target.value);
+});
 
 /* ================= 裝置端一句話記帳 ================= */
 const QUICK_MEAL=/便當|牛肉麵|咖哩飯|水餃|丼飯|火鍋|炒飯|拉麵|牛排|炸雞|鹹酥雞|鹽酥雞|雞排/u;
