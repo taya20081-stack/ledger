@@ -307,7 +307,9 @@ test('通知依實際收件匣連線顯示狀態', () => {
   f.Cloud.user = null;
   assert.equal(status(), '尚未登入');
   const notification = section('function openLedgerNotifications(', 'function openLedgerNotificationDetail(');
-  assert.match(notification, /inboxConnectionStatus/);
+  // 正常狀態已改為靜默，詳細狀態仍用於同步設定頁。
+  assert.match(notification, /refreshInboxUI/);
+  assert.doesNotMatch(notification, /inboxConnectionStatus/);
   assert.doesNotMatch(notification, /最近入帳|inboxSourceStatus/);
 });
 
@@ -1797,4 +1799,18 @@ test('入帳日設定：空白＝月底、31 視同月底、超出範圍提示�
   assert.match(f.run("intRead(S.accts[0],'銀行',false)"), /入帳日/);
   form['#int-day'].value = '2.5';
   assert.match(f.run("intRead(S.accts[0],'銀行',false)"), /入帳日/);
+});
+
+test('已判定無效的收件匣指令保留原件，不再進入認領交易', async () => {
+  const f = fixture();
+  const marker={state:'invalid',token:'example'};
+  const invalid=command({kind:'exp',amt:-1,_ledgerInbox:marker},'chatgpt_'+'f'.repeat(36));
+  let claims=0;
+  invalid.db.runTransaction=()=>{claims++;throw Error('不應再次認領')};
+  await process(f,invalid);
+  await process(f,invalid);
+  assert.equal(claims,0);
+  assert.equal(invalid.data()._ledgerInbox,marker);
+  assert.equal(invalid.ref.deletes,0);
+  assert.equal(f.S.recs.length,0);
 });
