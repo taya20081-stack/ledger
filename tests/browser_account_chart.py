@@ -45,7 +45,7 @@ def check(browser, width, source, variant, output):
                   box(e).right<=box(svg).right&&
                   Math.abs(+e.querySelector('text').getAttribute('x')-(JSON.parse(w.dataset.ml).W-JSON.parse(w.dataset.ml).R-3))<.01&&
                   e.querySelector('text').getAttribute('text-anchor')==='end'&&
-                  (i?floor&&box(e).bottom<box(floor).top&&box(bottom.querySelector('path')).bottom<box(e).top:box(e).bottom<box(top.querySelector('.gl')).top)),
+                  (i?floor&&e.querySelector('text').textContent.trim()==='━ 淨資產'&&box(e).bottom>box(bottom.querySelector('.gl:last-of-type')).top&&lower.every((point,j)=>box((lower[j+1]||point)).right<box(e).left||box(e).bottom<box(point).top):box(e).bottom<box(top.querySelector('.gl')).top)),
                 floor:floorLabel&&floorLabel.textContent&&lower.every(c=>+c.getAttribute('cy')<=+floor.getAttribute('y1')),
                 overflow:document.documentElement.scrollWidth>innerWidth};
             }""")
