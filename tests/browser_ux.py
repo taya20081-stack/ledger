@@ -1534,11 +1534,11 @@ def account_chart_values(a):
     tip=chart.locator('.mltip')
     guide=chart.locator('.mlx')
     for mode in 'DMYW':
-        a.action('acct-chart', k=mode)
+        a.action('acct-period');a.action('acct-chart', k=mode)
         expect(chart).to_have_count(1)
         expect(guide).to_have_count(1)
-        expect(chart.locator('.acct-bars text[text-anchor="middle"]')).to_have_count(0)
-        assert chart.locator('.acct-net text[text-anchor="middle"]').count()>0
+        assert chart.locator('.acct-plot text[text-anchor="middle"]').count()>0
+        expect(chart.locator('.acct-plot circle.md')).to_have_count(0)
         expect(guide).to_have_css('visibility','hidden')
         chart.focus()
         chart.press('End')
@@ -1553,14 +1553,14 @@ def account_chart_values(a):
         expect(tip).to_be_hidden()
         expect(guide).to_have_css('visibility','hidden')
     svg=chart.locator('svg')
-    for part in ['.acct-bars','.acct-net']:
+    for part in ['.acct-plot']:
         plot=chart.locator(part)
         plot.evaluate("el=>el.scrollIntoView({block:'center'})")
         b,p=svg.bounding_box(),plot.bounding_box()
         meta=chart.evaluate('(el)=>JSON.parse(el.dataset.ml)')
         i=meta['n']-2
         prev_x=b['x']+b['width']*(meta['L']+(meta['W']-meta['L']-meta['R'])*(i+.5)/meta['n'])/meta['W']
-        if part=='.acct-bars':
+        if True:
             # Press the red bar, not just the guide's center.
             prev_x+=b['width']*meta['s'][0]['dx']/meta['W']
         next_x=prev_x+b['width']*(meta['W']-meta['L']-meta['R'])/meta['W']/meta['n']
@@ -1580,18 +1580,14 @@ def account_chart_values(a):
         expect(tip).to_contain_text('淨資產')
         acct_guide=guide.evaluate("""(g)=>{
           const svg=g.ownerSVGElement, x=g.x1.baseVal.value;
-          const lower=svg.querySelector('.acct-net').getBoundingClientRect(),upper=svg.querySelector('.acct-bars').getBoundingClientRect();
+          const lower=svg.querySelector('.acct-plot').getBoundingClientRect(),upper=lower;
           const tip=svg.closest('.acct-trend').querySelector('.mltip').getBoundingClientRect();
           const b=g.getBoundingClientRect();
-          return {one:x===g.x2.baseVal.value, spans:b.top<upper.bottom && b.bottom>lower.top, tipFits:tip.left>=0 && tip.right<=innerWidth && tip.top>=0 && tip.bottom<=document.querySelector('.tabbar').getBoundingClientRect().top};
+          return {one:x===g.x2.baseVal.value, spans:b.top<upper.bottom && b.bottom>upper.top, tipFits:tip.left>=0 && tip.right<=innerWidth && tip.top>=0 && tip.bottom<=document.querySelector('.tabbar').getBoundingClientRect().top};
         }""")
         assert all(acct_guide.values()), acct_guide
-        if part=='.acct-bars':
-            first_guide_x=guide.get_attribute('x1')
-            if os.environ.get('LEDGER_CHART_SCREENSHOT'):
-                a.page.screenshot(path=os.environ['LEDGER_CHART_SCREENSHOT'])
-        else:
-            expect(guide).to_have_attribute('x1',first_guide_x)
+        if os.environ.get('LEDGER_CHART_SCREENSHOT'):
+            a.page.screenshot(path=os.environ['LEDGER_CHART_SCREENSHOT'])
         if cdp:
             cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':next_x,'y':y}]})
         else:
@@ -1604,7 +1600,7 @@ def account_chart_values(a):
             a.page.mouse.up()
         expect(tip).to_be_hidden()
         expect(guide).to_have_css('visibility','hidden')
-    a.mark('帳戶圖共享日期軸與引導線，兩區皆能手勢或鍵盤查看同一期的三個數值')
+    a.mark('帳戶圖單一組合圖（無資料點圓點），手勢或鍵盤可查看同一期的三個數值')
 
 
 def quick_payment_clause(a):
