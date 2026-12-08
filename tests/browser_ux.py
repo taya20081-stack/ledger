@@ -34,7 +34,7 @@ FIXTURE = """()=>{
     {id:'cycle',name:'測試週期',fq:'M',iv:1,start:TODAY(),done:0,on:0,fs:blankForm('exp')}];
   S.settings.hold=[{id:'h',code:'9999',name:'測試股票',pf:'測試組合',sh:1,px:10}];
   S.settings.goals=[{id:'g',name:'測試目標',target:100,saved:0}];
-  Object.assign(S.stat,{kind:'exp',mode:'M',anchor:TODAY(),dim:'cat',drill:null});
+  Object.assign(S.stat,{kind:'exp',mode:'M',anchor:TODAY(),dim:'cat',tab:'cat',drill:null});
   Cloud.user=null;
   recompute();render();
 }"""
@@ -229,7 +229,7 @@ def search(a):
     a.tap('[data-act="stat-kind"][data-k="inc"]')
     a.open_legend()
     a.tap('[data-act="stat-drill"][data-v="無商家"]')
-    expect(a.q('#main h1')).to_have_text('其他')
+    expect(a.q('#main h1')).to_have_text('無商家')
     a.open_legend()
     a.tap('[data-act="stat-sub"]')
     a.close()
@@ -1388,6 +1388,7 @@ def flow_position_and_reading(a):
     a.open_legend()
     item=a.q('.lgdet [data-act="stat-drill"]').first
     item.scroll_into_view_if_needed()
+    item.evaluate("el=>el.scrollIntoView({block:'center'})")   # 分頁列讓項目更靠下，先置中避免點擊時才捲動
     start=a.page.evaluate('window.scrollY')
     label=item.get_attribute('data-v')
     a.tap('.lgdet [data-act="stat-drill"]')
@@ -1739,7 +1740,7 @@ def compact_stat_summary(a):
       const old=S.byId.get('單筆'),year=TODAY().slice(0,4);
       Object.assign(old,{m:-1523456});
       S.recs.push({...old,id:'fixture-prev-year',dt:(+year-1)+'-01-01',m:-2534567});
-      recompute();Object.assign(S.stat,{mode:'Y',dim:'cat'});render();
+      recompute();Object.assign(S.stat,{mode:'Y',dim:'cat',tab:'cat'});render();
     }""")
     kv = '.stat-kv-triple'
     chart = '.stat-distribution .spread-donut'
@@ -1901,7 +1902,7 @@ def bright_report_ring(a):
           ({...sample,id:'sample-circle'+i,c,s:'',m:-m,n:'圖表測試',o:i}))
       ];
       S.byId=new Map(S.recs.map(r=>[r.id,r]));
-      recompute();Object.assign(S.stat,{kind:'exp',mode:'W',dim:'cat',anchor:TODAY(),drill:null});render();
+      recompute();Object.assign(S.stat,{kind:'exp',mode:'W',dim:'cat',tab:'cat',anchor:TODAY(),drill:null});render();
     }""")
     a.view('stats')
     svg=a.q('.stat-distribution svg.spread-donut')
