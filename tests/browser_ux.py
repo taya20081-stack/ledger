@@ -575,7 +575,7 @@ def stats_charts(a):
     # 點圓心返回上一層，總覽頁的圓心不可點
     center = a.page.evaluate("(()=>{const r=document.querySelector('svg.donut-i .dc').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
     a.page.touchscreen.tap(*center)
-    expect(a.q('#main h1')).to_have_text('統計')
+    expect(a.q('#main h1')).to_have_text('報表')
     assert a.page.evaluate("S.stat.drill===null&&S.stat.mode==='M'")
     assert a.q('svg.donut-i .dc').count()==0
     # 其他分組的項目頁（如商家）同樣沒有「返回全部」列，仍可用左上箭頭返回
@@ -588,7 +588,7 @@ def stats_charts(a):
     a.q('svg.donut-i').scroll_into_view_if_needed()
     center2 = a.page.evaluate("(()=>{const r=document.querySelector('svg.donut-i .dc').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
     a.page.touchscreen.tap(*center2)
-    expect(a.q('#main h1')).to_have_text('統計')
+    expect(a.q('#main h1')).to_have_text('報表')
     a.q('#st-dim').select_option('cat')
     a.mark('點圓餅圖扇形進入分類，點圓心返回並保留期間設定')
 
@@ -1939,7 +1939,7 @@ def bright_report_ring(a):
     a.tap('.stat-distribution .lgdet [data-act="stat-drill"][data-v="投資"]')
     expect(a.q('#main h1')).to_have_text('投資')
     a.tap('#main .top [data-act="back"]')
-    expect(a.q('#main h1')).to_have_text('統計')
+    expect(a.q('#main h1')).to_have_text('報表')
     a.page.evaluate("S.settings.theme='dark';applyTheme();render()")
     assert a.q('.stat-distribution .report-ring .dh').first.evaluate("el=>el.style.getPropertyValue('--seg').startsWith('var(--c')")
     a.mark('圓環總額、環內外標籤均無重疊；下鑽返回、深色圖例維持可用')
@@ -2052,18 +2052,26 @@ def subcategory_batch_move(a):
 def stats_first_screen(a):
     a.view('stats')
     a.visible('.stat-first-screen .spread-donut')
-    result=a.page.evaluate("""()=>{
-      const card=document.querySelector('.stat-first-screen');
-      const nav=document.querySelector('.tabbar');
-      const bottom=Math.min(nav.getBoundingClientRect().top,nav.querySelector('.plus').getBoundingClientRect().top);
-      const details=card.querySelector('.lgdet summary').getBoundingClientRect().bottom;
-      return {gap:bottom-details,trend:card.nextElementSibling.getBoundingClientRect().top,bottom};
+    # 2026-12-08 使用者回報圓環和「明細」中間空一大塊：首屏不再硬撐滿到底部選單，各模式間距都要貼近。
+    gaps=a.page.evaluate("""()=>{
+      const out=[];
+      for(const kind of ['exp','inc'])for(const mode of ['D','W','M','Q','Y'])for(const dim of ['cat','shop','acct']){
+        Object.assign(S.stat,{kind,mode,dim,drill:null});render();
+        const card=document.querySelector('.stat-first-screen');if(!card)continue;
+        const svg=card.querySelector('svg.spread-donut'),sum=card.querySelector('.lgdet summary');if(!svg||!sum)continue;
+        const nav=document.querySelector('.tabbar').getBoundingClientRect().top;
+        const g=sum.getBoundingClientRect().top-svg.getBoundingClientRect().bottom;
+        out.push([kind,mode,dim,Math.round(g),Math.round(nav-card.getBoundingClientRect().bottom)]);
+      }
+      Object.assign(S.stat,{kind:'exp',mode:'M',dim:'cat',drill:null});render();
+      return out;
     }""")
-    assert 0<=result['gap']<=28 and result['trend']>=result['bottom'],result
+    assert gaps and all(g[3]<=24 for g in gaps),gaps
+    if os.environ.get('LEDGER_DEBUG'):print(gaps)
     a.open_legend()
     a.tap('.lgdet summary')
     expect(a.q('.lgdet[open]')).to_have_count(0)
-    a.mark('統計摘要首屏：圖表及明細沒有被底部選單蓋住，趨勢往下滑可看')
+    a.mark('統計首屏：圓環與明細之間沒有大片空白（%d 種模式）'%len(gaps))
 
 
 def editor_single_save_with_storage_delay(a):
@@ -2177,7 +2185,9 @@ def run():
             options['executable_path'] = os.environ['LEDGER_CHROMIUM']
         browser = getattr(playwright,browser_name).launch(**options)
         width, height = 402, 812
-        for journey in [records,search,management,imports,navigation_and_budget,dates,transfer_accounts,yellow_transfer_consistency,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,editor_single_save_with_storage_delay,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring,stats_first_screen,home_calendar_controls,subcategory_batch_move]:
+        journeys=[records,search,management,imports,navigation_and_budget,dates,transfer_accounts,yellow_transfer_consistency,stats_charts,distribution_and_periods,all_pages,split_item_menu,stats_editor_return,stats_multi_select,search_multi_select,backup_text_layout,installment_editor_date_scope,quick_text_entry,stable_bottom_navigation,quick_colloquial_payment,quick_context_and_fuzzy_choices,quick_review_save_without_form,atomic_backup_and_remote_storage,record_editor_keeps_location,design_audit_polish,flow_position_and_reading,latest_save_cloud_receipt,editor_single_save_with_storage_delay,account_chart_values,quick_payment_clause,quick_account_one_tap,multi_merchant_title,home_project_count_label,compact_stat_summary,full_group_detail_labels,quick_category_first_tap,quick_recognizes_food_shop,quick_prefills_closest_category,bright_report_ring,stats_first_screen,home_calendar_controls,subcategory_batch_move]
+        only=set(filter(None,os.environ.get('LEDGER_ONLY','').split(',')))  # 只跑指定旅程：LEDGER_ONLY=a,b
+        for journey in [j for j in journeys if not only or j.__name__ in only]:
             context = browser.new_context(
                 viewport={'width':width,'height':height}, has_touch=True,
                 is_mobile=True, device_scale_factor=3, service_workers='block')

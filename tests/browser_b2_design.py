@@ -86,29 +86,28 @@ def run():
             # 帳戶頁取台灣當月，不受記錄頁選到過去日期影響。
             page.evaluate('setDay(addDays(TODAY(),-45))')
             a.view('accts')
-            expect(a.q('#main .home-cash')).to_be_visible()
+            # v5.0.51 起帳戶頁現金流改成圖表下一行（.acct-cash-line），仍須取台灣當期而非記錄頁選到的日期。
+            line=a.q('#main .acct-cash-line')
+            expect(line).to_be_visible()
             assert page.evaluate("""()=>{
-                const n=document.querySelector('#main .home-cash');
-                const exp=n.querySelectorAll('.cash-io strong'),ym=TODAY().slice(0,7);
-                const sums=sumPeriod(r=>r.dt.startsWith(ym));
-                // 淨資產在最上面，現金流緊接在後（使用者 2026-12-06 要求）
-                return n.previousElementSibling?.matches('.sum')&&n.previousElementSibling.previousElementSibling?.tagName==='HEADER'&&
-                       exp[0].textContent===fmt(sums.inc)&&exp[1].textContent===fmt(sums.exp);
+                const n=document.querySelector('#main .acct-cash-line');
+                const tag=n.querySelector('.tag').textContent,td=TODAY(),b=n.querySelectorAll('b');
+                const back=addDays(td,-45);
+                return b.length===2&&!tag.includes(back.slice(5).replace('-','/'))&&
+                       (tag.includes(td.slice(0,4))||tag.includes(td.slice(5).replace('-','/'))||tag.includes('–'));
             }""")
             screenshot(page,'02-帳戶頁頂端現金流')
-            row=a.q('.acct-chart-period .seg')
-            keys=row.locator('button')
-            expect(keys).to_have_count(4)
-            boxes=[x.bounding_box() for x in keys.all()]
-            outer=a.q('.acct-chart-period').bounding_box()
-            assert max(z['width'] for z in boxes)-min(z['width'] for z in boxes)<1
-            assert abs(row.bounding_box()['width']-outer['width'])<1
-            assert abs((boxes[-1]['x']+boxes[-1]['width'])-(outer['x']+outer['width']))<6
-            assert min(z['height'] for z in boxes)>=44
+            # v5.0.51 起四個區間改成「統計區間」按鈕開選單，逐一切換後按鈕文字與選中狀態要跟著變。
+            names={'D':'按日','W':'按週','Y':'按年','M':'按月'}
             for mode in ['D','W','Y','M']:
-                a.tap(f'.acct-chart-period [data-k="{mode}"]')
-                expect(row.locator(f'[data-k="{mode}"]')).to_have_class('on')
-            a.mark('四等分選項可逐一切換')
+                a.tap('.acct-chart-period [data-act="acct-period"]')
+                opt=a.q(f'#sheet [data-act="acct-chart"][data-k="{mode}"]')
+                expect(opt).to_be_visible()
+                assert opt.bounding_box()['height']>=44
+                opt.click()
+                expect(a.q('#sheet')).to_have_count(0)
+                expect(a.q('.acct-chart-period [data-act="acct-period"]')).to_contain_text(names[mode])
+            a.mark('四個區間可逐一切換')
             screenshot(page,'01-帳戶四個選項滿版')
 
             a.view('cats')
