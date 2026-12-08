@@ -1195,12 +1195,11 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 .acct-chart-period{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
 .acct-cash-line{display:flex;align-items:baseline;gap:12px;min-width:0;font-size:var(--fs-xs)}.acct-cash-line .tag,.acct-cash-line span{color:var(--muted)}.acct-cash-line b{font-weight:500}
 .acct-period-btn{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 12px;border:0;border-radius:var(--r-md);background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-size:var(--fs-xs);font-weight:500;white-space:nowrap}
-.li.pjb{flex-wrap:wrap;row-gap:0}.li.pjb>.pbar{flex:0 0 100%;order:9;margin:2px 0 2px}.li small.num{white-space:nowrap}
 
 /* 統計分頁 */
 .sttabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--rule);margin-bottom:4px}
 .sttabs::-webkit-scrollbar{display:none}
-.sttabs button{flex:1 0 auto;min-height:44px;padding:0 12px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:var(--muted);font:inherit;font-size:var(--fs-sm);white-space:nowrap;cursor:pointer}
+.sttabs button{flex:1 1 auto;min-height:44px;padding:0 6px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:var(--muted);font:inherit;font-size:var(--fs-sm);white-space:nowrap;cursor:pointer}
 .sttabs button.on{color:var(--ink);font-weight:650;border-bottom-color:var(--accent)}
 .sov{display:grid}
 .sov-r{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) auto;gap:10px;align-items:center;min-height:44px;padding:6px 2px;border:0;border-bottom:1px solid var(--rule);background:none;text-align:left;width:100%;font:inherit;font-size:var(--fs-sm);color:var(--ink)}
@@ -5948,7 +5947,7 @@ function statGroupLabel(dim,key){
 function statPeriodNav(label){return `<div style="display:flex;align-items:center;gap:2px;min-width:0"><button class="ibtn" data-act="stat-nav" data-d="-1" aria-label="上一期">${IC.l}</button><button type="button" class="num stat-period" data-act="stat-today" aria-label="${esc(label)}，跳回今日所在期間">${esc(label)}</button><button class="ibtn" data-act="stat-nav" data-d="1" aria-label="下一期">${IC.r}</button></div>`}
 function pageEntity(dr){
   const st=S.stat,td=TODAY(),mode=st.mode,R=periodRange(mode,st.anchor);
-  const entityName=statGroupLabel(dr.dim,dr.v);
+  const entityName=dr.dim==='shop'&&dr.v===NONE.shop?NONE.shop:statGroupLabel(dr.dim,dr.v);
   const allTime=dr.dim==='proj'&&st.projAll!==0;const pred=r=>dimKey(r,dr.dim)===dr.v;
   const recs=[];let exp=0,inc=0,f='',l='';const ce=new Map(),ci=new Map();
   for(const r of D.live){if(r.dt>td||!pred(r)||(st.sh&&(st.sh==='__none__'?!!r.sh:r.sh!==st.sh)))continue;if(!allTime&&(r.dt<R.from||r.dt>R.to))continue;
@@ -5977,13 +5976,23 @@ function pageEntity(dr){
 }
 /* ================= 統計分頁（總覽／類別／排行／帳戶／專案／比較） ================= */
 const STAT_TABS=[['ov','總覽'],['cat','類別'],['rank','排行'],['acct','帳戶'],['proj','專案'],['cmp','比較']];
-const STAT_TYPE_ORDER=['支出','收入','轉出','轉入','手續費','利息','折扣','紅利回饋','餘額調整'];
+const STAT_TYPE_ORDER=['支出','收入','轉帳','手續費','利息','折扣','紅利回饋','餘額調整'];
 /* 純函式：依記錄類型彙總。rows 逐列四捨五入，總計＝各列加總，確保畫面上加得起來。 */
 function statTypeRows(items){
-  const m=new Map();for(const x of items){let o=m.get(x.t);if(!o)m.set(x.t,o={t:x.t,n:0,v:0});o.n++;o.v+=x.v}
+  const m=new Map();for(const x of items){let o=m.get(x.t);if(!o)m.set(x.t,o={t:x.t,n:0,v:0});o.n+=x.c??1;o.v+=x.v}
   const rows=[...m.values()].sort((a,b)=>{const ia=STAT_TYPE_ORDER.indexOf(a.t),ib=STAT_TYPE_ORDER.indexOf(b.t);return(ia<0?99:ia)-(ib<0?99:ib)||(a.t<b.t?-1:1)});
   rows.forEach(o=>{o.v=Math.round(o.v)});
   return{rows,total:rows.reduce((a,o)=>a+o.v,0),n:rows.reduce((a,o)=>a+o.n,0)};
+}
+/* 純函式：一筆記錄拆成類型彙總用的項目。轉出／轉入併成「轉帳」（一對只算 1 筆），轉帳手續費獨立成「手續費」列；k＝匯率。 */
+function statTypeItems(r,k){
+  const x=r.xr||1,f=r.f||0;
+  if(r.t==='轉出'||r.t==='轉入'){
+    const out=[{t:'轉帳',v:((r.m||0)+(r.d||0))*x*k,c:r.t==='轉出'?1:0}];
+    if(f)out.push({t:'手續費',v:f*x*k,c:1});
+    return out;
+  }
+  return[{t:r.t,v:((r.m||0)+f+(r.d||0))*x*k,c:1}];
 }
 /* 純函式：依 key 排行（商家等）。 */
 function statRankRows(items){
@@ -6000,7 +6009,8 @@ function statCompareRows(items,N,limit){
   head.forEach(o=>{o.vals=o.vals.map(Math.round)});
   return{rows:head,totals:Array.from({length:N},(_,i)=>head.reduce((a,o)=>a+o.vals[i],0))};
 }
-function statChange(cur,prev){return prev?(cur-prev)/Math.abs(prev):null}
+/* 變化率：以金額大小比較（支出 -100→-50 ＝ -50%）；上期為 0 或正負號改變時不計算。 */
+function statChange(cur,prev){return prev&&cur*prev>=0?(Math.abs(cur)-Math.abs(prev))/Math.abs(prev):null}
 function statScope(R,pred){const td=TODAY();const out=[];for(const r of D.live){if(r.dt<R.from||r.dt>R.to||r.dt>td||excluded(r))continue;if(pred&&!pred(r))continue;out.push(r)}return out}
 const statVal=r=>val(r)*rateOf(curOf(r));
 function statTabsHTML(cur){return`<div class="sttabs" role="tablist" aria-label="統計報表">${STAT_TABS.map(([k,l])=>`<button type="button" role="tab" aria-selected="${cur===k}" class="${cur===k?'on':''}" data-act="stat-tab" data-k="${k}">${l}</button>`).join('')}</div>`}
@@ -6021,20 +6031,20 @@ function statRankList(rows,total,limit,dimAct,unit){
   return rows.slice(0,limit).map(o=>`<button class="sov-r" data-act="${dimAct}" data-dim="shop" data-v="${esc(o.k)}"><span class="nm">${esc(o.k)}<small class="num">${o.n} 筆</small></span><span class="sbar"><i style="width:${(Math.abs(o.v)/mx*100).toFixed(1)}%"></i></span><span class="num">${fmt(o.v)}<small class="num">${total?(o.v/total*100).toFixed(1):0}%</small></span></button>`).join('');
 }
 function statOverviewBody(R,mode){
-  const recs=statScope(R);const items=recs.map(r=>({t:r.t,v:statVal(r)}));
+  const recs=statScope(R);const items=recs.flatMap(r=>statTypeItems(r,rateOf(curOf(r))));
   const T=statTypeRows(items);const mx=Math.max(1,...T.rows.map(o=>Math.abs(o.v)));
   const tone=t=>EXP_T.has(t)?'neg':INC_T.has(t)?'pos':'';
   const typeCard=`<div class="card"><h3>各記錄類型<small>${esc(R.label)}</small></h3>${T.rows.length?`<div class="sov">${T.rows.map(o=>`<div class="sov-r"><span class="nm">${esc(o.t)}</span><span class="cnt num">${o.n}</span><span class="sbar"><i style="width:${(Math.abs(o.v)/mx*100).toFixed(1)}%"></i></span><span class="num ${tone(o.t)}">${fmt(o.v,'TWD',true)}</span></div>`).join('')}<div class="sov-r sov-total"><span class="nm">總計</span><span class="cnt num">${T.n}</span><span class="sbar"></span><span class="num">${fmt(T.total,'TWD',true)}</span></div></div>`:`<div class="empty">這段期間沒有資料</div>`}</div>`;
   const top=(kind,fn)=>{const list=recs.filter(r=>fn(r)>0).sort((a,b)=>fn(b)*rateOf(curOf(b))-fn(a)*rateOf(curOf(a))).slice(0,3);
     return list.length?`<div class="card"><h3>${kind} TOP 3<small>大額記錄</small></h3>${list.map(r=>rowHTML(r,'stats')).join('')}</div>`:''};
-  const shops=statRankRows(recs.filter(r=>spendOf(r)>0).map(r=>({k:r.sh||NONE.shop,v:spendOf(r)*rateOf(curOf(r))})));
+  const shops=statRankRows(recs.filter(r=>spendOf(r)).map(r=>({k:r.sh||NONE.shop,v:spendOf(r)*rateOf(curOf(r))})));
   const shopCard=shops.rows.length?`<div class="card"><h3>商家排行<small>支出・前 5 名</small></h3><div class="sov">${statRankList(shops.rows,shops.total,5,'stat-drill')}</div></div>`:'';
   return statTabFrame('ov',mode,R,'',typeCard+top('支出',spendOf)+top('收入',incomeOf)+shopCard);
 }
 function statRankBody(R,mode){
   const st=S.stat,kind=st.kind==='inc'?'inc':'exp';const fn=kind==='exp'?spendOf:incomeOf;const recs=statScope(R,r=>fn(r)>0);
   const big=recs.slice().sort((a,b)=>fn(b)*rateOf(curOf(b))-fn(a)*rateOf(curOf(a))).slice(0,st.showAll?30:10);
-  const shops=statRankRows(recs.map(r=>({k:r.sh||NONE.shop,v:fn(r)*rateOf(curOf(r))})));
+  const shops=statRankRows(statScope(R,r=>fn(r)!==0).map(r=>({k:r.sh||NONE.shop,v:fn(r)*rateOf(curOf(r))})));
   const lim=st.showAll?400:15;
   const inner=recs.length?`<div class="card"><h3>大額記錄<small>${kind==='exp'?'支出':'收入'}・前 ${big.length} 筆</small></h3>${big.map(r=>rowHTML(r,'stats')).join('')}</div>
   <div class="card"><h3>商家排行<small>${shops.rows.length} 個・${esc(R.label)}</small></h3><div class="sov">${statRankList(shops.rows,shops.total,lim,'stat-drill')}</div>${shops.rows.length>lim?`<button class="more-btn" data-act="stat-all">顯示全部 ${shops.rows.length} 個</button>`:''}</div>`:`<div class="card"><div class="empty">這段期間沒有資料</div></div>`;
@@ -6045,15 +6055,16 @@ function statCompareOptions(){
   for(const c of S.cats.exp)opts.push(['e:'+c.n,c.n+'類別']);for(const c of S.cats.inc)opts.push(['i:'+c.n,c.n+'類別']);return opts;
 }
 function statCompareBody(R0,mode0){
-  const st=S.stat;const mode=mode0==='C'?'M':mode0;const sel=st.cmp||'__exp';const opts=statCompareOptions();const cur=opts.find(o=>o[0]===sel)||opts[1];
+  /* 比較分頁不支援自訂區間：改成月，左右箭頭才有作用 */
+  const st=S.stat;if(st.mode==='C')st.mode='M';const mode=st.mode;const sel=st.cmp||'__exp';const opts=statCompareOptions();const cur=opts.find(o=>o[0]===sel)||opts[1];
   const bks=trendBuckets(mode,st.anchor);const N=bks.length;const lo=bks[0].from,hi=bks[N-1].to,td=TODAY();
   const idxOf=dt=>{for(let j=0;j<N;j++)if(dt>=bks[j].from&&dt<=bks[j].to)return j;return -1};
   let pick;
-  if(cur[0]==='__type')pick=r=>({k:r.t,v:statVal(r)});
-  else if(cur[0]==='__exp')pick=r=>spendOf(r)?{k:r.c,v:spendOf(r)*rateOf(curOf(r))}:null;
-  else if(cur[0]==='__inc')pick=r=>incomeOf(r)?{k:r.c,v:incomeOf(r)*rateOf(curOf(r))}:null;
-  else{const nm=cur[0].slice(2),fn=cur[0][0]==='e'?spendOf:incomeOf;pick=r=>r.c===nm&&fn(r)?{k:r.s||'（無小項目）',v:fn(r)*rateOf(curOf(r))}:null}
-  const items=[];for(const r of D.live){if(r.dt<lo||r.dt>hi||r.dt>td||excluded(r))continue;const x=pick(r);if(!x)continue;const i=idxOf(r.dt);if(i>=0)items.push({k:x.k,i,v:x.v})}
+  if(cur[0]==='__type')pick=r=>statTypeItems(r,rateOf(curOf(r))).map(x=>({k:x.t,v:x.v}));
+  else if(cur[0]==='__exp')pick=r=>spendOf(r)?[{k:r.c,v:spendOf(r)*rateOf(curOf(r))}]:null;
+  else if(cur[0]==='__inc')pick=r=>incomeOf(r)?[{k:r.c,v:incomeOf(r)*rateOf(curOf(r))}]:null;
+  else{const nm=cur[0].slice(2),fn=cur[0][0]==='e'?spendOf:incomeOf;pick=r=>r.c===nm&&fn(r)?[{k:r.s||'（無小項目）',v:fn(r)*rateOf(curOf(r))}]:null}
+  const items=[];for(const r of D.live){if(r.dt<lo||r.dt>hi||r.dt>td||excluded(r))continue;const xs=pick(r);if(!xs)continue;const i=idxOf(r.dt);if(i>=0)for(const x of xs)items.push({k:x.k,i,v:x.v})}
   const C=statCompareRows(items,N,8);const last=N-1,prev=N-2;const isExp=cur[0]==='__exp'||cur[0][0]==='e';
   const mx=Math.max(1,...C.rows.map(o=>Math.abs(o.vals[last])));
   const chgHTML=(c,p)=>{const g=statChange(c,p);if(g==null)return'<span class="num mut">–</span>';return`<span class="num ${cur[0]==='__type'?'':(g>0===isExp?'neg':'pos')}">${g>0?'+':''}${(g*100).toFixed(1)}%</span>`};

@@ -9,30 +9,39 @@ const stop = html.indexOf('function statScope', start);
 assert.ok(start > 0 && stop > start);
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext(html.slice(start, stop) + ';this.api={statTypeRows,statRankRows,statCompareRows,statChange}', ctx);
-const {statTypeRows, statRankRows, statCompareRows, statChange} = ctx.api;
+vm.runInContext(html.slice(start, stop) + ';this.api={statTypeRows,statTypeItems,statRankRows,statCompareRows,statChange}', ctx);
+const {statTypeRows, statTypeItems, statRankRows, statCompareRows, statChange} = ctx.api;
 const sum = list => list.reduce((a, x) => a + x, 0);
 
-// 測試用假資料：兩個帳戶、支出／收入／轉帳（含手續費）／餘額調整
-const records = [
-  {t: '支出', v: -1200}, {t: '支出', v: -350}, {t: '收入', v: 56000},
-  {t: '轉出', v: -10000}, {t: '轉入', v: 10000}, {t: '手續費', v: -15},
-  {t: '利息', v: -20}, {t: '餘額調整', v: -7}, {t: '折扣', v: 30},
+// 測試用假資料：支出／收入／轉帳（含手續費）／餘額調整。轉出 m 為負、f 為手續費（負）
+const raw = [
+  {t: '支出', m: -1200}, {t: '支出', m: -350}, {t: '收入', m: 56000},
+  {t: '轉出', m: -10000, f: -15}, {t: '轉入', m: 10000},
+  {t: '利息', m: -20}, {t: '餘額調整', m: -7}, {t: '折扣', m: 30},
 ];
+const toItems = list => list.flatMap(r => statTypeItems(r, 1));
+const assetChange = list => sum(list.map(r => (r.m || 0) + (r.f || 0)));
 
-test('類型彙總：總計＝所有記錄加總，各列筆數加起來＝總筆數', () => {
-  const T = statTypeRows(records);
-  assert.equal(T.total, sum(records.map(r => r.v)));
-  assert.equal(T.n, records.length);
+test('類型彙總：總計＝帳本資產變動（含轉帳手續費）', () => {
+  const T = statTypeRows(toItems(raw));
+  assert.equal(T.total, assetChange(raw));
   assert.equal(sum(T.rows.map(r => r.v)), T.total);
 });
 
-test('類型彙總：轉帳成對時總資產守恆（轉出＋轉入＝0）', () => {
-  const before = statTypeRows(records.filter(r => r.t !== '轉出' && r.t !== '轉入')).total;
-  const after = statTypeRows(records).total;
-  assert.equal(after, before);
-  const tr = statTypeRows(records).rows.filter(r => r.t === '轉出' || r.t === '轉入');
-  assert.equal(sum(tr.map(r => r.v)), 0);
+test('類型彙總：轉帳成對時總資產守恆，手續費獨立成一列', () => {
+  const T = statTypeRows(toItems(raw));
+  const tr = T.rows.find(r => r.t === '轉帳');
+  assert.equal(tr.v, 0);          // 轉出 -10,000＋轉入 +10,000
+  assert.equal(tr.n, 1);          // 一對只算 1 筆
+  assert.equal(T.rows.find(r => r.t === '手續費').v, -15);
+  const without = statTypeRows(toItems(raw.filter(r => r.t !== '轉出' && r.t !== '轉入'))).total;
+  assert.equal(T.total - without, -15);   // 整筆轉帳只讓總資產少手續費
+});
+
+test('類型彙總：外幣轉帳以匯率換算後仍守恆', () => {
+  const pair = [{t: '轉出', m: -100, f: -1, xr: 31}, {t: '轉入', m: 100, xr: 31}];
+  const T = statTypeRows(pair.flatMap(r => statTypeItems(r, 1)));
+  assert.equal(T.total, -31);
 });
 
 test('類型彙總：依固定順序排列，未知類型排最後', () => {
@@ -58,8 +67,17 @@ test('比較：合併「其他」後每期合計不變', () => {
   for (let i = 0; i < 3; i++) assert.equal(C.totals[i], sum(items.filter(x => x.i === i).map(x => x.v)));
 });
 
-test('比較：變化率，上期為 0 時不計算', () => {
+test('比較：變化率看金額大小（支出 -100→-50 是 -50%），上期為 0 或正負號改變時不計算', () => {
   assert.equal(statChange(150, 100), 0.5);
   assert.equal(statChange(50, 100), -0.5);
+  assert.equal(statChange(-50, -100), -0.5);
+  assert.equal(statChange(-150, -100), 0.5);
   assert.equal(statChange(10, 0), null);
+  assert.equal(statChange(-10, 10), null);
+});
+
+test('商家排行：折扣（負支出）併入同商家淨額與筆數', () => {
+  const R = statRankRows([{k: '全聯', v: 1200}, {k: '全聯', v: 335}, {k: '全聯', v: -30}]);
+  assert.equal(R.rows[0].v, 1505);
+  assert.equal(R.rows[0].n, 3);
 });

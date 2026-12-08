@@ -229,7 +229,7 @@ def search(a):
     a.tap('[data-act="stat-kind"][data-k="inc"]')
     a.open_legend()
     a.tap('[data-act="stat-drill"][data-v="無商家"]')
-    expect(a.q('#main h1')).to_have_text('其他')
+    expect(a.q('#main h1')).to_have_text('無商家')
     a.open_legend()
     a.tap('[data-act="stat-sub"]')
     a.close()
