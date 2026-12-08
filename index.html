@@ -2708,9 +2708,9 @@ function acctBarsPlot(labels,exp,inc,W,H,L,R,T){
     {n:'收入',c:'si',v:inc,y:inc.map(yb),dx:(bw+1)/2}
   ]}}
 function acctNwPlot(labels,nw,W,H,L,R,T,B,offset){
-  let lo=Math.min(...nw),hi=Math.max(...nw);if(lo===hi){lo-=1;hi+=1}const pad=(hi-lo)*.1;lo-=pad;hi+=pad;
+  let lo=Math.min(...nw),hi=Math.max(...nw);if(lo===hi){lo-=1;hi+=1}const pad=(hi-lo)*.1;const st=niceStep(hi-lo+2*pad,3);lo=Math.floor((lo-pad)/st)*st;hi=Math.ceil((hi+pad)/st)*st;
   const yn=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));const n=labels.length,gw=(W-L-R)/n;let g='';
-  {const st=niceStep(hi-lo,2);for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)g+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${yn(v)}" y2="${yn(v)}"/><text class="axs" x="${L-5}" y="${yn(v)+4}" text-anchor="end">${axNum(v)}</text>`}
+  for(let v=lo;v<=hi+1e-9;v+=st)g+=`<line class="${v===lo?'gl0 acct-net-base':'gl'}" x1="${L}" x2="${W-R}" y1="${yn(v)}" y2="${yn(v)}"/><text class="axs${v===lo?' acct-net-min':''}" x="${L-5}" y="${yn(v)+4}" text-anchor="end">${axNum(v)}</text>`;
   g+=acctXLabels(labels,L,R,W,H-5);
   const pts=nw.map((v,i)=>(L+gw*i+gw/2).toFixed(1)+','+yn(v).toFixed(1));
   g+=`<path class="ln nw" d="M${pts.join(' L')}"/>`;nw.forEach((v,i)=>{g+=`<circle class="md nw" cx="${L+gw*i+gw/2}" cy="${yn(v)}" r="${i===n-1?4:2.2}"><title>${esc(labels[i])} 淨資產 ${fmt(v)}</title></circle>`});
@@ -2731,19 +2731,19 @@ function acctChartHTML(){
   for(const b of bks){const lim=b.to<td?b.to:td;while(j<asc.length&&asc[j].dt<=lim){const r=asc[j];if(act.has(r.a)&&r.dt<=td)base+=val(r)*rateOf(curOf(r));j++}nw.push(Math.round(base))}
   const last=ts[ts.length-1]||{exp:0,inc:0};const lb=bks[bks.length-1];const names={D:'按日',W:'按週',M:'按月',Y:'按年'};const tips=bks.map(bucketTip),labels=bks.map(b=>b.short);
   const fit=S._acctFit&&S._acctFit.h===innerHeight&&S._acctFit.w===innerWidth?S._acctFit.x:0;   // 依手機高度放大，讓摘要＋圖表剛好撐滿首屏
-  const W=340,L=52,T=23,B=22;
+  const W=340,L=52,T=23,B=22,netB=B+24;
   // 最右日期保留足夠空間，不推離對應的柱與折線點。
   const halfBucket=1/(2*labels.length),labelEdge=acctLabelWidth(labels[labels.length-1])/2+1.1;
   const R=Math.max(8,Math.ceil((labelEdge-halfBucket*(W-L))/(1-halfBucket))),barsH=Math.round(134+fit*.55),nwH=Math.round(110+fit*.45),offset=barsH-1;
   requestAnimationFrame(acctChartFit);
   const bars=acctBarsPlot(labels,ts.map(x=>x.exp),ts.map(x=>x.inc),W,barsH,L,R,T);
-  const assets=acctNwPlot(labels,nw,W,nwH,L,R,T,B,offset);
-  // 同一組 X 座標，只在下圖顯示日期；兩個圖例保留在各自圖內右上，和資料區分開。
+  const assets=acctNwPlot(labels,nw,W,nwH,L,R,9,netB,offset);
+  // 同一組 X 座標，只在下圖顯示日期；柱狀圖例在右上；淨資產圖例在下限線與日期之間靠右。
   const legendKey=(label,color)=>`<tspan fill="var(--${color})" aria-hidden="true">━</tspan> ${label}`;
-  const legend=label=>`<g class="acct-legend"><text class="axs" x="${W-R-3}" y="14" text-anchor="end">${label}</text></g>`;
-  const g=`<g class="acct-bars">${bars.markup}${legend(legendKey('支出','exp')+'　'+legendKey('收入','inc'))}</g><g class="acct-net" transform="translate(0 ${offset})">${assets.markup}${legend(legendKey(esc('淨資產 '+money(nw[nw.length-1]||0)),'nw'))}</g>`;
+  const legend=(label,y)=>`<g class="acct-legend"><text class="axs" x="${W-R-3}" y="${y}" text-anchor="end">${label}</text></g>`;
+  const g=`<g class="acct-bars">${bars.markup}${legend(legendKey('支出','exp')+'　'+legendKey('收入','inc'),14)}</g><g class="acct-net" transform="translate(0 ${offset})">${assets.markup}${legend(legendKey(esc('淨資產 '+money(nw[nw.length-1]||0)),'nw'),nwH-28)}</g>`;
   return`<div class="card" style="margin-top:12px"><div class="toolbar acct-chart-period"><div class="seg">${['D','W','M','Y'].map(k=>`<button class="${mode===k?'on':''}" data-act="acct-chart" data-k="${k}">${names[k]}</button>`).join('')}</div></div>
-  ${trendInspector(W,offset+nwH,L,R,T,B,g,'收支與淨資產走勢',tips,[...bars.series,...assets.series],{centered:true,showNet:false,pressOnly:true})}</div>`;   // 底部「期間・支／收」與上方現金流重複，已移除
+  ${trendInspector(W,offset+nwH,L,R,T,netB,g,'收支與淨資產走勢',tips,[...bars.series,...assets.series],{centered:true,showNet:false,pressOnly:true})}</div>`;   // 底部「期間・支／收」與上方現金流重複，已移除
 }
 function pageInst(id){
   const r=S.rules.find(x=>x.id===id&&x.fq==='I');if(!r)return{back:1,head:'<h1>分期付款</h1>',body:'<div class="empty">找不到這筆分期</div>'};

@@ -37,18 +37,21 @@ def check(browser, width, source, variant, output):
               const axis=[...bottom.querySelectorAll('text[text-anchor="middle"]')];
               const legends=[top.querySelector('.acct-legend'),bottom.querySelector('.acct-legend')];
               const box=e=>e.getBoundingClientRect();
+              const floor=bottom.querySelector(".acct-net-base"),floorLabel=bottom.querySelector(".acct-net-min");
               return {aligned:series.every((el,i)=>Math.abs((x(el)+ +el.getAttribute('width')+x(inc[i]))/2-center(lower[i]))<.01),
                 oneAxis:!top.querySelector('text[text-anchor="middle"]')&&axis.length>0,dates:axis.every(e=>lower.some(c=>Math.abs(x(e)-center(c))<=.051)),
                 gap:box(bottom.querySelector('path')).top-box(top.querySelector('.gl0')).top,
                 legends:legends.every((e,i)=>e&&box(e).left>=box(svg).left&&
                   box(e).right<=box(svg).right&&
                   Math.abs(+e.querySelector('text').getAttribute('x')-(JSON.parse(w.dataset.ml).W-JSON.parse(w.dataset.ml).R-3))<.01&&
-                  e.querySelector('text').getAttribute('text-anchor')==='end'&&box(e).bottom<box((i?bottom:top).querySelector(i?'path':'.gl')).top),
+                  e.querySelector('text').getAttribute('text-anchor')==='end'&&
+                  (i?floor&&box(floor).bottom<box(e).top&&box(e).bottom<=box(axis[0]).top+1:box(e).bottom<box(top.querySelector('.gl')).top)),
+                floor:floorLabel&&floorLabel.textContent&&lower.every(c=>+c.getAttribute('cy')<=+floor.getAttribute('y1')),
                 overflow:document.documentElement.scrollWidth>innerWidth};
             }""")
             assert metrics['aligned'] and metrics['oneAxis'] and not metrics['overflow'], (width,mode,metrics)
             if variant=='after':
-                assert metrics['legends'] and metrics['dates'], (width,mode,metrics)
+                assert metrics['legends'] and metrics['dates'] and metrics['floor'], (width,mode,metrics)
             if mode=='W':
                 print(width, variant, 'weekly gap:', round(metrics['gap'],1))
                 if output:
