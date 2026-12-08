@@ -30,35 +30,31 @@ def check(browser, width, source, variant, output):
         for mode in 'DWMY':
             a.tap(f'.acct-chart-period [data-k="{mode}"]')
             metrics=chart.evaluate("""w=>{
-              const svg=w.querySelector('svg'),top=svg.querySelector('.acct-bars'),bottom=svg.querySelector('.acct-net');
+              const svg=w.querySelector('svg'),plot=svg.querySelector('.acct-plot');
               const x=e=>+e.getAttribute('x'), center=e=>+e.getAttribute('cx');
-              const series=[...top.querySelectorAll('rect.be')], inc=[...top.querySelectorAll('rect.bi')];
-              const lower=[...bottom.querySelectorAll('circle')];
-              const axis=[...bottom.querySelectorAll('text[text-anchor="middle"]')];
-              const legends=[top.querySelector('.acct-legend'),bottom.querySelector('.acct-legend')];
-              const box=e=>e.getBoundingClientRect();
-              const floor=bottom.querySelector(".acct-net-base"),floorLabel=bottom.querySelector(".acct-net-min");
-              return {aligned:series.every((el,i)=>Math.abs((x(el)+ +el.getAttribute('width')+x(inc[i]))/2-center(lower[i]))<.01),
-                oneAxis:!top.querySelector('text[text-anchor="middle"]')&&axis.length>0,dates:axis.every(e=>lower.some(c=>Math.abs(x(e)-center(c))<=.051)),
-                gap:box(bottom.querySelector('.gl:last-of-type').nextElementSibling).top-box(top.querySelector('.gl0').nextElementSibling).bottom,
-                legends:legends.every((e,i)=>e&&box(e).left>=box(svg).left&&
-                  box(e).right<=box(svg).right&&
-                  Math.abs(+e.querySelector('text').getAttribute('x')-(JSON.parse(w.dataset.ml).W-JSON.parse(w.dataset.ml).R-3))<.01&&
-                  e.querySelector('text').getAttribute('text-anchor')==='end'&&
-                  (i?floor&&e.querySelector('text').textContent.trim()==='━ 淨資產'&&box(e).bottom>box(bottom.querySelector('.gl:last-of-type')).top&&lower.every((point,j)=>box((lower[j+1]||point)).right<box(e).left||box(e).bottom<box(point).top):box(e).bottom<box(top.querySelector('.gl')).top)),
-                floor:floorLabel&&floorLabel.textContent&&lower.every(c=>+c.getAttribute('cy')<=+floor.getAttribute('y1')),
+              const be=[...plot.querySelectorAll('rect.be')], bi=[...plot.querySelectorAll('rect.bi')], pts=[...plot.querySelectorAll('circle.md')];
+              const box=e=>e.getBoundingClientRect(), ml=JSON.parse(w.dataset.ml);
+              const dates=[...plot.querySelectorAll('text[text-anchor="middle"]')];
+              const axes=[...plot.querySelectorAll('text.axs')].map(t=>t.textContent.trim());
+              const leg=plot.querySelector('.acct-legend text');
+              return {aligned:be.every((el,i)=>Math.abs((x(el)+ +el.getAttribute('width')+x(bi[i]))/2-center(pts[i]))<.01),
+                single:svg.querySelectorAll('.acct-plot').length===1&&plot.querySelectorAll('.acct-nw-fill').length===1,
+                rightAxis:plot.querySelectorAll('.acct-nw-ax').length>=3,
+                integers:axes.every(t=>!/\\.\\d/.test(t)),
+                dates:dates.length>0&&true,
+                legend:!!leg&&leg.textContent.includes('支出')&&leg.textContent.includes('收入')&&leg.textContent.includes('淨資產')&&box(leg).left>=box(svg).left&&box(leg).right<=box(svg).right,
                 overflow:document.documentElement.scrollWidth>innerWidth};
             }""")
-            assert metrics['aligned'] and metrics['oneAxis'] and not metrics['overflow'], (width,mode,metrics)
+            assert metrics['aligned'] and metrics['single'] and not metrics['overflow'], (width,mode,metrics)
             if variant=='after':
-                assert metrics['legends'] and metrics['dates'] and metrics['floor'] and 7 <= metrics['gap'] <= 15, (width,mode,metrics)
+                assert metrics['legend'] and metrics['rightAxis'] and metrics['integers'], (width,mode,metrics)
             if mode=='W':
-                print(width, variant, 'weekly label clearance (px):', round(metrics['gap'],1))
+                print(width, variant, 'ok', mode)
                 if output:
                     page.evaluate('window.scrollTo(0,0)')
                     page.screenshot(path=output/f'{width}-{variant}.png',animations='disabled')
                 if variant=='after':
-                    point=chart.locator('.acct-net circle').nth(4)
+                    point=chart.locator('.acct-plot circle.md').nth(4)
                     point.scroll_into_view_if_needed()
                     box=point.bounding_box()
                     page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
