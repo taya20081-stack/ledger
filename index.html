@@ -1219,7 +1219,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.59';
+window.APP_VER='v5.0.60';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1665,7 +1665,11 @@ function ruleOf(r){const m=/^(.+)_(\d+)_\d+$/.exec(r&&r.id||'');if(!m)return nul
 function ruleOccDate(rule,k){return wkAdj(occDate(rule,k),rule.wk)}
 function ruleNext(rule){if(!rule.on)return'';const td=TODAY();for(let k=0;k<2000;k++){if(rule.cnt&&k+(rule.off||0)>=rule.cnt)return'';const d=ruleOccDate(rule,k);if(rule.end&&d>rule.end)return'';if(d>td){if(k<rule.done){const x=S.byId.get(rule.id+'_'+k+'_0');if(!x||x.x)continue}return d}}return''}
 function rulePosted(rule){const td=TODAY();let n=0;for(let k=0;k<rule.done;k++){if(ruleOccDate(rule,k)<=td)n++;else break}return n}
-function ruleBuild(rule,k){const d=ruleOccDate(rule,k);const kk=rule.id+'_'+k;const rs=buildRecords({...rule.fs,dt:d,tm:rule.fs.tm||'09:00'});rs.forEach((r,i)=>{r.id=kk+'_'+i;if(r.k)r.k=kk+'_k';if(r.g)r.g=kk+'_g'});return rs}
+/* 單期金額：rule.ov（{期數:金額}，例如最後一期零頭不同）優先，其次規則金額；有分項時只用規則金額 */
+function ovParse(v){let o=v;if(typeof v==='string'){try{o=JSON.parse(v)}catch(e){return null}}if(!o||typeof o!=='object'||Array.isArray(o))return null;const out={};for(const k in o){if(!/^[1-9]\d{0,3}$/.test(k)||!(+o[k]>0)||!isFinite(+o[k]))return null;out[k]=+o[k]}return out}
+function ruleAmt(rule,k){const o=rule.ov&&rule.ov[k+1+(rule.off||0)];if(o>0&&!rule.fs.splits?.length)return o;const f=rule.fs;const sp=Array.isArray(f.splits)&&f.splits.length?f.splits.reduce((t,q)=>t+(evalAmt(q.amt)||0),0):evalAmt(f.amt);return Math.abs(sp||0)}
+function debtItemsNow(){return debtItems(S.rules,S.accts,rateOf,id=>D.groups.get(id)||[],id=>S.byId.get(id),val,ruleOccDate,ruleAmt)}
+function ruleBuild(rule,k){const d=ruleOccDate(rule,k);const kk=rule.id+'_'+k;const ovA=rule.ov&&rule.ov[k+1+(rule.off||0)];const rs=buildRecords({...rule.fs,...(ovA>0&&!rule.fs.splits?.length?{amt:String(ovA)}:{}),dt:d,tm:rule.fs.tm||'09:00'});rs.forEach((r,i)=>{r.id=kk+'_'+i;if(r.k)r.k=kk+'_k';if(r.g)r.g=kk+'_g'});return rs}
 let ruleWrites=Promise.resolve();
 function runRules(){
   const pending=ruleWrites.then(postDueRules);
@@ -2723,11 +2727,27 @@ function acctXLabels(labels,L,R,W,y,ln){
   let g='';for(let i=n-1;i>=0;i-=k){const cx=ln?(n>1?L+gw*i:L+(W-L-R)/2):L+gw*i+gw/2,hw=wd[i]/2;const x=Math.min(Math.max(cx,hw+1),W-hw-1);g+=`<text class="axs" x="${x.toFixed(1)}" y="${y}" text-anchor="middle">${esc(labels[i])}</text>`}
   return g}
 /* 淨資產序列：每個時間桶期末的淨資產（只計未封存帳戶、含匯率換算、不含未來記錄）。純函式，供測試驗證資產守恆 */
-function acctNwSeries(bks,td,accts,recs,rate,cur,valOf){
+function acctNwSeries(bks,td,accts,recs,rate,cur,valOf,debts){
   const act=new Set(accts.filter(a=>!a.arch).map(a=>a.id));let base=accts.reduce((x,a)=>x+(a.arch?0:(a.init||0)*rate(a.cur)),0);
   const asc=recs.slice().reverse();let j=0;const nw=[];
-  for(const b of bks){const lim=b.to<td?b.to:td;while(j<asc.length&&asc[j].dt<=lim){const r=asc[j];if(act.has(r.a)&&r.dt<=td)base+=valOf(r)*rate(cur(r));j++}nw.push(Math.round(base))}
+  for(const b of bks){const lim=b.to<td?b.to:td;while(j<asc.length&&asc[j].dt<=lim){const r=asc[j];if(act.has(r.a)&&r.dt<=td)base+=valOf(r)*rate(cur(r));j++}nw.push(Math.round(base-debtAt(debts,lim)))}
   return nw}
+/* 未到期還款（負債）＝尚未繳的每期還款總額（含利息，不拆本金利息）。納入：有總次數的週期支出（信貸等）、分期付款各期。
+   歷史日期依「當時」尚未繳的期數回算；從中途期數接手的規則（off>0）全部歷史都計，從第 1 期開始的規則自起始日起才計。
+   純函式：occ(rule,k)＝第 k 次日期、amtOf(rule,k)＝規則該期金額、get(id)＝取記錄，由 App 傳入以便測試 */
+function debtItems(rules,accts,rate,groupsOf,get,valOf,occ,amtOf){
+  const act=new Map(accts.filter(a=>!a.arch).map(a=>[a.id,a]));const out=[];
+  for(const ru of rules){
+    if(ru.fq==='I'){for(const r of groupsOf(ru.id)){if(r.x||!act.has(r.a))continue;const v=-valOf(r);if(v>0)out.push({dt:r.dt,amt:v*rate(act.get(r.a).cur),from:ru.off>0?'':ru.start})}continue}
+    if(!ru.on||!ru.cnt||!ru.fs||ru.fs.kind!=='exp'||!act.has(ru.fs.a))continue;
+    const cu=act.get(ru.fs.a).cur;
+    for(let k=0;k+(ru.off||0)<ru.cnt&&k<800;k++){const d=occ(ru,k);if(ru.end&&d>ru.end)break;
+      let v=0,found=false;for(let i=0;i<20;i++){const r=get(ru.id+'_'+k+'_'+i);if(!r)break;found=true;if(!r.x)v+=-valOf(r)}
+      if(!found)v=amtOf(ru,k);
+      if(v>0)out.push({dt:d,amt:v*rate(cu),from:ru.off>0?'':ru.start})}}
+  return out}
+function debtAt(items,lim){let t=0;for(const it of items||[])if(it.dt>lim&&(!it.from||it.from<=lim))t+=it.amt;return t}
+
 /* 右軸刻度：與左軸共用同一組水平格線（ng 格），取最小的整數級距讓區間容得下淨資產 */
 function acctNwScale(nw,ng){
   const mn=Math.min(...nw),mx=Math.max(...nw);let st=1;const big=Math.max(Math.abs(mn),Math.abs(mx))>=1e5?1e4:1;   // 數值大時級距取整萬，刻度顯示「N萬」不出現小數與長數字
@@ -2751,7 +2771,7 @@ function acctComboPlot(labels,exp,inc,nw,W,H,L,R,T,B){
     {n:'淨資產',c:'nw',v:nw,y:nw.map(yn)}]}}
 function acctChartHTML(){
   const mode=S.acctMode||'M',td=TODAY();const bks=trendBuckets(mode,td);const ts=sumBuckets(bks);
-  const nw=acctNwSeries(bks,td,S.accts,D.live,rateOf,curOf,val);
+  const nw=acctNwSeries(bks,td,S.accts,D.live,rateOf,curOf,val,debtItemsNow());
   const names={D:'按日',W:'按週',M:'按月',Y:'按年'};const tips=bks.map(bucketTip),labels=bks.map(b=>b.short);
   const W=340,L=44,R=46,T=22,B=20,H=113;   // 高度約 3 cm（113 CSS px），使用者 2026-12-08 要求；不再撐滿首屏
   const plot=acctComboPlot(labels,ts.map(x=>x.exp),ts.map(x=>x.inc),nw,W,H,L,R,T,B);
@@ -4800,7 +4820,7 @@ function inboxInvalidReason(x){
     case 'edit':case 'del':return x.n&&x.dt?'':'缺少記錄識別欄位';
     case 'rensub':return x.c&&x.s&&String(x.ns||'').trim()?'':'缺少子類別欄位';
     case 'renproj':case 'mvproj':return String(x.o||'').trim()&&String(x.nv||'').trim()?'':'缺少專案欄位';
-    case 'updrule':if(x.amt!=null&&x.amt!==''&&!(Number.isFinite(+x.amt)&&+x.amt>0))return '週期金額無效';return String(x.n||'').trim()?'':'缺少名稱';
+    case 'updrule':if(x.amt!=null&&x.amt!==''&&!(Number.isFinite(+x.amt)&&+x.amt>0))return '週期金額無效';if(x.cnt!=null&&x.cnt!==''&&!(Number.isInteger(+x.cnt)&&+x.cnt>=1&&+x.cnt<=1200))return '週期總次數無效';if(x.ov!=null&&x.ov!==''&&!ovParse(x.ov))return '單期金額 ov 無效';return String(x.n||'').trim()?'':'缺少名稱';
     case 'delrule':case 'clrshop':case 'osshop':return String(x.n||'').trim()?'':'缺少名稱';
     case 'gold':return x.q!=null&&x.q!==''&&Number.isFinite(+x.q)&&+x.q>=0?'':'黃金數量錯誤';
     case 'hold':return x.rm==='1'||(x.n&&x.sh!=null&&x.sh!==''&&Number.isFinite(+x.sh)&&+x.sh>=0)?'':'持股欄位錯誤';
@@ -5218,16 +5238,17 @@ async function executeInbox(docs){
         if(!okSp){fail(nm+'（分項對不到唯一一項）');continue}
         nSplits=cp;nAmt=String(cp.reduce((t,z)=>t+(evalAmt(z.amt)||0),0))}
       if(x.nn!=null&&String(x.nn).trim())rule.fs.n=String(x.nn).trim().slice(0,80);if(x.p!=null)rule.fs.p=String(x.p).slice(0,60);
-      const amtChanged=nAmt!=null;
+      if(x.cnt!=null&&x.cnt!=='')rule.cnt=+x.cnt;let ovCh=false;if(x.ov!=null&&x.ov!==''){const o=ovParse(x.ov);if(!o){fail(nm+'（ov 無效）');continue}rule.ov=o;ovCh=true}
+      const amtChanged=nAmt!=null||ovCh;
       if(nSplits)rule.fs.splits=nSplits;
-      if(amtChanged)rule.fs.amt=nAmt;
+      if(nAmt!=null)rule.fs.amt=nAmt;
       const futureIds=new Set();
       if(amtChanged){const td=TODAY();let keep=rule.done;while(keep>0&&ruleOccDate(rule,keep-1)>td)keep--;
         S.recs.forEach(r=>{const mm=!r.x&&r.id.startsWith(rule.id+'_')&&/_(\d+)_\d+$/.exec(r.id);if(mm&&+mm[1]>=keep)futureIds.add(r.id)});
         rule.done=keep;fut.push(...futureIds);amtN++}
       try{rule.name=ruleName(rule.fs)}catch(e){}rule.u=Date.now();ch=true;dels.push(ref);
       S.recs.forEach(r=>{if(!r.x&&!futureIds.has(r.id)&&r.id.startsWith(rule.id+'_')&&/_\d+_\d+$/.test(r.id)&&(x.nn!=null||x.p!=null)){const o={...r};if(x.nn!=null&&String(x.nn).trim())o.n=String(x.nn).trim().slice(0,80);if(x.p!=null)o.p=String(x.p).slice(0,60);o.u=Date.now();up.push(o)}});
-      okN.push(nm+(x.nn?' → '+x.nn:'')+(amtChanged?'，金額改為 '+nAmt+'（之後新產生的紀錄生效）':''))}
+      okN.push(nm+(x.nn?' → '+x.nn:'')+(amtChanged?'，金額／單期金額已更新（之後新產生的紀錄生效）':''))}
     if(ch)await saveKV('rules');if(up.length)await mutate(up,[]);if(fut.length)await mutate([],fut);if(amtN)await runRules();if(ch||up.length)scheduleRender();
     const {x,ref}=rups[0],label=INBOX_SOURCES[inboxCommandSource(ref.id,x)];
     toast([okN.length?label+' 幫你修改了週期：'+okN.slice(0,3).join('、')+'（含 '+up.length+' 筆記錄'+(amtN?'；重排 '+fut.length+' 筆未到期預排':'')+'）':'',bad.length?'沒有修改：'+bad.slice(0,3).join('、'):''].filter(Boolean).join('；'))}
@@ -6129,8 +6150,8 @@ function pageStats(){
     table=`<div class="card"><h3>${gname}統計<small>${bk.length} 個${g==='D'?'日':g==='W'?'週':g==='M'?'月':'年'}・點列看該期</small></h3><div class="tbl${g==='W'?' wk':''}"><div class="tr th"><span>${g==='D'?'日期':g==='W'?'週':'期間'}</span><span>支出</span><span>收入</span><span>結餘</span></div>${rows.map(({b,s})=>{const v=st.kind==='exp'?s.exp:s.inc;
       return`<button class="tr" data-act="stat-goto" data-m="${g}" data-a="${b.anchor<b.from?b.from:b.anchor}"><span class="num">${g==='D'?b.from.slice(5).replace('-','/')+' '+wd(b.from):g==='W'?b.from.slice(5).replace('-','/')+'–'+b.to.slice(5).replace('-','/'):b.short}<i class="minibar" style="width:${(v/mx*100).toFixed(1)}%"></i></span><span class="num neg">${s.exp?fmt(s.exp):'–'}</span><span class="num pos">${s.inc?fmt(s.inc):'–'}</span><span class="num">${s.exp||s.inc?fmt(s.inc-s.exp,'TWD',true):'–'}</span></button>`}).join('')}</div></div>`}
   let nw='';if(!dr){const nwL=[],nwV=[];const end=td.slice(0,7);const months=[];for(let i=23;i>=0;i--)months.push(shiftYM(end,-i));
-    let base=S.accts.reduce((s,a)=>s+(a.init||0)*rateOf(a.cur),0);const asc=D.live.slice().reverse();let j=0;
-    for(const mo of months){const lim=mo===end?td:mo+'-31';while(j<asc.length&&asc[j].dt<=lim){if(D.acct.has(asc[j].a)&&asc[j].dt<=td)base+=val(asc[j])*rateOf(curOf(asc[j]));j++}nwL.push(+mo.slice(5)===1?mo.slice(2,4)+'/1':+mo.slice(5)+'月');nwV.push(Math.round(base))}
+    let base=S.accts.reduce((s,a)=>s+(a.init||0)*rateOf(a.cur),0);const asc=D.live.slice().reverse();let j=0;const dItems=debtItemsNow();
+    for(const mo of months){const lim=mo===end?td:mo+'-31';while(j<asc.length&&asc[j].dt<=lim){if(D.acct.has(asc[j].a)&&asc[j].dt<=td)base+=val(asc[j])*rateOf(curOf(asc[j]));j++}nwL.push(+mo.slice(5)===1?mo.slice(2,4)+'/1':+mo.slice(5)+'月');nwV.push(Math.round(base-debtAt(dItems,lim)))}
     nw=`<div class="card"><h3>淨資產走勢<small>近 24 個月・以目前匯率換算</small></h3>${multiLine(nwL,[{vals:nwV,cls:'sa',name:'淨資產',area:1}],months.map(mo=>mo===end?td.replace(/-/g,'/')+'（今天）':mo.slice(0,4)+' 年 '+(+mo.slice(5))+' 月底'),'前一月底')}<div class="hint">目前 <span class="num">${money(nwV[nwV.length-1])}</span>，24 個月前 <span class="num">${money(nwV[0])}</span></div></div>`}
   let ptable='';if(projScope&&!dr&&pinfo.size){const ps=[...pinfo.values()].sort((a,b)=>a.l<b.l?1:-1);
     ptable=`<div class="card"><h3>各專案統計<small>${ps.length} 個專案・${allTime?'全部期間':esc(R.label)}・點列看明細</small></h3><div class="tbl ptbl"><div class="tr th"><span>專案</span><span>支出</span><span>收入</span><span>筆數</span></div>${ps.map(o=>`<button class="tr" data-act="stat-drill" data-dim="proj" data-v="${esc(o.n)}"><span><b style="font-weight:500">${esc(o.n)}</b><small class="num">${o.f.replace(/-/g,'/')}${o.l!==o.f?' – '+o.l.replace(/-/g,'/'):''}</small></span><span class="num neg">${o.exp?fmt(Math.round(o.exp)):'–'}</span><span class="num pos">${o.inc?fmt(Math.round(o.inc)):'–'}</span><span class="num">${o.c}</span></button>`).join('')}</div></div>`}
