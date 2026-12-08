@@ -97,3 +97,16 @@ test('ovParse：只接受 {期數:正數}', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.ov('{"84":29886}'))), {84: 29886});
   for (const bad of ['[1]', '{"0":5}', '{"3":-1}', '{"a":1}', 'x', null]) assert.equal(ctx.ov(bad), null);
 });
+
+test('一致性：各規則剩餘金額加總＝頂端未繳總額＝淨資產扣的負債（含 ov 末期）', () => {
+  const inst = {id: 'G', fq: 'I', start: '2026-11-01', off: 0};
+  const recs = world(TD);
+  recs.set('p3', {id: 'p3', a: 'bank', dt: '2027-01-01', m: -1000});
+  recs.set('p4', {id: 'p4', a: 'bank', dt: '2026-11-01', m: -1000});
+  const it = items(recs, [loan, inst], id => id === 'G' ? [recs.get('p3'), recs.get('p4')] : []);
+  const total = ctx.at(it, TD);
+  assert.equal(ctx.at(it, TD, 'L'), 1729486);
+  assert.equal(ctx.at(it, TD, 'G'), 1000);
+  assert.equal(ctx.at(it, TD, 'L') + ctx.at(it, TD, 'G'), total);
+  assert.equal(nw(recs, []) - nw(recs, it), total);   // 淨資產差額＝頂端總額
+});
