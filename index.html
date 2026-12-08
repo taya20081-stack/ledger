@@ -1195,7 +1195,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.47';
+window.APP_VER='v5.0.48';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2690,8 +2690,9 @@ function comboChart(labels,exp,inc,nw){
   return`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="收支與淨資產走勢">${g}</svg>`;
 }
 /* 走勢圖 X 軸標籤：依標籤寬度算最小間距，從最右（最後一筆）往左等距挑選，最後一個一定顯示；超出右緣時靠右貼齊 */
+function acctLabelWidth(t){return [...t].reduce((a,c)=>a+(c.charCodeAt(0)>255?13.5:7.9),0)}
 function acctXLabels(labels,L,R,W,y,ln){
-  const n=labels.length,gw=ln?(n>1?(W-L-R)/(n-1):W):(W-L-R)/n,cw=c=>c.charCodeAt(0)>255?13.5:7.9,wd=labels.map(t=>[...t].reduce((a,c)=>a+cw(c),0)),mw=Math.max(...wd,1);
+  const n=labels.length,gw=ln?(n>1?(W-L-R)/(n-1):W):(W-L-R)/n,wd=labels.map(acctLabelWidth),mw=Math.max(...wd,1);
   let k=1;while(k<n&&k*gw<mw+8)k++;
   let g='';for(let i=n-1;i>=0;i-=k){const cx=ln?(n>1?L+gw*i:L+(W-L-R)/2):L+gw*i+gw/2,hw=wd[i]/2;const x=Math.min(Math.max(cx,hw+1),W-hw-1);g+=`<text class="axs" x="${x.toFixed(1)}" y="${y}" text-anchor="middle">${esc(labels[i])}</text>`}
   return g}
@@ -2706,8 +2707,8 @@ function acctBarsPlot(labels,exp,inc,W,H,L,R,T){
     {n:'支出',c:'se',v:exp,y:exp.map(yb),dx:-(bw+1)/2},
     {n:'收入',c:'si',v:inc,y:inc.map(yb),dx:(bw+1)/2}
   ]}}
-function acctNwPlot(labels,nw,W,H,L,R,B,offset){
-  const T=10;let lo=Math.min(...nw),hi=Math.max(...nw);if(lo===hi){lo-=1;hi+=1}const pad=(hi-lo)*.1;lo-=pad;hi+=pad;
+function acctNwPlot(labels,nw,W,H,L,R,T,B,offset){
+  let lo=Math.min(...nw),hi=Math.max(...nw);if(lo===hi){lo-=1;hi+=1}const pad=(hi-lo)*.1;lo-=pad;hi+=pad;
   const yn=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));const n=labels.length,gw=(W-L-R)/n;let g='';
   {const st=niceStep(hi-lo,2);for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)g+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${yn(v)}" y2="${yn(v)}"/><text class="axs" x="${L-5}" y="${yn(v)+4}" text-anchor="end">${axNum(v)}</text>`}
   g+=acctXLabels(labels,L,R,W,H-5);
@@ -2730,12 +2731,17 @@ function acctChartHTML(){
   for(const b of bks){const lim=b.to<td?b.to:td;while(j<asc.length&&asc[j].dt<=lim){const r=asc[j];if(act.has(r.a)&&r.dt<=td)base+=val(r)*rateOf(curOf(r));j++}nw.push(Math.round(base))}
   const last=ts[ts.length-1]||{exp:0,inc:0};const lb=bks[bks.length-1];const names={D:'按日',W:'按週',M:'按月',Y:'按年'};const tips=bks.map(bucketTip),labels=bks.map(b=>b.short);
   const fit=S._acctFit&&S._acctFit.h===innerHeight&&S._acctFit.w===innerWidth?S._acctFit.x:0;   // 依手機高度放大，讓摘要＋圖表剛好撐滿首屏
-  const W=340,L=52,R=8,T=8,B=22,barsH=Math.round(118+fit*.55),nwH=Math.round(100+fit*.45),offset=barsH+24;
+  const W=340,L=52,T=23,B=22;
+  // 最右日期保留足夠空間，不推離對應的柱與折線點。
+  const halfBucket=1/(2*labels.length),labelEdge=acctLabelWidth(labels[labels.length-1])/2+1.1;
+  const R=Math.max(8,Math.ceil((labelEdge-halfBucket*(W-L))/(1-halfBucket))),barsH=Math.round(134+fit*.55),nwH=Math.round(110+fit*.45),offset=barsH-1;
   requestAnimationFrame(acctChartFit);
   const bars=acctBarsPlot(labels,ts.map(x=>x.exp),ts.map(x=>x.inc),W,barsH,L,R,T);
-  const assets=acctNwPlot(labels,nw,W,nwH,L,R,B,offset);
-  const g=`<g class="acct-bars">${bars.markup}</g><line x1="1.5" x2="10" y1="${barsH+12}" y2="${barsH+12}" stroke="var(--nw)" stroke-width="2" stroke-linecap="round"/><text class="axs" x="15" y="${barsH+16}">淨資產 ${money(nw[nw.length-1]||0)}</text><g class="acct-net" transform="translate(0 ${offset})">${assets.markup}</g>`;
-  return`<div class="card" style="margin-top:12px"><div class="toolbar acct-chart-period"><div class="seg">${['D','W','M','Y'].map(k=>`<button class="${mode===k?'on':''}" data-act="acct-chart" data-k="${k}">${names[k]}</button>`).join('')}</div></div><div class="hint" style="margin:10px 0 6px"><i class="lgd se" style="margin-left:0"></i>支出<i class="lgd si"></i>收入</div>
+  const assets=acctNwPlot(labels,nw,W,nwH,L,R,T,B,offset);
+  // 同一組 X 座標，只在下圖顯示日期；兩個圖例保留在各自圖內，和資料區分開。
+  const legend=(x,label,cls,color)=>`<line x1="${x}" x2="${x+9}" y1="10" y2="10" stroke="var(--${color})" stroke-width="2" stroke-linecap="round"/><text class="axs ${cls}" x="${x+14}" y="14">${label}</text>`;
+  const g=`<g class="acct-bars">${bars.markup}<g class="acct-legend">${legend(L+3,'支出','acct-exp-label','exp')}${legend(L+53,'收入','acct-inc-label','inc')}</g></g><g class="acct-net" transform="translate(0 ${offset})">${assets.markup}<g class="acct-legend">${legend(L+3,esc('淨資產 '+money(nw[nw.length-1]||0)),'acct-net-label','nw')}</g></g>`;
+  return`<div class="card" style="margin-top:12px"><div class="toolbar acct-chart-period"><div class="seg">${['D','W','M','Y'].map(k=>`<button class="${mode===k?'on':''}" data-act="acct-chart" data-k="${k}">${names[k]}</button>`).join('')}</div></div>
   ${trendInspector(W,offset+nwH,L,R,T,B,g,'收支與淨資產走勢',tips,[...bars.series,...assets.series],{centered:true,showNet:false,pressOnly:true})}</div>`;   // 底部「期間・支／收」與上方現金流重複，已移除
 }
 function pageInst(id){
