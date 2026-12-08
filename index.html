@@ -1190,18 +1190,18 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 #main .cash-net .home-cash-net{font-size:clamp(24px,7vw,32px)}
 #main .home-cash~.card{margin-top:4px}
 .pbar{height:4px;margin:6px 0 2px;border:0}
-.li.pjb{flex-wrap:wrap;row-gap:0}.li.pjb>.pbar{flex:0 0 100%;order:9;margin:2px 0 2px}.li small.num{white-space:nowrap}
+.li.pjb{flex-wrap:wrap;row-gap:0}.li.pjb>.pbar{flex:0 0 100%;order:9;margin:2px 0 2px}.li small.num{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.li.pjr{align-items:flex-start}.li.pjr>.r{flex:none;line-height:1.3;margin-left:auto}.li.pjr>.grow>div:first-child{line-height:1.3}.li.pjr>.chev,.li.pjr>.proj-h{margin-top:2px}
 /* v5.0.50 帳戶頁：圖高約 3 cm，圖下一行小字（月份／支出／收入）＋右下角期間小按鈕 */
 .acct-chart-period{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
-.acct-cash-line{display:flex;align-items:baseline;gap:12px;min-width:0;font-size:var(--fs-xs)}.acct-cash-line .tag,.acct-cash-line span{color:var(--muted,#6E7178)}.acct-cash-line b{font-weight:500}
-.acct-period-btn{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 12px;border:0;border-radius:var(--r-md,12px);background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-size:var(--fs-xs);font-weight:500;white-space:nowrap}
+.acct-cash-line{display:flex;align-items:baseline;gap:12px;min-width:0;font-size:var(--fs-xs)}.acct-cash-line .tag,.acct-cash-line span{color:var(--muted)}.acct-cash-line b{font-weight:500}
+.acct-period-btn{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 12px;border:0;border-radius:var(--r-md);background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-size:var(--fs-xs);font-weight:500;white-space:nowrap}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.51';
+window.APP_VER='v5.0.52';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2824,7 +2824,7 @@ function projBudgetInfo(sp,bud){if(!(bud>0))return null;const pct=Math.max(0,sp)
 function pageProjects(){
   const stat=new Map();for(const r of D.live){if(!r.p)continue;const o=stat.get(r.p)||{n:r.p,c:0,sp:0,first:r.dt,last:r.dt};o.c++;o.sp+=spendOf(r)*rateOf(curOf(r));if(r.dt<o.first)o.first=r.dt;if(r.dt>o.last)o.last=r.dt;stat.set(r.p,o)}
   const arr=[...stat.values()].sort((a,b)=>a.last<b.last?1:-1);const done={};arr.forEach(o=>{const d=projDoneAt(o.n);if(d)done[o.n]=d});
-  const li=(o,drag)=>`<div class="li${(S.settings.projBudget||{})[o.n]>0?' pjb':''}" role="button" tabindex="0" data-act="push" data-p="project" data-id="${esc(o.n)}"${drag?` data-n="${esc(o.n)}"`:''}>${drag?`<span class="proj-h" aria-label="拖曳排序">≡</span>`:''}<div class="grow"><div>${esc(o.n)}${done[o.n]?'<span class="pill">已完成</span>':''}</div><small class="num">${ymd2(o.first)} – ${ymd2(o.last)} · ${o.c} 筆</small></div><div class="r"><div class="num neg">${money(o.sp)}</div>${(()=>{const bud=(S.settings.projBudget||{})[o.n];return bud>0?`<small class="num">${fmt(Math.round(o.sp))} / ${fmt(bud)}</small>`:''})()}</div><span class="chev">${IC.chev}</span>${(()=>{const bud=(S.settings.projBudget||{})[o.n],bi=projBudgetInfo(o.sp,bud);return bi?`<div class="bar pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(bi.pct)}" aria-label="預算使用率"><i class="${bi.cls}" style="width:${bi.pct}%"></i></div>`:''})()}</div>`;
+  const li=(o,drag)=>`<div class="li pjr${(S.settings.projBudget||{})[o.n]>0?' pjb':''}" role="button" tabindex="0" data-act="push" data-p="project" data-id="${esc(o.n)}"${drag?` data-n="${esc(o.n)}"`:''}>${drag?`<span class="proj-h" aria-label="拖曳排序">≡</span>`:''}<div class="grow"><div>${esc(o.n)}${done[o.n]?'<span class="pill">已完成</span>':''}</div><small class="num">${ymd2(o.first)} – ${ymd2(o.last)}</small></div><div class="r"><div class="num neg">${money(Math.round(o.sp))}</div>${(()=>{const bud=(S.settings.projBudget||{})[o.n];return bud>0?`<small class="num">${fmt(Math.round(o.sp))} / ${fmt(bud)}</small>`:''})()}</div><span class="chev">${IC.chev}</span>${(()=>{const bud=(S.settings.projBudget||{})[o.n],bi=projBudgetInfo(o.sp,bud);return bi?`<div class="bar pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(bi.pct)}" aria-label="預算使用率"><i class="${bi.cls}" style="width:${bi.pct}%"></i></div>`:''})()}</div>`;
   let act=arr.filter(o=>!done[o.n]);const fin=arr.filter(o=>done[o.n]).sort((a,b)=>(done[a.n]<done[b.n]?1:-1));const op=S.projDoneOpen;
   const ord=S.settings.projOrder||[];act=act.map((o,i)=>({o,i})).sort((a,b)=>{const ia=ord.indexOf(a.o.n),ib=ord.indexOf(b.o.n);if(ia<0&&ib<0)return a.i-b.i;if(ia<0)return 1;if(ib<0)return-1;return ia-ib}).map(x=>x.o);
   const sum=xs=>money(Math.round(xs.reduce((t,o)=>t+o.sp,0)));
