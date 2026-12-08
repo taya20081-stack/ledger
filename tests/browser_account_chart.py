@@ -32,20 +32,20 @@ def check(browser, width, source, variant, output):
             metrics=chart.evaluate("""w=>{
               const svg=w.querySelector('svg'),plot=svg.querySelector('.acct-plot');
               const x=e=>+e.getAttribute('x'), center=e=>+e.getAttribute('cx');
-              const be=[...plot.querySelectorAll('rect.be')], bi=[...plot.querySelectorAll('rect.bi')], pts=[...plot.querySelectorAll('circle.md')];
+              const be=[...plot.querySelectorAll('rect.be')], bi=[...plot.querySelectorAll('rect.bi')], pts=plot.querySelector('path.ln.nw').getAttribute('d').match(/[\\d.]+(?=,)/g).map(Number);
               const box=e=>e.getBoundingClientRect(), ml=JSON.parse(w.dataset.ml);
               const dates=[...plot.querySelectorAll('text[text-anchor="middle"]')];
               const axes=[...plot.querySelectorAll('text.axs')].map(t=>t.textContent.trim());
               const leg=plot.querySelector('.acct-legend text');
-              return {aligned:be.every((el,i)=>Math.abs((x(el)+ +el.getAttribute('width')+x(bi[i]))/2-center(pts[i]))<.01),
-                single:svg.querySelectorAll('.acct-plot').length===1&&plot.querySelectorAll('.acct-nw-fill').length===1,
+              return {aligned:be.every((el,i)=>Math.abs((x(el)+ +el.getAttribute('width')+x(bi[i]))/2-pts[i])<.06),
+                noDots:plot.querySelectorAll('circle.md').length===0,single:svg.querySelectorAll('.acct-plot').length===1&&plot.querySelectorAll('.acct-nw-fill').length===1,
                 rightAxis:plot.querySelectorAll('.acct-nw-ax').length>=3,
                 integers:axes.every(t=>!/\\.\\d/.test(t)),
                 dates:dates.length>0&&true,
                 legend:!!leg&&leg.textContent.includes('支出')&&leg.textContent.includes('收入')&&leg.textContent.includes('淨資產')&&box(leg).left>=box(svg).left&&box(leg).right<=box(svg).right,
                 overflow:document.documentElement.scrollWidth>innerWidth};
             }""")
-            assert metrics['aligned'] and metrics['single'] and not metrics['overflow'], (width,mode,metrics)
+            assert metrics['aligned'] and metrics['single'] and metrics['noDots'] and not metrics['overflow'], (width,mode,metrics)
             if variant=='after':
                 assert metrics['legend'] and metrics['rightAxis'] and metrics['integers'], (width,mode,metrics)
             if mode=='W':
@@ -54,7 +54,7 @@ def check(browser, width, source, variant, output):
                     page.evaluate('window.scrollTo(0,0)')
                     page.screenshot(path=output/f'{width}-{variant}.png',animations='disabled')
                 if variant=='after':
-                    point=chart.locator('.acct-plot circle.md').nth(4)
+                    point=chart.locator('.acct-plot rect.be').nth(4)
                     point.scroll_into_view_if_needed()
                     box=point.bounding_box()
                     page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)

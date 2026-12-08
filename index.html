@@ -2724,8 +2724,7 @@ function acctComboPlot(labels,exp,inc,nw,W,H,L,R,T,B){
   g+=`<defs><linearGradient id="acct-nw-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--nw)" stop-opacity=".28"/><stop offset="1" stop-color="var(--nw)" stop-opacity="0"/></linearGradient></defs><path class="acct-nw-fill" d="M${cxs[0].toFixed(1)},${yb(0)} L${pts.join(' L')} L${cxs[n-1].toFixed(1)},${yb(0)} Z" fill="url(#acct-nw-grad)"/>`;
   labels.forEach((lb,i)=>{const cx=cxs[i];
     g+=`<rect class="be" x="${cx-bw-.5}" y="${yb(exp[i])}" width="${bw}" height="${Math.max(0,yb(0)-yb(exp[i]))}" rx="1.5"><title>${esc(lb)} 支出 ${fmt(exp[i])}</title></rect><rect class="bi" x="${cx+.5}" y="${yb(inc[i])}" width="${bw}" height="${Math.max(0,yb(0)-yb(inc[i]))}" rx="1.5"><title>${esc(lb)} 收入 ${fmt(inc[i])}</title></rect>`});
-  g+=`<path class="ln nw" d="M${pts.join(' L')}"/>`;nw.forEach((v,i)=>{g+=`<circle class="md nw" cx="${cxs[i]}" cy="${yn(v)}" r="${i===n-1?4:2.2}"><title>${esc(labels[i])} 淨資產 ${fmt(v)}</title></circle>`});
-  g+=acctXLabels(labels,L,R,W,H-5);
+  g+=`<path class="ln nw" d="M${pts.join(' L')}"/>`;g+=acctXLabels(labels,L,R,W,H-5);
   return {markup:g,series:[
     {n:'支出',c:'se',v:exp,y:exp.map(yb),dx:-(bw+1)/2},
     {n:'收入',c:'si',v:inc,y:inc.map(yb),dx:(bw+1)/2},
