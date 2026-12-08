@@ -66,7 +66,7 @@ function fixture(storage = {kv: new Map()}) {
     section('const INBOX_SOURCES=', 'function inboxSharedStatus()'),
     'let inboxBusy=Promise.resolve();',
     section('const inboxAwaitingCloud=', 'function processInbox(docs)'),
-    section('function processInbox(docs)', "ACT['copy-uid']")
+    section('function inboxReceivePending(', "ACT['copy-uid']")
   ].join('\n'), context);
   return {context, S, D, Cloud, DB, rec, get kv() {return storage.kv},
     run(code) {return vm.runInContext(code, context)}};
@@ -247,7 +247,8 @@ test('本機已寫入但雲端確認中斷，重開時保留指令供核對', as
   await process(reopened, doc);
   assert.equal(doc.ref.deletes, 0);
   assert.equal(reopened.Cloud.writes.length, 0);
-  assert.match(reopened.Cloud.inboxErr, /已被領取或待核對/);
+  assert.equal(reopened.Cloud.inboxErr, undefined);
+  assert.equal(doc.data()._ledgerInbox.state,'processing');
 });
 
 test('雙裝置使用同一個 Firestore 指令，只有領取成功的裝置寫入', async () => {
@@ -278,6 +279,7 @@ test('Firestore 不允許領取時，沒有任何本機寫入', async () => {
   assert.equal(f.Cloud.writes.length,0);
   assert.equal(doc.ref.deletes,0);
   assert.match(f.Cloud.inboxErr,/Firestore 規則/);
+  assert.equal(f.Cloud.inboxWriteDenied,doc.ref.id);
 });
 
 
@@ -1813,4 +1815,104 @@ test('已判定無效的收件匣指令保留原件，不再進入認領交易',
   assert.equal(invalid.data()._ledgerInbox,marker);
   assert.equal(invalid.ref.deletes,0);
   assert.equal(f.S.recs.length,0);
+});
+
+test('同步中的本機帳本不會把正常的編輯指令標為無效', async () => {
+  const f=fixture();
+  const doc=command({kind:'edit',n:'測試記錄',dt:'2026-01-01',amt:12});
+  const row={id:'r1',n:'測試記錄',dt:'2026-01-01',tm:'10:00',a:'cash',t:'支出',m:-10};
+  f.Cloud.localReadError=true;
+  await process(f,doc);
+  assert.equal(doc.data()._ledgerInbox,undefined);
+  f.Cloud.localReadError=false;
+  f.Cloud.localReceiveBusy=true;
+  await process(f,doc);
+  assert.equal(doc.data()._ledgerInbox,undefined);
+  f.Cloud.localReceiveBusy=false;
+  f.S.recs=[row];f.S.byId.set(row.id,row);f.context.D.live=[row];
+  await process(f,doc);
+  assert.equal(f.rec.get(row.id).m,-12);
+  assert.equal(f.Cloud.writes.length,1);
+});
+
+test('歷史驗證拒絕、領取競爭和暫時離線不再冒充同步故障', () => {
+  const issue=vm.runInNewContext(section('function inboxNotificationIssues(', 'function refreshInboxUI(')+';inboxNotificationIssues');
+  const base={state:'ok',online:false,inboxConnectionError:true,inboxErr:'暫時離線',
+    inboxInvalid:Array.from({length:35},()=>({_ledgerInbox:{state:'invalid'}})),
+    inboxSplits:[{_ledgerInbox:{state:'review'}}],label:()=> '測試雲端故障'};
+  assert.equal(issue(base),'');
+  assert.equal(issue({...base,state:'error'}),'雲端同步：測試雲端故障');
+  assert.match(issue({...base,inboxReadDenied:true}),/權限不足/);
+  assert.match(issue({...base,inboxWriteDenied:'test-command'}),/權限不足/);
+  assert.match(issue({...base,inboxStorageBlocked:true}),/裝置儲存無法使用/);
+});
+
+function simulateReceive(f){
+  f.context.refreshCloudUI=()=>{};
+  let ready,release;
+  const started=new Promise(r=>ready=r);
+  const held=new Promise(r=>release=r);
+  f.context.applyRemoteRecs=async (rows,_,current)=>{
+    ready();await held;
+    if(!current())return 0;
+    await f.DB.putRecs(rows);
+    for(const row of rows)f.S.byId.set(row.id,row);
+    f.S.recs=[...f.S.byId.values()];f.context.recompute();
+    return rows.length;
+  };
+  f.run('Object.assign(Cloud, {'+section('  queueIncomingRows(rows){','  listenMonths(onErr){')+'})');
+  f.context.incoming={id:'r1',n:'測試記錄',dt:'2026-01-01',tm:'10:00',a:'cash',t:'支出',m:-10,u:10};
+  return {started,release,run:()=>f.run('Cloud.queueIncomingRows([incoming])')};
+}
+
+test('認領途中開始接收別台裝置的記錄，持同一權杖等候，不把合法修改誤判無效',async()=>{
+  const f=fixture(),doc=command({kind:'edit',n:'測試記錄',dt:'2026-01-01',amt:12});
+  const tx=doc.db.runTransaction.bind(doc.db);
+  let claimed,releaseClaim;
+  const claimCommitted=new Promise(r=>claimed=r),holdClaim=new Promise(r=>releaseClaim=r);
+  let calls=0;
+  doc.db.runTransaction=async callback=>{
+    const first=++calls===1;
+    const result=await tx(callback);
+    if(first){claimed();await holdClaim}
+    return result;
+  };
+  const receiving=simulateReceive(f);
+  const editing=process(f,doc);
+  await claimCommitted;
+  const token=doc.data()._ledgerInbox.token;
+  const receivingDone=receiving.run();
+  await receiving.started;
+  releaseClaim();
+  await new Promise(r=>setImmediate(r));
+  assert.equal(doc.data()._ledgerInbox.state,'processing');
+  assert.equal(doc.data()._ledgerInbox.token,token);
+  assert.equal(f.Cloud.writes.length,0);
+  assert.equal(typeof f.Cloud.inboxReceiveReady,'function','仍在等這批資料存妥');
+  receiving.release();
+  await receivingDone;
+  await editing;
+  assert.equal(f.rec.get('r1').m,-12);
+  assert.equal(f.Cloud.writes.length,1);
+  assert.equal(calls,2,'只認領一次，另一次只提交完成標記');
+  await process(f,doc);
+  assert.equal(f.Cloud.writes.length,1);
+});
+
+test('接收前延後的指令在整批存妥立即恢復，不用等定期查詢',async()=>{
+  const f=fixture(),doc=command({kind:'edit',n:'測試記錄',dt:'2026-01-01',amt:12});
+  const receiving=simulateReceive(f);
+  let calls=0;
+  f.Cloud.pollInbox=()=>{calls++;f.run('processInbox([doc])')};
+  const receivingDone=receiving.run();
+  await receiving.started;
+  await process(f,doc);
+  assert.equal(doc.data()._ledgerInbox,undefined);
+  assert.equal(calls,0);
+  receiving.release();
+  await receivingDone;
+  await f.run('inboxBusy');
+  assert.equal(calls,1);
+  assert.equal(f.rec.get('r1').m,-12);
+  assert.equal(f.Cloud.writes.length,1);
 });
