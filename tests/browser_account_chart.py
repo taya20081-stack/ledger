@@ -28,7 +28,7 @@ def check(browser, width, source, variant, output):
         a=Ledger(page);a.view('accts')
         chart=page.locator('.acct-trend')
         for mode in 'DWMY':
-            a.tap(f'.acct-chart-period [data-k="{mode}"]')
+            a.tap('.acct-period-btn');a.tap(f'#sheet [data-k="{mode}"]')
             metrics=chart.evaluate("""w=>{
               const svg=w.querySelector('svg'),plot=svg.querySelector('.acct-plot');
               const x=e=>+e.getAttribute('x'), center=e=>+e.getAttribute('cx');

@@ -1191,6 +1191,10 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 #main .home-cash~.card{margin-top:4px}
 .pbar{height:4px;margin:6px 0 2px;border:0}
 .li.pjb{flex-wrap:wrap;row-gap:0}.li.pjb>.pbar{flex:0 0 100%;order:9;margin:2px 0 2px}.li small.num{white-space:nowrap}
+/* v5.0.50 帳戶頁：圖高約 3 cm，圖下一行小字（月份／支出／收入）＋右下角期間小按鈕 */
+.acct-chart-period{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.acct-cash-line{display:flex;align-items:baseline;gap:12px;min-width:0;font-size:var(--fs-xs)}.acct-cash-line .tag,.acct-cash-line span{color:var(--muted,#6E7178)}.acct-cash-line b{font-weight:500}
+.acct-period-btn{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 12px;border:0;border-radius:var(--r-md,12px);background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-size:var(--fs-xs);font-weight:500;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -2726,27 +2730,17 @@ function acctComboPlot(labels,exp,inc,nw,W,H,L,R,T,B){
     {n:'支出',c:'se',v:exp,y:exp.map(yb),dx:-(bw+1)/2},
     {n:'收入',c:'si',v:inc,y:inc.map(yb),dx:(bw+1)/2},
     {n:'淨資產',c:'nw',v:nw,y:nw.map(yn)}]}}
-/* 帳戶頁首屏剛好放下淨資產、現金流與圖表，帳戶列表往下滑才出現（使用者 2026-12-06 要求） */
-function acctChartFit(){
-  if(S.view!=='accts'||S.stack.length)return;const card=$('#main .acct-chart-period')?.closest('.card'),bar=$('.tabbar'),svg=card?.querySelector('svg');if(!card||!bar||!svg)return;
-  const key=innerHeight+'x'+innerWidth;if(S._acctFit?.k===key)return;
-  const vb=svg.viewBox.baseVal,r=vb&&vb.width?svg.getBoundingClientRect().width/vb.width:1;
-  const top=card.getBoundingClientRect().top+window.scrollY;const room=bar.getBoundingClientRect().top-(top+card.offsetHeight)-4;   // 以頁面頂端計算，不受捲動位置影響
-  const prev=S._acctFit&&S._acctFit.h===innerHeight&&S._acctFit.w===innerWidth?S._acctFit.x:0;
-  const x=Math.max(0,Math.min(400,Math.round(prev+room/r)));
-  S._acctFit={h:innerHeight,w:innerWidth,x,k:key};if(Math.abs(x-prev)>2)render(true)}
 function acctChartHTML(){
   const mode=S.acctMode||'M',td=TODAY();const bks=trendBuckets(mode,td);const ts=sumBuckets(bks);
   const nw=acctNwSeries(bks,td,S.accts,D.live,rateOf,curOf,val);
   const names={D:'按日',W:'按週',M:'按月',Y:'按年'};const tips=bks.map(bucketTip),labels=bks.map(b=>b.short);
-  const fit=S._acctFit&&S._acctFit.h===innerHeight&&S._acctFit.w===innerWidth?S._acctFit.x:0;   // 依手機高度放大，讓摘要＋圖表剛好撐滿首屏
-  const W=340,L=44,R=46,T=30,B=22,H=Math.round(259+fit);
-  requestAnimationFrame(acctChartFit);
+  const W=340,L=44,R=46,T=22,B=20,H=113;   // 高度約 3 cm（113 CSS px），使用者 2026-12-08 要求；不再撐滿首屏
   const plot=acctComboPlot(labels,ts.map(x=>x.exp),ts.map(x=>x.inc),nw,W,H,L,R,T,B);
   const key=(label,color)=>`<tspan fill="var(--${color})" aria-hidden="true">━</tspan> ${label}`;
-  const g=`<g class="acct-plot">${plot.markup}<g class="acct-legend"><text class="axs" x="${W-R}" y="17" text-anchor="end">${key('支出','exp')}　${key('收入','inc')}　${key('淨資產','nw')}</text></g></g>`;
-  return`<div class="card" style="margin-top:12px"><div class="toolbar acct-chart-period"><div class="seg">${['D','W','M','Y'].map(k=>`<button class="${mode===k?'on':''}" data-act="acct-chart" data-k="${k}">${names[k]}</button>`).join('')}</div></div>
-  ${trendInspector(W,H,L,R,T,B,g,'收支與淨資產走勢',tips,plot.series,{centered:true,showNet:false,pressOnly:true})}</div>`;
+  const g=`<g class="acct-plot">${plot.markup}<g class="acct-legend"><text class="axs" x="${W-R}" y="12" text-anchor="end">${key('支出','exp')}　${key('收入','inc')}　${key('淨資產','nw')}</text></g></g>`;
+  return`<div class="card acct-card" style="margin-top:12px">
+  ${trendInspector(W,H,L,R,T,B,g,'收支與淨資產走勢',tips,plot.series,{centered:true,showNet:false,pressOnly:true})}
+  <div class="acct-chart-period">${monthCashCard(mode)}<button class="acct-period-btn" data-act="acct-period" aria-haspopup="dialog">${IC.cal||''}${names[mode]}<span aria-hidden="true">⌄</span></button></div></div>`;
 }
 function pageInst(id){
   const r=S.rules.find(x=>x.id===id&&x.fq==='I');if(!r)return{back:1,head:'<h1>分期付款</h1>',body:'<div class="empty">找不到這筆分期</div>'};
@@ -2778,8 +2772,7 @@ function pageAccts(){
     groups+=`<div class="grp"><div class="grph"><span>${g}</span>${as.length>1?`<span class="num">${money(tot)}</span>`:''}</div><div class="list">${as.map(a=>{const b=acctBal(a);const cc=a.grp==='信用卡'?cardCycle(a):null;
       return`<button class="li account-list-row" data-act="push" data-p="acct" data-id="${a.id}"><span class="account-list-icon" aria-hidden="true">${accountIcon(a,true)}</span><div class="grow"><div>${esc(a.name)}${a.arch?'<span class="pill">已封存</span>':''}</div>${cc?`<small>本期 ${money(cc.cyc)} · ${cc.due?'繳款日 '+cc.due.slice(5).replace('-','/'):'結帳日 '+a.stmt+' 日'}</small>`:a.cur!=='TWD'?`<small>${a.cur} · 1 = ${S.rates.r[a.cur]||'?'} TWD</small>`:''}</div><div class="r"><div class="num ${b<0?'neg':''}">${money(b,a.cur)}</div>${a.cur!=='TWD'?`<small class="num">≈ ${money(Math.round(b*rateOf(a.cur)))}</small>`:''}</div><span class="chev">${IC.chev}</span></button>`}).join('')}</div></div>`}
   return{head:`<h1>帳戶</h1><button class="ibtn" data-act="acct-new" aria-label="新增帳戶">${IC.plus}</button>`,
-    body:`<div class="sum nw-sum"><div class="nw-main"><div class="lbl">淨資產（TWD）</div><div class="huge num">${fmt(asset+debt)}</div></div><div class="cash-io nw-side"><div><span class="lbl">資產</span><strong class="num">${fmt(asset)}</strong></div><div><span class="lbl">負債</span><strong class="num neg">${fmt(debt)}</strong></div></div></div>${monthCashCard(S.acctMode||'M')}
-    ${acctChartHTML()}
+    body:`<div class="sum nw-sum"><div class="nw-main"><div class="lbl">淨資產（TWD）</div><div class="huge num">${fmt(asset+debt)}</div></div><div class="cash-io nw-side"><div><span class="lbl">資產</span><strong class="num">${fmt(asset)}</strong></div><div><span class="lbl">負債</span><strong class="num neg">${fmt(debt)}</strong></div></div></div>${acctChartHTML()}
     ${groups||'<div class="empty">尚未建立帳戶</div>'}
     <div class="toolbar mt acct-tools"><div class="chips"><button class="chip${S.settings.hideZero?' on':''}" data-act="toggle-set" data-k="hideZero">隱藏零餘額帳戶</button><button class="chip${S.settings.showArch?' on':''}" data-act="toggle-set" data-k="showArch">顯示已封存</button><button class="chip" data-act="acct-sort">排序</button></div><button class="btn sm" data-act="add" data-kind="tr">轉帳</button></div>`};
 }
@@ -3741,7 +3734,8 @@ const ACT={
   },
   month:el=>{S.month=shiftYM(S.month,+el.dataset.d);render();window.scrollTo(0,0)},
   'home-more':()=>{S.homeLimit[S.month]=(S.homeLimit[S.month]||400)+400;render(true)},
-  'acct-chart':el=>{S.acctMode=el.dataset.k;render(true)},
+  'acct-chart':el=>{S.acctMode=el.dataset.k;closeSheet(true);render(true)},
+  'acct-period':()=>openSheet('統計區間',`<div class="stack">${[['D','按日'],['W','按週'],['M','按月'],['Y','按年']].map(([k,n])=>`<button class="btn${(S.acctMode||'M')===k?' pri':''}" data-act="acct-chart" data-k="${k}">${n}</button>`).join('')}</div>`),
   'acct-more':()=>{S.acctLimit+=500;render(true)},
   'acct-toggle-future':()=>{
     const view=S.stack.at(-1);if(view?.p!=='acct')return;
@@ -6568,17 +6562,12 @@ function pendHTML(){const td=TODAY();const ps=(S.settings.pend||[]).slice().sort
     return`<div class="note${late?' alert':''}" style="flex-wrap:wrap"><div class="grow"><b>${esc(f.n||f.s||f.c||'')}</b><span class="pill">${esc(x.label||'待確認')}</span><br><small class="num"><span${f.kind==='tr'?' class="transfer-tone"':''}>${money(v,f.cu||a?.cur)}</span> · ${esc(a?.name||'')}${x.due?' · '+(late?'已到期 ':'預計 ')+x.due.replace(/-/g,'/'):''}</small></div><div class="btns" style="width:100%;margin-top:6px"><button class="btn sm pri" data-act="pend-post" data-id="${x.id}" data-today="1">今天入帳</button>${x.due&&x.due!==td?`<button class="btn sm" data-act="pend-post" data-id="${x.id}">依 ${x.due.slice(5).replace('-','/')} 入帳</button>`:''}<button class="btn sm danger" data-act="pend-del" data-id="${x.id}">刪除</button></div></div>`}).join('')}
 function notifCount(){const h=reminders();const td=TODAY();return(h.match(/class="note/g)||[]).length+(S.settings.pend||[]).filter(x=>!x.due||x.due<=td).length}
 function monthCashCard(mode){
-  // 帳戶頁現金流：跟著下方「按日／週／月／年」切換，統計當期（到今天為止）的收入、支出與結餘；使用者要求不放折線圖
+  // 帳戶頁圖下一行小字：當期（到今天為止）月份／支出／收入，跟著右側「按日／週／月／年」切換
   const td=TODAY();mode=['D','W','M','Y'].includes(mode)?mode:'M';const pr=periodRange(mode,td);const end=pr.to<td?pr.to:td;
   let exp=0,inc=0;
   for(const r of D.live){if(r.dt<pr.from||r.dt>end||excluded(r))continue;const rate=rateOf(curOf(r));exp+=spendOf(r)*rate;inc+=incomeOf(r)*rate}
-  const name={D:'今日',W:'本週',M:'本月',Y:'今年'}[mode];
-  const tag=mode==='D'?td.slice(5).replace('-','/'):mode==='W'?pr.from.slice(5).replace('-','/')+'–'+pr.to.slice(5).replace('-','/'):mode==='M'?(+td.slice(5,7))+' 月':td.slice(0,4)+' 年';
-  return `<section class="home-cash sum" aria-label="${name}現金流">
-    <div class="home-cash-head"><b>${name}現金流</b><span>${tag}</span></div>
-    <div class="cash-row"><div class="cash-io"><div><span class="lbl">收入</span><strong class="num">${fmt(Math.round(inc))}</strong></div><div><span class="lbl">支出</span><strong class="num">${fmt(Math.round(exp))}</strong></div></div>
-    <div class="cash-net"><div class="lbl">${name}結餘</div><div class="home-cash-net num"><small>NT$</small> ${fmt(Math.round(inc)-Math.round(exp))}</div></div></div>
-  </section>`;
+  const tag=mode==='D'?td.slice(5).replace('-','/'):mode==='W'?pr.from.slice(5).replace('-','/')+'–'+pr.to.slice(5).replace('-','/'):mode==='M'?td.slice(0,4)+' '+(+td.slice(5,7))+' 月':td.slice(0,4)+' 年';
+  return `<div class="acct-cash-line" aria-label="當期現金流"><span class="tag">${tag}</span><span>支 <b class="neg num">${fmt(Math.round(exp))}</b></span><span>收 <b class="pos num">${fmt(Math.round(inc))}</b></span></div>`;
 }
 function pageHome(){
   if(!S.accts.length&&!D.live.length)return pageWelcome();
