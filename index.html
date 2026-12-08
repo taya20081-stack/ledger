@@ -1176,9 +1176,6 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 .bc-foot{flex:none;display:flex;flex-wrap:wrap;gap:4px 20px;padding-top:8px;font-size:var(--fs-sm);color:var(--muted)}
 .bc-foot b{font-weight:500}
 /* 帳戶頁收攏：淨資產與現金流各壓成一列，打開就看得到整個圖表 */
-.nw-sum{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding-block:8px 12px}
-.nw-sum .huge{margin:2px 0 0;line-height:1.1}
-.nw-side{text-align:right}.nw-side>div{justify-content:flex-end}
 #main .home-cash{padding-block:10px 12px;margin-bottom:0}
 #main .home-cash-head{margin-bottom:2px}
 #main .home-cash .cash-row{margin-top:0}
@@ -1222,7 +1219,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.58';
+window.APP_VER='v5.0.59';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2786,15 +2783,13 @@ function orderedAccounts(group){
   return S.accts.filter(a=>(a.grp||'其他')===group).sort((a,b)=>(a.order||0)-(b.order||0));
 }
 function pageAccts(){
-  let asset=0,debt=0;
-  for(const a of S.accts){if(a.arch)continue;const v=acctBal(a)*rateOf(a.cur);if(v>=0)asset+=v;else debt+=v}asset=Math.round(asset);debt=Math.round(debt);
   let groups='';
   for(const g of accountGroups()){const as=orderedAccounts(g).filter(a=>(S.settings.showArch||!a.arch)&&!(S.settings.hideZero&&Math.abs(acctBal(a))<0.005));if(!as.length)continue;
     const tot=Math.round(as.reduce((s,a)=>s+acctBal(a)*rateOf(a.cur),0));
     groups+=`<div class="grp"><div class="grph"><span>${g}</span>${as.length>1?`<span class="num">${money(tot)}</span>`:''}</div><div class="list">${as.map(a=>{const b=acctBal(a);const cc=a.grp==='信用卡'?cardCycle(a):null;
       return`<button class="li account-list-row" data-act="push" data-p="acct" data-id="${a.id}"><span class="account-list-icon" aria-hidden="true">${accountIcon(a,true)}</span><div class="grow"><div>${esc(a.name)}${a.arch?'<span class="pill">已封存</span>':''}</div>${cc?`<small>本期 ${money(cc.cyc)} · ${cc.due?'繳款日 '+cc.due.slice(5).replace('-','/'):'結帳日 '+a.stmt+' 日'}</small>`:a.cur!=='TWD'?`<small>${a.cur} · 1 = ${S.rates.r[a.cur]||'?'} TWD</small>`:''}</div><div class="r"><div class="num ${b<0?'neg':''}">${money(b,a.cur)}</div>${a.cur!=='TWD'?`<small class="num">≈ ${money(Math.round(b*rateOf(a.cur)))}</small>`:''}</div><span class="chev">${IC.chev}</span></button>`}).join('')}</div></div>`}
   return{head:`<h1>帳戶</h1><button class="ibtn" data-act="acct-new" aria-label="新增帳戶">${IC.plus}</button>`,
-    body:`<div class="sum nw-sum"><div class="nw-main"><div class="lbl">淨資產（TWD）</div><div class="huge num">${fmt(asset+debt)}</div></div><div class="cash-io nw-side"><div><span class="lbl">資產</span><strong class="num">${fmt(asset)}</strong></div><div><span class="lbl">負債</span><strong class="num neg">${fmt(debt)}</strong></div></div></div>${acctChartHTML()}
+    body:`${acctChartHTML()}
     ${groups||'<div class="empty">尚未建立帳戶</div>'}
     <div class="toolbar mt acct-tools"><div class="chips"><button class="chip${S.settings.hideZero?' on':''}" data-act="toggle-set" data-k="hideZero">隱藏零餘額帳戶</button><button class="chip${S.settings.showArch?' on':''}" data-act="toggle-set" data-k="showArch">顯示已封存</button><button class="chip" data-act="acct-sort">排序</button></div><button class="btn sm" data-act="add" data-kind="tr">轉帳</button></div>`};
 }
