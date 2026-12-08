@@ -1211,13 +1211,18 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 .tbl.cmp .tr{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}
 .tbl.cmp .tr>span:first-child .sbar{margin-top:5px}
 .tbl.cmp .cmp-total{font-weight:650;border-bottom:0}
+/* v5.0.56 報表列：分類／帳戶／商家／專案各自換行不重疊，文字與圖示間距加大 */
+.row .s.record-meta-pairs{display:flex;flex-wrap:wrap;gap:2px 12px;white-space:normal;overflow:visible;text-overflow:clip;min-width:0;line-height:1.4}
+.row .s.record-meta-pairs>span{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;grid-column:auto}
+.row:has(.record-meta-pairs){grid-template-columns:48px minmax(0,1fr) auto;column-gap:14px;padding-inline:4px;align-items:center}
+.row:has(.record-meta-pairs) .t{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.57';
+window.APP_VER='v5.0.58';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -6027,7 +6032,7 @@ function statOverviewBody(R,mode){
     return list.length?`<div class="card"><h3>${kind} TOP 3<small>大額記錄</small></h3>${list.map(r=>rowHTML(r,'stats')).join('')}</div>`:''};
   const shops=statRankRows(recs.filter(r=>spendOf(r)).map(r=>({k:r.sh||NONE.shop,v:spendOf(r)*rateOf(curOf(r))})));
   const shopCard=shops.rows.length?`<div class="card"><h3>商家排行<small>支出・前 5 名</small></h3><div class="sov">${statRankList(shops.rows,shops.total,5,'stat-drill')}</div></div>`:'';
-  return statTabFrame('ov',mode,R,'',typeCard+top('支出',spendOf)+top('收入',incomeOf)+shopCard);
+  return statTabFrame('ov',mode,R,'',top('支出',spendOf)+typeCard+shopCard);
 }
 function statRankBody(R,mode){
   const st=S.stat,kind=st.kind==='inc'?'inc':'exp';const fn=kind==='exp'?spendOf:incomeOf;const recs=statScope(R,r=>fn(r)>0);
