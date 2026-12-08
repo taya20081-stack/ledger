@@ -1219,7 +1219,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.60';
+window.APP_VER='v5.0.61';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2738,15 +2738,15 @@ function acctNwSeries(bks,td,accts,recs,rate,cur,valOf,debts){
 function debtItems(rules,accts,rate,groupsOf,get,valOf,occ,amtOf){
   const act=new Map(accts.filter(a=>!a.arch).map(a=>[a.id,a]));const out=[];
   for(const ru of rules){
-    if(ru.fq==='I'){for(const r of groupsOf(ru.id)){if(r.x||!act.has(r.a))continue;const v=-valOf(r);if(v>0)out.push({dt:r.dt,amt:v*rate(act.get(r.a).cur),from:ru.off>0?'':ru.start})}continue}
+    if(ru.fq==='I'){for(const r of groupsOf(ru.id)){if(r.x||!act.has(r.a))continue;const v=-valOf(r);if(v>0)out.push({id:ru.id,dt:r.dt,amt:v*rate(act.get(r.a).cur),from:ru.off>0?'':ru.start})}continue}
     if(!ru.on||!ru.cnt||!ru.fs||ru.fs.kind!=='exp'||!act.has(ru.fs.a))continue;
     const cu=act.get(ru.fs.a).cur;
     for(let k=0;k+(ru.off||0)<ru.cnt&&k<800;k++){const d=occ(ru,k);if(ru.end&&d>ru.end)break;
       let v=0,found=false;for(let i=0;i<20;i++){const r=get(ru.id+'_'+k+'_'+i);if(!r)break;found=true;if(!r.x)v+=-valOf(r)}
       if(!found)v=amtOf(ru,k);
-      if(v>0)out.push({dt:d,amt:v*rate(cu),from:ru.off>0?'':ru.start})}}
+      if(v>0)out.push({id:ru.id,dt:d,amt:v*rate(cu),from:ru.off>0?'':ru.start})}}
   return out}
-function debtAt(items,lim){let t=0;for(const it of items||[])if(it.dt>lim&&(!it.from||it.from<=lim))t+=it.amt;return t}
+function debtAt(items,lim,id){let t=0;for(const it of items||[])if(it.dt>lim&&(!it.from||it.from<=lim)&&(id==null||it.id===id))t+=it.amt;return t}
 
 /* 右軸刻度：與左軸共用同一組水平格線（ng 格），取最小的整數級距讓區間容得下淨資產 */
 function acctNwScale(nw,ng){
@@ -7309,7 +7309,7 @@ function pageRules(){
     const off=r.off||0;const paid0=pr.filter(x=>x.dt<=td).length;const paidN=paid0+off;const fut=gs.filter(x=>x.dt>td);const left=pr.length-paid0;const remain=fut.reduce((s,x)=>s-x.m,0);const next=pr.find(x=>x.dt>td);const per=next?gs.filter(x=>x.dt===next.dt).reduce((s,x)=>s-x.m,0):0;
     return{r,n:r.n||pr.length,paidN,left,remain,next:next?.dt||'',per,end:pr.length?pr[pr.length-1].dt:'',a:D.acct.get(r.a)?.name||''}});
   const act=inst.filter(x=>x.left>0).sort((a,b)=>(a.next<b.next?-1:1)),fin=inst.filter(x=>x.left<=0);
-  const totRemain=Math.round(act.reduce((s,x)=>s+x.remain,0));const totPer=Math.round(act.reduce((s,x)=>s+x.per,0));
+  const totRemain=Math.round(act.reduce((s,x)=>s+x.remain,0));const dItems=debtItemsNow();const owe=Math.round(debtAt(dItems,td));const totPer=Math.round(act.reduce((s,x)=>s+x.per,0));
   const instLi=o=>`<div class="li sch"><div class="grow" data-act="push" data-p="inst" data-id="${o.r.id}" role="button" tabindex="0" style="cursor:pointer"><div>${esc(o.r.name)}${o.left>0?'':'<span class="pill">已繳清</span>'}</div>
     <div class="pbar"><i style="width:${Math.round(o.paidN/Math.max(1,o.n)*100)}%"></i></div>
     <small class="num">已繳 ${o.paidN} / ${o.n} 期${o.left>0?` · 剩 ${o.left} 期 · 剩餘 ${money(Math.round(o.remain))}`:''}</small>
@@ -7320,13 +7320,13 @@ function pageRules(){
   const ruleLi=r=>{const am=ruleAmtTWD(r.fs);const a=D.acct.get(r.fs.a),a2=D.acct.get(r.fs.a2);const k=ruleKind(r.fs);
     return`<div class="li sch"><div class="grow"><div>${esc(rLabel(r)||k)}<span class="pill${k==='轉帳'?' transfer-tone':''}">${k}</span>${r.on?'':'<span class="pill warn">已暫停</span>'}</div>
     <small class="num">${ruleDesc(r)} · <span${k==='轉帳'?' class="transfer-tone"':''}>${money(am.v,am.cur)}</span> · ${esc(a?.name||'')}${k==='轉帳'&&a2?' → '+esc(a2.name):''}</small>
-    <small class="num">${ruleNext(r)?'下次 '+ruleNext(r).replace(/-/g,'/'):(r.on?'已結束':'已暫停')} · 已入帳 ${rulePosted(r)+(r.off||0)} 次${r.cnt?` · 剩 ${Math.max(0,r.cnt-(r.off||0)-rulePosted(r))} 次`:(r.end?'':' · 無限期')}</small></div>
+    <small class="num">${ruleNext(r)?'下次 '+ruleNext(r).replace(/-/g,'/'):(r.on?'已結束':'已暫停')} · 已入帳 ${rulePosted(r)+(r.off||0)} 次${r.cnt?` · 剩 ${Math.max(0,r.cnt-(r.off||0)-rulePosted(r))} 次`:(r.end?'':' · 無限期')}</small>${r.cnt&&k==='支出'&&debtAt(dItems,td,r.id)>0?`<small class="num">尚未繳 ${money(Math.round(debtAt(dItems,td,r.id)))}（已計入淨資產負債）</small>`:''}</div>
     <button class="btn sm" data-act="rule-toggle" data-id="${r.id}">${r.on?'暫停':'啟用'}</button><button class="btn sm danger" data-act="rule-del" data-id="${r.id}">刪除</button></div>`};
   const upRows=up.slice(0,60).map(x=>`<div class="li"><div class="grow"><div>${esc(x.n)}<span class="pill">${x.tag}</span></div><small class="num">${x.dt.slice(5).replace('-','/')} 週${WD[new Date(+x.dt.slice(0,4),+x.dt.slice(5,7)-1,+x.dt.slice(8)).getDay()]}${x.a?' · '+esc(x.a):''}</small></div><div class="r num ${x.k==='支出'?'neg':x.k==='收入'?'pos':x.k==='轉帳'?'transfer-tone':''}">${money(Math.round(x.twd))}</div></div>`).join('');
   return{back:1,head:`<h1>週期與分期</h1>`,body:`
   <div class="sum"><div class="toolbar" style="margin:0"><div class="lbl">未來 ${H} 天預計</div><div class="seg">${[30,60,90].map(d=>`<button class="${H===d?'on':''}" data-act="sched-days" data-d="${d}">${d} 天</button>`).join('')}</div></div>
     <div class="kv mt"><div><div class="lbl">支出</div><div class="v num neg">${money(sum('支出'))}</div></div><div><div class="lbl">收入</div><div class="v num pos">${money(sum('收入'))}</div></div><div><div class="lbl">轉帳</div><div class="v num transfer-tone">${money(sum('轉帳'))}</div></div></div>
-    <div class="hint mt">分期進行中 ${act.length} 筆，尚未繳的總額 <span class="num">${money(totRemain)}</span>${act.length?`，下一期合計約 <span class="num">${money(totPer)}</span>`:''}。</div></div>
+    <div class="hint mt">尚未繳的總額（與淨資產扣的負債相同）<span class="num">${money(owe)}</span>${act.length?`，分期下一期合計約 <span class="num">${money(totPer)}</span>`:''}。</div></div>
   ${pendHTML()?`<div class="stack" style="margin-top:14px">${pendHTML()}</div>`:''}
   <div class="grp"><div class="grph"><span>分期付款 · 進行中（${act.length}）</span><span class="num">剩 ${money(totRemain)}</span></div><div class="list">${act.length?act.map(instLi).join(''):'<div class="empty" style="padding:18px 0">沒有進行中的分期。記帳時把「記帳方式」切到「分期」即可建立。</div>'}</div></div>
   ${fin.length?`<div class="grp"><button class="grph" data-act="sched-fin" style="width:100%;border:0;background:none;cursor:pointer"><span>分期付款 · 已繳清（${fin.length}）</span><span>${S.schedFin?'收合':'展開'}</span></button>${S.schedFin?`<div class="list">${fin.map(instLi).join('')}</div>`:''}</div>`:''}
