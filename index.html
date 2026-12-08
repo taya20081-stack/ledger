@@ -1189,13 +1189,15 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 #main .home-cash .cash-row{margin-top:0}
 #main .cash-net .home-cash-net{font-size:clamp(24px,7vw,32px)}
 #main .home-cash~.card{margin-top:4px}
+.pbar{height:4px;margin:6px 0 2px;border:0}
+.li.pjb{flex-wrap:wrap;row-gap:0}.li.pjb>.pbar{flex:0 0 100%;order:9;margin:2px 0 2px}.li small.num{white-space:nowrap}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.49';
+window.APP_VER='v5.0.50';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1628,7 +1630,7 @@ async function renProj(old,nv){
   await update('tpls');
   const settings={...S.settings};
   let changed=false;
-  for(const k of ['projDone','projOpen']){
+  for(const k of ['projDone','projOpen','projBudget']){
     const m={...(settings[k]||{})};
     if(Object.hasOwn(m,old)){if(!Object.hasOwn(m,nv))m[nv]=m[old];delete m[old];settings[k]=m;changed=true}
   }
@@ -2832,15 +2834,17 @@ function pageBudget(){
 const PROJ_IDLE=90,PROJ_TRIP=14;let _pl=null;   // 名稱以年月開頭的（旅遊類，例如 202610 日本沖繩）14 天沒新記錄就算結束
 function projLast(){const key=D.live.length+'|'+S.recs.length;if(_pl&&_pl.key===key)return _pl.m;const m=new Map();for(const r of D.live){if(!r.p)continue;const l=m.get(r.p);if(!l||r.dt>l)m.set(r.p,r.dt)}_pl={key,m};return m}
 function projDoneAt(name){const d=(S.settings.projDone||{})[name];if(d)return d;if((S.settings.projOpen||{})[name])return'';const l=projLast().get(name);return l&&l<addDays(TODAY(),-(/^(出國\s*)?\d{6}/.test(name)?PROJ_TRIP:PROJ_IDLE))?l:''}
+const ymd2=d=>String(d).slice(2).replace(/-/g,'/');
+function projBudgetInfo(sp,bud){if(!(bud>0))return null;const pct=Math.max(0,sp)/bud*100;return{pct:Math.min(100,Math.round(pct*10)/10),cls:pct>100?'over':pct>=85?'warn':''}}
 function pageProjects(){
   const stat=new Map();for(const r of D.live){if(!r.p)continue;const o=stat.get(r.p)||{n:r.p,c:0,sp:0,first:r.dt,last:r.dt};o.c++;o.sp+=spendOf(r)*rateOf(curOf(r));if(r.dt<o.first)o.first=r.dt;if(r.dt>o.last)o.last=r.dt;stat.set(r.p,o)}
   const arr=[...stat.values()].sort((a,b)=>a.last<b.last?1:-1);const done={};arr.forEach(o=>{const d=projDoneAt(o.n);if(d)done[o.n]=d});
-  const li=(o,drag)=>`<div class="li" role="button" tabindex="0" data-act="push" data-p="project" data-id="${esc(o.n)}"${drag?` data-n="${esc(o.n)}"`:''}>${drag?`<span class="proj-h" aria-label="拖曳排序">≡</span>`:''}<div class="grow"><div>${esc(o.n)}${done[o.n]?'<span class="pill">已完成</span>':''}</div><small class="num">${o.first.replace(/-/g,'/')} – ${o.last.replace(/-/g,'/')} · ${o.c} 筆</small></div><div class="r num neg">${money(o.sp)}</div><span class="chev">${IC.chev}</span></div>`;
+  const li=(o,drag)=>`<div class="li${(S.settings.projBudget||{})[o.n]>0?' pjb':''}" role="button" tabindex="0" data-act="push" data-p="project" data-id="${esc(o.n)}"${drag?` data-n="${esc(o.n)}"`:''}>${drag?`<span class="proj-h" aria-label="拖曳排序">≡</span>`:''}<div class="grow"><div>${esc(o.n)}${done[o.n]?'<span class="pill">已完成</span>':''}</div><small class="num">${ymd2(o.first)} – ${ymd2(o.last)} · ${o.c} 筆</small></div><div class="r"><div class="num neg">${money(o.sp)}</div>${(()=>{const bud=(S.settings.projBudget||{})[o.n];return bud>0?`<small class="num">${fmt(Math.round(o.sp))} / ${fmt(bud)}</small>`:''})()}</div><span class="chev">${IC.chev}</span>${(()=>{const bud=(S.settings.projBudget||{})[o.n],bi=projBudgetInfo(o.sp,bud);return bi?`<div class="bar pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(bi.pct)}" aria-label="預算使用率"><i class="${bi.cls}" style="width:${bi.pct}%"></i></div>`:''})()}</div>`;
   let act=arr.filter(o=>!done[o.n]);const fin=arr.filter(o=>done[o.n]).sort((a,b)=>(done[a.n]<done[b.n]?1:-1));const op=S.projDoneOpen;
   const ord=S.settings.projOrder||[];act=act.map((o,i)=>({o,i})).sort((a,b)=>{const ia=ord.indexOf(a.o.n),ib=ord.indexOf(b.o.n);if(ia<0&&ib<0)return a.i-b.i;if(ia<0)return 1;if(ib<0)return-1;return ia-ib}).map(x=>x.o);
   const sum=xs=>money(Math.round(xs.reduce((t,o)=>t+o.sp,0)));
-  return{back:1,head:`<h1>專案</h1>`,body:arr.length?`<div class="grp" style="margin-top:0"><div class="grph"><span>進行中（${act.length}）</span><span class="num">${sum(act)}</span></div>${act.length?`<div class="list" id="projList">${act.map(o=>li(o,true)).join('')}</div><div class="hint mt">按住 ≡ 拖曳可調整順序</div>`:'<div class="empty" style="padding:16px 0">沒有進行中的專案</div>'}</div>
-  ${fin.length?`<div class="grp"><button class="grph" data-act="proj-done-list" style="width:100%;border:0;background:none;cursor:pointer"><span>已完成（${fin.length}）</span><span>${op?'收合':'展開'}</span></button>${op?`<div class="list">${fin.map(o=>li(o,false)).join('')}</div>`:''}</div>`:''}
+  return{back:1,head:`<h1>專案</h1>`,body:arr.length?`<div class="grp" style="margin-top:0"><button class="grph" data-act="proj-act-list" aria-expanded="${S.projActOff?'false':'true'}" style="width:100%;border:0;background:none;cursor:pointer"><span>${S.projActOff?'＋':'－'} 進行中（${act.length}）</span><span class="num">${sum(act)}</span></button>${S.projActOff?'':act.length?`<div class="list" id="projList">${act.map(o=>li(o,true)).join('')}</div><div class="hint mt">按住 ≡ 拖曳可調整順序</div>`:'<div class="empty" style="padding:16px 0">沒有進行中的專案</div>'}</div>
+  ${fin.length?`<div class="grp"><button class="grph" data-act="proj-done-list" style="width:100%;border:0;background:none;cursor:pointer"><span>${op?'－':'＋'} 已完成（${fin.length}）</span><span class="num">${sum(fin)}</span></button>${op?`<div class="list">${fin.map(o=>li(o,false)).join('')}</div>`:''}</div>`:''}
   <div class="hint mt">超過 ${PROJ_IDLE} 天沒有新記錄的專案會自動移到已完成（名稱以年月開頭的旅遊專案是 ${PROJ_TRIP} 天），再記一筆就會回到進行中；也可以點進專案手動「標記為已完成」或「重新開啟」。已完成的專案不會出現在記帳時的專案建議清單。</div>`:'<div class="empty">還沒有專案。記帳時在「專案」欄填入名稱即可建立。</div>'};
 }
 async function projSaveOrder(order){await saveKV('settings',{...S.settings,projOrder:order,u:Date.now()})}
@@ -2848,7 +2852,7 @@ function pageProject(name){
   const rs=D.live.filter(r=>r.p===name);const by=new Map();let sp=0,inc=0;
   for(const r of rs){const k=rateOf(curOf(r));const v=spendOf(r)*k;sp+=v;inc+=incomeOf(r)*k;if(v)by.set(r.c,(by.get(r.c)||0)+v)}
   const arr=[...by.entries()].sort((a,b)=>b[1]-a[1]);const segs=arr.map(([n,v])=>({n,v,col:`var(--c${D.ci.get('exp:'+n)??11})`}));
-  return{back:1,head:`<h1>${esc(name)}</h1><button class="ibtn" data-act="proj-rename" data-id="${esc(name)}" aria-label="重新命名">${IC.edit}</button>`,body:`<div class="card" style="margin-top:0"><div class="kv"><div><div class="lbl">支出</div><div class="v num neg">${money(sp)}</div></div><div><div class="lbl">收入</div><div class="v num pos">${money(inc)}</div></div><div><div class="lbl">筆數</div><div class="v num">${rs.length}</div></div></div><div class="row-btns mt" style="display:flex;gap:8px;align-items:center">${projDoneAt(name)?`<span class="pill">${(S.settings.projDone||{})[name]?'已於 '+String(S.settings.projDone[name]).replace(/-/g,'/')+' 完成':'已完成（最後一筆 '+projDoneAt(name).replace(/-/g,'/')+'）'}</span><button class="btn sm" data-act="proj-done" data-id="${esc(name)}" data-on="">重新開啟</button>`:`<button class="btn sm" data-act="proj-done" data-id="${esc(name)}" data-on="1">標記為已完成</button>`}</div>${arr.length?`${distributionBlock(segs,sp,'支出','',arr.map(([n,v])=>`<div class="lg"><i style="background:var(--c${D.ci.get('exp:'+n)??11})"></i><span>${esc(n)}</span><span class="p num">${(v/sp*100).toFixed(1)}%</span><span class="num">${fmt(v)}</span></div>`).join(''),arr.length)}`:''}</div>${dayGroups(rs,'proj',500)}`};
+  return{back:1,head:`<h1>${esc(name)}</h1><button class="ibtn" data-act="proj-rename" data-id="${esc(name)}" aria-label="重新命名">${IC.edit}</button>`,body:`<div class="card" style="margin-top:0"><div class="kv"><div><div class="lbl">支出</div><div class="v num neg">${money(sp)}</div></div><div><div class="lbl">收入</div><div class="v num pos">${money(inc)}</div></div><div><div class="lbl">筆數</div><div class="v num">${rs.length}</div></div><div role="button" tabindex="0" data-act="proj-budget" data-id="${esc(name)}" style="cursor:pointer"><div class="lbl">預算（點此設定）</div><div class="v num">${(S.settings.projBudget||{})[name]>0?money((S.settings.projBudget||{})[name]):'未設定'}</div></div></div>${(()=>{const bi=projBudgetInfo(sp,(S.settings.projBudget||{})[name]);return bi?`<div class="bar pbar" style="margin-top:10px"><i class="${bi.cls}" style="width:${bi.pct}%"></i></div>`:''})()}<div class="row-btns mt" style="display:flex;gap:8px;align-items:center">${projDoneAt(name)?`<span class="pill">${(S.settings.projDone||{})[name]?'已於 '+String(S.settings.projDone[name]).replace(/-/g,'/')+' 完成':'已完成（最後一筆 '+projDoneAt(name).replace(/-/g,'/')+'）'}</span><button class="btn sm" data-act="proj-done" data-id="${esc(name)}" data-on="">重新開啟</button>`:`<button class="btn sm" data-act="proj-done" data-id="${esc(name)}" data-on="1">標記為已完成</button>`}</div>${arr.length?`${distributionBlock(segs,sp,'支出','',arr.map(([n,v])=>`<div class="lg"><i style="background:var(--c${D.ci.get('exp:'+n)??11})"></i><span>${esc(n)}</span><span class="p num">${(v/sp*100).toFixed(1)}%</span><span class="num">${fmt(v)}</span></div>`).join(''),arr.length)}`:''}</div>${dayGroups(rs,'proj',500)}`};
 }
 function debtSuspect(o){if(debtStopped(o)||Math.abs(o.v)<=0.004)return false;const kp=(S.settings.debtKeep||{})[o.t+'|'+o.w];if(kp!=null&&Math.abs(kp-o.v)<0.01)return false;
   return o.v<0||(o.lp&&Math.abs(o.v)<=Math.max(50,o.g*0.03))}
@@ -3845,6 +3849,8 @@ const ACT={
   'stat-cat':el=>{S.stat.cat=el.dataset.c;render();window.scrollTo(0,0)},
   'save-budget':async()=>{const roll=!!$('#bg-roll')?.checked;const B={total:evalAmt($('#bg-total').value)||0,cats:{},u:Date.now(),roll,since:roll?(S.budgets.roll&&S.budgets.since?S.budgets.since:TODAY().slice(0,7)):''};document.querySelectorAll('[data-bc]').forEach(i=>{const v=evalAmt(i.value);if(v>0)B.cats[i.dataset.bc]=v});S.budgets=B;await saveKV('budgets');render(true);toast('已儲存預算')},
   'proj-done':async el=>{const k=el.dataset.id;const m={...(S.settings.projDone||{})};const o={...(S.settings.projOpen||{})};if(el.dataset.on){m[k]=TODAY();delete o[k]}else{delete m[k];o[k]=1}S.settings.projDone=m;S.settings.projOpen=o;await saveKV('settings');render(true);toast(el.dataset.on?'已標記為完成':'已重新開啟')},
+  'proj-act-list':()=>{S.projActOff=!S.projActOff;render(true)},
+  'proj-budget':async el=>{const k=el.dataset.id;const cur=(S.settings.projBudget||{})[k]||'';const v=await askText('專案預算',cur,'預算金額（留空代表清除）','num');if(v===null)return;const n=v.trim()===''?0:Number(String(v).replace(/,/g,''));if(!Number.isFinite(n)||n<0){toast('請輸入大於 0 的金額');return}const m={...(S.settings.projBudget||{})};if(n>0)m[k]=Math.round(n);else delete m[k];S.settings.projBudget=m;await saveKV('settings');render(true);toast(n>0?'已設定預算':'已清除預算')},
   'proj-done-list':()=>{S.projDoneOpen=!S.projDoneOpen;render(true)},
   'proj-rename':async el=>{const old=el.dataset.id;const v=await askText('重新命名專案',old,'新名稱','text','輸入已有的名稱會合併專案');if(!v||!v.trim()||v.trim()===old)return;const n=await renProj(old,v.trim());S.stack[S.stack.length-1].id=v.trim();render();toast((n.merge?'已合併到「'+v.trim()+'」：':'已更新 ')+n.recs+' 筆'+(n.rules?'、週期 '+n.rules+' 個':''))},
   'rule-new':()=>{const f=blankForm('exp');f.rep='M';f.mode='rep';openEditor(f)},
