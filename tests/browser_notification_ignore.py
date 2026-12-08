@@ -74,7 +74,9 @@ def test_ignore(page):
       const doc={metadata:{hasPendingWrites:false},id:'test-invalid',data:()=>({kind:'exp',amt:0,_ledgerInbox:{state:'invalid'}})};
       Cloud.observeInbox({metadata:{fromCache:false},docs:[doc]});
     }""")
-    expect(a.q(issues)).to_contain_text('金額或帳戶欄位錯誤')
+    expect(a.q(issues)).to_be_hidden()
+    page.evaluate("Cloud.inboxReadDenied=true;refreshInboxUI()")
+    expect(a.q(issues)).to_contain_text('收件匣權限不足')
     page.evaluate("Cloud.observeInbox({metadata:{fromCache:false},docs:[]})")
     expect(a.q(issues)).to_be_hidden()
     page.evaluate("Cloud.state='error';Cloud.err='測試連線失敗';refreshInboxUI()")

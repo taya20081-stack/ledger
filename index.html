@@ -1195,7 +1195,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.46';
+window.APP_VER='v5.0.47';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1535,9 +1535,9 @@ function actLogAdd(changes){
     DB.putKV('actlog',S.actlog).catch(()=>{});
   }catch(e){console.error(e)}
 }
-function recentActivity(limit=5){
+function recentActivity(limit=5,completedOnly=false){
   const out=(S.actlog||[]).filter(e=>e.src==='claude'||e.src==='chatgpt').map(e=>({...e}));
-  for(const x of Cloud.inboxSplits||[]){
+  for(const x of completedOnly?[]:Cloud.inboxSplits||[]){
     let st=x._ledgerInbox?.state||'processing';
     if(st==='completed'||(st==='review'&&x.reference&&hasSplitRecords('ib_'+x.reference)))continue;
     const at=x._ledgerInbox?.at?.toMillis?.();
@@ -1568,7 +1568,7 @@ function actLogTarget(e){
   return{dt:r.dt,id:r.id,gk:grp};
 }
 function recentActivityHTML(){
-  const list=recentActivity(5);actJumpList=list;
+  const list=recentActivity(5,true);actJumpList=list;
   const body=list.length?list.map((e,i)=>{
     const d=new Date(e.u),p=n=>String(n).padStart(2,'0');
     const when=p(d.getMonth()+1)+'/'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
@@ -4085,13 +4085,15 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     }catch(e){
       if(this.user?.uid!==uid||this.db!==db||this.q!==queue)return;
       this.inboxConnectionError=true;
+      this.inboxReadDenied=e?.code==='permission-denied';
       this.inboxErr=(e&&(e.code||e.message))||'unknown';
       refreshInboxUI();
     }
   },
   observeInbox(snap){
     if(snap.metadata.fromCache)return;
-    this.inboxErr='';this.inboxOk=Date.now();this.inboxConnectionError=false;
+    this.inboxErr='';this.inboxOk=Date.now();this.inboxConnectionError=false;this.inboxReadDenied=false;
+    if(this.inboxWriteDenied&&!snap.docs.some(doc=>doc.id===this.inboxWriteDenied&&!doc.metadata.hasPendingWrites&&doc.data()?._ledgerInbox?.state!=='completed'))this.inboxWriteDenied='';
     this.inboxInvalid=snap.docs.filter(doc=>!doc.metadata.hasPendingWrites&&doc.data()?._ledgerInbox?.state==='invalid')
       .map(doc=>doc.data());
     this.inboxSplits=snap.docs.filter(doc=>!doc.metadata.hasPendingWrites&&isChatGPTInboxId(doc.id))
@@ -4120,7 +4122,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
       firstServerInbox=false;
       const ready=docs.filter(doc=>!doc.metadata.hasPendingWrites);
       if(ready.length)processInbox(ready);
-    },e=>{this.inboxConnectionError=true;this.inboxErr=(e&&(e.code||e.message))||'unknown';refreshCloudUI()}));
+    },e=>{this.inboxConnectionError=true;this.inboxReadDenied=e?.code==='permission-denied';this.inboxErr=(e&&(e.code||e.message))||'unknown';refreshCloudUI()}));
     const inboxTimer=setInterval(()=>{if(document.visibilityState==='visible'&&this.decided)this.pollInbox()},60000);
     this.unsub.push(()=>clearInterval(inboxTimer));
     this.listenMonths(onErr);
@@ -4188,6 +4190,13 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
       if(current()){
         this.localReceiveBusy=false;refreshCloudUI();
         if(!failed&&rows.size)this.flushIncomingRows();
+        else if(!failed){
+          this.inboxReceiveReady?.();
+          if(this.inboxWakeAfterReceive){
+            this.inboxWakeAfterReceive=false;
+            if(this.decided)this.pollInbox();
+          }
+        }
       }
     }
   },
@@ -4293,7 +4302,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     if(push.length&&mode!=='cloud')toast('已排入雲端上傳 '+push.length.toLocaleString()+' 筆');
     this.pollInbox();
   },
-  stop(){clearTimeout(this.localReceiveTimer);clearTimeout(this.localReconcileTimer);this.localIncoming=new Map();this.localReceiveBusy=false;this.localReadError=false;this.localReconcileMode=null;this.localCloudReplaced=false;this.unsub.forEach(f=>{try{f()}catch(e){}});this.unsub=[];this.wakeRead=null;this.wakeAt=0;this.inboxOk=0;this.inboxConnectionError=false;this.inboxErr='';this.inboxSplits=[];this.inboxInvalid=[]},
+  stop(){this.inboxWakeAfterReceive=false;this.inboxReceiveReady?.();clearTimeout(this.localReceiveTimer);clearTimeout(this.localReconcileTimer);this.localIncoming=new Map();this.localReceiveBusy=false;this.localReadError=false;this.localReconcileMode=null;this.localCloudReplaced=false;this.unsub.forEach(f=>{try{f()}catch(e){}});this.unsub=[];this.wakeRead=null;this.wakeAt=0;this.inboxOk=0;this.inboxConnectionError=false;this.inboxReadDenied=false;this.inboxWriteDenied='';this.inboxStorageBlocked=false;this.inboxErr='';this.inboxSplits=[];this.inboxInvalid=[]},
   pushRecs(list){
     if(!this.user||!this.decided||!list.length)return;
     const call=++this.qCall;let size=0;
@@ -4572,16 +4581,10 @@ function inboxSplitSummary(commands){
 }
 function inboxNotificationIssues(cloud){
   const out=[];
-  if(cloud.state==='error'||cloud.localReadError||!cloud.online||(cloud.err&&/上傳暫停/.test(cloud.err)))out.push('雲端同步：'+cloud.label());
-  const invalid=cloud.inboxInvalid||[];
-  if(invalid.length){
-    const reasons=[...new Set(invalid.map(x=>{try{return x.exact===1?'':inboxInvalidReason(x)}catch(e){return ''}}).filter(Boolean))].slice(0,3);
-    out.push('收件匣：'+invalid.length+' 筆指令驗證未通過，未依這些指令修改帳本。'+(reasons.length?'\n可辨識的問題：'+reasons.join('、'):'\n已保留原指令供核對。'));
-  }
-  if(cloud.inboxConnectionError)out.push('收件匣連線異常，正在等候重新連線。');
-  else if(cloud.inboxErr&&(!invalid.length||!cloud.inboxErr.includes('指令資料有誤')))out.push('收件匣：'+cloud.inboxErr);
-  const splits=inboxSplitSummary(cloud.inboxSplits||[]).split('\n').find(line=>line.startsWith('多品項匯入待核對'));
-  if(splits)out.push(splits);
+  // A rejected command is a per-request diagnostic, not a cloud outage.
+  if(cloud.state==='error'||cloud.localReadError||(cloud.q?.size&&/上傳暫停/.test(cloud.err||'')))out.push('雲端同步：'+cloud.label());
+  if(cloud.inboxReadDenied||cloud.inboxWriteDenied)out.push('收件匣權限不足，聊天記帳指令可能無法入帳。');
+  if(cloud.inboxStorageBlocked)out.push('裝置儲存無法使用，尚未執行聊天記帳指令。');
   return out.join('\n');
 }
 function refreshInboxUI(){
@@ -4795,20 +4798,31 @@ function inboxInvalidReason(x){
 // exp／inc 選填 inv（發票號碼）與 ocr（截圖辨識原文，只存前 2,000 字）：寫進記錄的 inv、ot，並標記 so:'screenshot'、rs:'pending'（見 recMeta）。舊版忽略。
 // transfer（Claude 與 ChatGPT 共用）：a 為轉出帳戶 ID，a2 為轉入帳戶 ID，amt、cu、dt、tm 必填。
 // 兩側必須同幣別，保留完成指令避免重送。
+function inboxReceivePending(cloud){
+  return cloud.localReceiveBusy||cloud.localReadError||!!cloud.localIncoming?.size;
+}
 function processInbox(docs){
   const uid=Cloud.user?.uid;
   const db=Cloud.db;
   if(!uid||!db)return;
+  const queue=Cloud.q;
+  const current=()=>Cloud.user?.uid===uid&&Cloud.db===db&&Cloud.q===queue&&Cloud.decided&&!Cloud.deleting;
+  if(!current())return;
+  if(inboxReceivePending(Cloud)){Cloud.inboxWakeAfterReceive=true;return}
   const ordered=[...docs].sort((a,b)=>(a.data()?.kind==='mvproj')-(b.data()?.kind==='mvproj'));
   inboxBusy=inboxBusy.then(async()=>{
     for(const doc of ordered){
-      if(Cloud.user?.uid!==uid||Cloud.db!==db||!Cloud.decided)return;
+      if(!current())return;
+      if(inboxReceivePending(Cloud)){Cloud.inboxWakeAfterReceive=true;return}
       if(doc.ref.path!=='users/'+uid+'/inbox/'+doc.id)continue;
       const state=doc.data()?._ledgerInbox?.state;
       if(state==='invalid'||(state==='completed'&&isRetainedInbox(doc)))continue;
-      if(DB.mem){Cloud.inboxErr='IndexedDB 無法使用，已保留收件匣指令';return}
       const key=doc.ref.path;
       const pending=inboxAwaitingCloud.get(key);
+      // The other device already claimed it; never contend for it again.
+      if((state==='processing'||state==='review')&&pending?.db!==db)continue;
+      if(DB.mem){Cloud.inboxStorageBlocked=true;Cloud.inboxErr='IndexedDB 無法使用，已保留收件匣指令';return}
+      Cloud.inboxStorageBlocked=false;
       let token;
       try{
         if(pending?.db===db){
@@ -4816,20 +4830,25 @@ function processInbox(docs){
           continue;
         }
         const exact=doc.data()?.kind==='revise_record'&&doc.data()?.exact===1;
-        const queue=Cloud.q;
         if(exact){
           if(!await Cloud.waitForInboxSync(uid))continue;
-          if(Cloud.user?.uid!==uid||Cloud.db!==db||Cloud.q!==queue)return;
+          if(!current())return;
+          if(inboxReceivePending(Cloud)){Cloud.inboxWakeAfterReceive=true;return}
         }
         token=crypto.randomUUID();
         const claim=await claimInbox(db,doc.ref,token);
         if(claim.state==='missing')continue;
         if(claim.state==='completed'){if(!isRetainedInbox(doc))await deleteInboxDoc(doc.ref);continue}
-        if(claim.state!=='claimed'){
-          Cloud.inboxErr=claim.state==='invalid'?'收件匣指令資料有誤，已保留供核對':'收件匣指令已被領取或待核對，已保留原指令';
-          continue;
+        if(claim.state!=='claimed')continue;
+        if(Cloud.inboxWriteDenied===doc.id)Cloud.inboxWriteDenied='';
+        // Claim is asynchronous. Keep its token if a newer ledger snapshot began
+        // arriving meanwhile; do not validate against incomplete local rows.
+        while(current()&&inboxReceivePending(Cloud)){
+          await new Promise(resolve=>{Cloud.inboxReceiveReady=()=>{
+            Cloud.inboxReceiveReady=null;resolve();
+          }});
         }
-        if(Cloud.user?.uid!==uid||Cloud.db!==db)return;
+        if(!current())return;
         if(exact){
           actSource=inboxCommandSource(doc.id,claim.doc.data()||{});
           try{await applyExactInboxRevision(db,uid,claim.doc,token)}finally{actSource=''}
@@ -4847,6 +4866,8 @@ function processInbox(docs){
           Cloud.inboxErr='收件匣指令資料有誤，已保留供核對';
         }
       }catch(error){
+        if(!current())return;
+        if(error?.code==='permission-denied')Cloud.inboxWriteDenied=doc.id;
         if(token&&!inboxAwaitingCloud.has(key)){
           // 即使無法標記待核對，既有的 processing 狀態也會阻止其他裝置重跑。
           await updateInboxClaim(db,doc.ref,token,'review').catch(()=>{});
