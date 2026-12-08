@@ -34,13 +34,13 @@ def run():
             expect(a.q('.home-recon .chip')).to_have_count(0)
             tabbar=a.q('.tabbar')
             add=tabbar.locator('.tab.add')
-            expect(add).to_have_accessible_name('記一筆')
+            expect(add).to_have_accessible_name('記錄（再點一次新增）')
             expect(add).to_have_text('')
             expect(add.locator('.plus svg')).to_be_visible()
             assert tabbar.evaluate("""nav=>{
                 const buttons=[...nav.querySelectorAll('button')],bars=buttons.map(b=>b.getBoundingClientRect());
                 const mid=r=>(r.left+r.right)/2,icon=buttons[2].querySelector('.plus').getBoundingClientRect(),box=nav.getBoundingClientRect();
-                return buttons.map(b=>b.getAttribute('aria-label')).join('|')==='記錄|帳戶|記一筆|統計|更多'&&
+                return buttons.map(b=>b.getAttribute('aria-label')).join('|')==='帳戶總覽|專案總覽|記錄（再點一次新增）|報表|設定'&&
                        Math.abs(mid(icon)-mid(box))<1&&bars.every(b=>Math.abs(b.top-bars[0].top)<1)&&
                        icon.width>=44&&icon.top>=box.top&&icon.bottom<=box.bottom;
             }""")
@@ -53,19 +53,20 @@ def run():
             expect(a.q('.home-recon [data-id="b2expense"]')).to_be_visible()
             expect(a.q('.home-recon [data-id="單筆"]')).to_be_visible()
             screenshot(page,'01-記錄頁移除篩選')
-            for view in ('more','accts','stats','home'):
+            for view,tab in (('more','more'),('accts','accts'),('proj','proj'),('stats','stats')):
                 a.view(view)
                 active = a.q('.tab[data-v].on')
                 expect(active).to_have_count(1)
-                expect(active).to_have_attribute('data-v',view)
+                expect(active).to_have_attribute('data-v',tab)
                 expect(active).to_have_attribute('aria-current','page')
                 # 純白清新版：選中分頁不加底色塊，改用強調色圖示＋較粗字，仍需和未選中分頁明顯不同。
                 assert active.evaluate("e=>{const o=document.querySelector('.tab[data-v]:not(.on)'),st=x=>getComputedStyle(x.querySelector('svg')).stroke;return st(e)!==st(o)&&+getComputedStyle(e).fontWeight>+getComputedStyle(o).fontWeight}")
                 if view=='more':
                     expect(a.q('#main [data-p="search"]')).to_have_count(0)
                     screenshot(page,'05-更多隱藏搜尋和分頁深色')
+            a.view('home')
             a.tap('#main [data-p="search"]')
-            expect(a.q('.tab[data-v="home"]')).to_have_attribute('aria-current','location')
+            expect(a.q('.tab.add')).to_have_attribute('aria-current','location')
             a.tap('#main [data-act="back"]')
             a.hold('#day-pick','#date-picker')
             picker=a.q('#date-picker')
@@ -85,29 +86,28 @@ def run():
             # 帳戶頁取台灣當月，不受記錄頁選到過去日期影響。
             page.evaluate('setDay(addDays(TODAY(),-45))')
             a.view('accts')
-            expect(a.q('#main .home-cash')).to_be_visible()
+            # v5.0.51 起帳戶頁現金流改成圖表下一行（.acct-cash-line），仍須取台灣當期而非記錄頁選到的日期。
+            line=a.q('#main .acct-cash-line')
+            expect(line).to_be_visible()
             assert page.evaluate("""()=>{
-                const n=document.querySelector('#main .home-cash');
-                const exp=n.querySelectorAll('.cash-io strong'),ym=TODAY().slice(0,7);
-                const sums=sumPeriod(r=>r.dt.startsWith(ym));
-                // 淨資產在最上面，現金流緊接在後（使用者 2026-12-06 要求）
-                return n.previousElementSibling?.matches('.sum')&&n.previousElementSibling.previousElementSibling?.tagName==='HEADER'&&
-                       exp[0].textContent===fmt(sums.inc)&&exp[1].textContent===fmt(sums.exp);
+                const n=document.querySelector('#main .acct-cash-line');
+                const tag=n.querySelector('.tag').textContent,td=TODAY(),b=n.querySelectorAll('b');
+                const back=addDays(td,-45);
+                return b.length===2&&!tag.includes(back.slice(5).replace('-','/'))&&
+                       (tag.includes(td.slice(0,4))||tag.includes(td.slice(5).replace('-','/'))||tag.includes('–'));
             }""")
             screenshot(page,'02-帳戶頁頂端現金流')
-            row=a.q('.acct-chart-period .seg')
-            keys=row.locator('button')
-            expect(keys).to_have_count(4)
-            boxes=[x.bounding_box() for x in keys.all()]
-            outer=a.q('.acct-chart-period').bounding_box()
-            assert max(z['width'] for z in boxes)-min(z['width'] for z in boxes)<1
-            assert abs(row.bounding_box()['width']-outer['width'])<1
-            assert abs((boxes[-1]['x']+boxes[-1]['width'])-(outer['x']+outer['width']))<6
-            assert min(z['height'] for z in boxes)>=44
+            # v5.0.51 起四個區間改成「統計區間」按鈕開選單，逐一切換後按鈕文字與選中狀態要跟著變。
+            names={'D':'按日','W':'按週','Y':'按年','M':'按月'}
             for mode in ['D','W','Y','M']:
-                a.tap(f'.acct-chart-period [data-k="{mode}"]')
-                expect(row.locator(f'[data-k="{mode}"]')).to_have_class('on')
-            a.mark('四等分選項可逐一切換')
+                a.tap('.acct-chart-period [data-act="acct-period"]')
+                opt=a.q(f'#sheet [data-act="acct-chart"][data-k="{mode}"]')
+                expect(opt).to_be_visible()
+                assert opt.bounding_box()['height']>=44
+                opt.click()
+                expect(a.q('#sheet')).to_have_count(0)
+                expect(a.q('.acct-chart-period [data-act="acct-period"]')).to_contain_text(names[mode])
+            a.mark('四個區間可逐一切換')
             screenshot(page,'01-帳戶四個選項滿版')
 
             a.view('cats')

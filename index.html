@@ -355,13 +355,6 @@ details.adv[open] summary{margin-bottom:8px}
 .stat-kv-triple .v{overflow-wrap:anywhere}
 .stat-distribution>.hint{margin:8px 0 2px}
 .stat-distribution>.donutwrap{margin-top:0}
-@media (max-width:600px) and (orientation:portrait){
-  .stat-first-screen{min-block-size:var(--stat-screen-room,0px);display:flex;flex-direction:column}
-  .stat-first-screen>.stat-distribution{flex:1;display:flex;flex-direction:column;min-inline-size:0}
-  .stat-first-screen .donutwrap{flex:1;grid-template-rows:minmax(min-content,1fr) auto}
-  .stat-first-screen .donutwrap:has(.stat-small-items){grid-template-rows:minmax(min-content,1fr) auto auto}
-  .stat-first-screen svg.spread-donut{align-self:start}
-}
 .kv .v{font-size:var(--fs-md);font-weight:600}
 .kv .stat-summary-total{font-size:var(--fs-xl)}
 @media(max-width:380px){.stat-kv-triple .stat-summary-total{font-size:var(--fs-lg)}}
@@ -1115,6 +1108,8 @@ h1{font-weight:600}
 /* 文字不用綠色：綠色只留給圓圈、圖示、底線與主要按鈕 */
 .stat-period,.more-btn,details.adv summary,.nsi .nn b,#quick-modes button[aria-pressed="true"],.stat-select-trigger[aria-pressed="true"],.design-search-select[aria-pressed="true"],.chip.on,.tab[data-v].on,:root:not([data-app="dark"]) .tab[data-v].on{color:var(--ink)}
 .tab[data-v].on{font-weight:600}.tab[data-v].on svg{stroke:var(--accent)}
+/* v5.0.55 中間「記錄」鈕：在記錄頁時實心，其他頁空心 */
+.tab.add[aria-current] span.plus{background:var(--accent);border-color:var(--accent)}.tab.add[aria-current] svg{stroke:var(--accent-ink)}
 /* v5.0.34 子頁面比照：圓形返回＋置中標題、平鋪列表、淡灰操作鈕、綠色開關 */
 .top:has(>[data-act="back"]) .ibtn{width:44px;height:44px;border-radius:50%;background:var(--paper);border:1px solid var(--rule);box-shadow:var(--lift)}
 .top:has(>[data-act="back"])>h1{text-align:center}
@@ -1222,7 +1217,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.54';
+window.APP_VER='v5.0.55';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2323,6 +2318,8 @@ const IC={
   transit:'<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 11h14M12 3v8M8 18l-2 3m10-3 2 3M9 15h.01M15 15h.01"/></svg>',
   plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   chart:'<svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 16v-5M12 16V6M17 16v-8"/></svg>',
+  folder:'<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  sliders:'<svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
   more:'<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg>',
   back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   l:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -3061,13 +3058,13 @@ function render(keepScroll){
   const statBack=!top&&S.view==='stats'&&statTrail.length;
   main.innerHTML=`<header class="top">${back?`<button class="ibtn${statBack?' stat-trail-back':''}" data-act="back" aria-label="${statBack?'返回上一層統計':'返回'}">${IC.back}</button>`:''}${pg.head}</header>${pg.body}${pg.footer?saveBar(pg.footer,'page-save-bar'):''}`;
   if(pg.footer)positionPageSaveBar();
-  positionStatFirstScreen();
   if(top?.p==='search')updateSearchSelection();
   document.querySelectorAll('.tab[data-v]').forEach(b=>{
     const active=b.dataset.v===S.view;b.classList.toggle('on',active);
     if(active)b.setAttribute('aria-current',top?'location':'page');
     else b.removeAttribute('aria-current');
   });
+  {const c=document.querySelector('.tab.add');if(c){if(S.view==='home')c.setAttribute('aria-current',top?'location':'page');else c.removeAttribute('aria-current')}}
   if(keepScroll)window.scrollTo(0,y);
 }
 function positionPageSaveBar(){
@@ -3079,16 +3076,6 @@ function positionPageSaveBar(){
   footer.parentElement.style.setProperty('--page-save-height',footer.offsetHeight+'px');
 }
 window.addEventListener('resize',positionPageSaveBar);
-function positionStatFirstScreen(){
-  const card=$('#main > .stat-first-screen');
-  if(!card)return;
-  if(!matchMedia('(max-width:600px) and (orientation:portrait)').matches){card.style.removeProperty('--stat-screen-room');return;}
-  const nav=$('.tabbar');
-  const bottom=Math.min(nav.getBoundingClientRect().top,nav.querySelector('.plus').getBoundingClientRect().top);
-  const top=card.getBoundingClientRect().top+window.scrollY;
-  card.style.setProperty('--stat-screen-room',Math.max(0,Math.floor(bottom-top-10))+'px');
-}
-window.addEventListener('resize',positionStatFirstScreen);
 function homeLedgerList(){const main=$('#main.shell.home');return main&&/auto|scroll/.test(getComputedStyle(main).overflowY)?main:null}
 function push(p,id){S.stack.push({p,id,y:window.scrollY,homeY:homeLedgerList()?.scrollTop});S.acctLimit=300;render();window.scrollTo(0,0);refreshInvestmentPrices();if(p==='notify')ntfReadView()}
 function back(){
@@ -3741,6 +3728,7 @@ const ACT={
   },
   back:()=>back(),
   push:el=>push(el.dataset.p,el.dataset.id),
+  'tab-center':el=>{if(S.view==='home'&&!S.stack.length)return ACT.add({dataset:{}});return ACT.tab({dataset:{v:'home'}})},
   tab:el=>{if(el.dataset.v==='home'&&S.view==='home'&&!S.stack.length){S.day=TODAY();S.month=S.day.slice(0,7)}S.view=el.dataset.v;S.stack=[];S.search.selMode=false;S.search.sel.clear();statTrail.length=0;if(S.view==='stats')S.stat.drill=null;render();window.scrollTo(0,0)},
   add:el=>{const f=blankForm(el.dataset.kind||'exp');if(el.dataset.a){f.a=el.dataset.a;f._quickAcct=true}if(el.dataset.act2)f.act=el.dataset.act2;if(el.dataset.w!=null)f.w=el.dataset.w;
     if(S.view==='home'&&!S.stack.length&&S.day)f.dt=S.day;if(f.kind==='exp'||f.kind==='inc'){f.c='';f.s='';f._spCat=1;f._tab=f.kind==='exp'?'sug':''}openEditor(f)},
@@ -4050,7 +4038,7 @@ document.addEventListener('input',e=>{const t=e.target;
 async function boot(){
   const shell=$('#app');
   shell.innerHTML=`<main class="shell" id="main"><header class="top"><span class="seal">帳</span><h1>存摺記帳</h1></header><div class="empty">載入中…</div></main>
-  <nav class="tabbar" aria-label="主選單"><button class="tab" data-act="tab" data-v="home" aria-label="記錄">${IC.list}<span class="tl">記錄</span></button><button class="tab" data-act="tab" data-v="accts" aria-label="帳戶">${IC.wallet}<span class="tl">帳戶</span></button><button class="tab add" data-act="add" aria-label="記一筆"><span class="plus">${IC.plus}</span></button><button class="tab" data-act="tab" data-v="stats" aria-label="統計">${IC.chart}<span class="tl">統計</span></button><button class="tab" data-act="tab" data-v="more" aria-label="更多">${IC.more}<span class="tl">更多</span></button></nav>`;
+  <nav class="tabbar" aria-label="主選單"><button class="tab" data-act="tab" data-v="accts" aria-label="帳戶總覽">${IC.wallet}<span class="tl">帳戶</span></button><button class="tab" data-act="tab" data-v="proj" aria-label="專案總覽">${IC.folder}<span class="tl">專案</span></button><button class="tab add" data-act="tab-center" aria-label="記錄（再點一次新增）"><span class="plus">${IC.plus}</span></button><button class="tab" data-act="tab" data-v="stats" aria-label="報表">${IC.chart}<span class="tl">報表</span></button><button class="tab" data-act="tab" data-v="more" aria-label="設定">${IC.sliders}<span class="tl">設定</span></button></nav>`;
   if(window.Cloud&&Cloud.available()&&window.FIREBASE_CONFIG)warmFirebaseScripts();
   await DB.open();
   try{const{recs,kv}=await DB.load();S.recs=recs;for(const k of['accts','cats','budgets','rules','tpls','rates','sellers'])if(kv[k])S[k]=kv[k];if(kv.settings)S.settings={...S.settings,...kv.settings};S.kvu=kv.kvu||{};S.cloudCfg=kv.cloudCfg||null;S.actlog=Array.isArray(kv.actlog)?kv.actlog:[]}catch(e){DB.mem=true}
@@ -8164,6 +8152,8 @@ if(CALC_TOUCH){
 const _evalAmtC=evalAmt;evalAmt=function(src){return _evalAmtC(String(src??'').replace(/−/g,'-'))};
 
 boot();
+
+
 </script>
 <script>
 if('serviceWorker' in navigator && location.protocol!=='file:'){
@@ -8911,6 +8901,14 @@ Object.assign(ACT,{
   }
 });
 document.addEventListener('input',e=>{if(e.target.id==='f-a'&&EF)EF._quickAcct=!!e.target.value},true);
+
+/* 底部分頁：帳戶｜專案｜記錄（中間＋，已在記錄頁再點＝新增）｜報表｜設定 */
+PAGES.proj=function(){const r=PAGES.projects();r.back=0;return r};
+{const _m=PAGES.more;PAGES.more=function(){const r=_m();r.head=r.head.replace('<h1>更多</h1>','<h1>設定</h1>');
+  // 專案已有自己的分頁；設定頁內的「設定」改叫「偏好設定」，避免「設定 › 設定」。
+  r.body=r.body.replace(/<button class="li mi" data-act="push" data-p="projects">.*?<\/button>/s,'').replace(/(data-p="settings">.*?<div class="grow"><div>)設定</,'$1偏好設定<');return r}}
+{const _s=PAGES.settings;PAGES.settings=function(){const r=_s();r.head=r.head.replace('<h1>設定</h1>','<h1>偏好設定</h1>');return r}}
+{const _st=PAGES.stats;PAGES.stats=function(){const r=_st();r.head=r.head.replace('<h1>統計</h1>','<h1>報表</h1>');return r}}
 </script>
 </body>
 </html>
