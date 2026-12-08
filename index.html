@@ -2741,7 +2741,8 @@ function acctChartHTML(){
   const W=340,L=52,T=23,B=22;
   // 最右日期保留足夠空間，不推離對應的柱與折線點。
   const halfBucket=1/(2*labels.length),labelEdge=acctLabelWidth(labels[labels.length-1])/2+1.1;
-  const R=Math.max(8,Math.ceil((labelEdge-halfBucket*(W-L))/(1-halfBucket))),barsH=Math.round(134+fit*.55),nwH=Math.round(110+fit*.45),offset=barsH-1;
+  const R=Math.max(8,Math.ceil((labelEdge-halfBucket*(W-L))/(1-halfBucket))),barsH=Math.round(134+fit*.55),nwH=Math.round(110+fit*.45);
+  const offset=barsH+15; // 在兩圖相鄰刻度文字之間留約 3 mm 的空白。
   requestAnimationFrame(acctChartFit);
   const bars=acctBarsPlot(labels,ts.map(x=>x.exp),ts.map(x=>x.inc),W,barsH,L,R,T);
   const assets=acctNwPlot(labels,nw,W,nwH,L,R,9,B,offset);
