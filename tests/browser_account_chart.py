@@ -41,7 +41,9 @@ def check(browser, width, source, variant, output):
                 oneAxis:!top.querySelector('text[text-anchor="middle"]')&&axis.length>0,dates:axis.every(e=>lower.some(c=>Math.abs(x(e)-center(c))<=.051)),
                 gap:box(bottom.querySelector('path')).top-box(top.querySelector('.gl0')).top,
                 legends:legends.every((e,i)=>e&&box(e).left>=box(svg).left&&
-                  box(e).right<=box(svg).right&&box(e).bottom<box((i?bottom:top).querySelector(i?'path':'.gl')).top),
+                  box(e).right<=box(svg).right&&
+                  Math.abs(+e.querySelector('text').getAttribute('x')-(JSON.parse(w.dataset.ml).W-JSON.parse(w.dataset.ml).R-3))<.01&&
+                  e.querySelector('text').getAttribute('text-anchor')==='end'&&box(e).bottom<box((i?bottom:top).querySelector(i?'path':'.gl')).top),
                 overflow:document.documentElement.scrollWidth>innerWidth};
             }""")
             assert metrics['aligned'] and metrics['oneAxis'] and not metrics['overflow'], (width,mode,metrics)

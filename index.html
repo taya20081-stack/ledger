@@ -2738,9 +2738,10 @@ function acctChartHTML(){
   requestAnimationFrame(acctChartFit);
   const bars=acctBarsPlot(labels,ts.map(x=>x.exp),ts.map(x=>x.inc),W,barsH,L,R,T);
   const assets=acctNwPlot(labels,nw,W,nwH,L,R,T,B,offset);
-  // 同一組 X 座標，只在下圖顯示日期；兩個圖例保留在各自圖內，和資料區分開。
-  const legend=(x,label,cls,color)=>`<line x1="${x}" x2="${x+9}" y1="10" y2="10" stroke="var(--${color})" stroke-width="2" stroke-linecap="round"/><text class="axs ${cls}" x="${x+14}" y="14">${label}</text>`;
-  const g=`<g class="acct-bars">${bars.markup}<g class="acct-legend">${legend(L+3,'支出','acct-exp-label','exp')}${legend(L+53,'收入','acct-inc-label','inc')}</g></g><g class="acct-net" transform="translate(0 ${offset})">${assets.markup}<g class="acct-legend">${legend(L+3,esc('淨資產 '+money(nw[nw.length-1]||0)),'acct-net-label','nw')}</g></g>`;
+  // 同一組 X 座標，只在下圖顯示日期；兩個圖例保留在各自圖內右上，和資料區分開。
+  const legendKey=(label,color)=>`<tspan fill="var(--${color})" aria-hidden="true">━</tspan> ${label}`;
+  const legend=label=>`<g class="acct-legend"><text class="axs" x="${W-R-3}" y="14" text-anchor="end">${label}</text></g>`;
+  const g=`<g class="acct-bars">${bars.markup}${legend(legendKey('支出','exp')+'　'+legendKey('收入','inc'))}</g><g class="acct-net" transform="translate(0 ${offset})">${assets.markup}${legend(legendKey(esc('淨資產 '+money(nw[nw.length-1]||0)),'nw'))}</g>`;
   return`<div class="card" style="margin-top:12px"><div class="toolbar acct-chart-period"><div class="seg">${['D','W','M','Y'].map(k=>`<button class="${mode===k?'on':''}" data-act="acct-chart" data-k="${k}">${names[k]}</button>`).join('')}</div></div>
   ${trendInspector(W,offset+nwH,L,R,T,B,g,'收支與淨資產走勢',tips,[...bars.series,...assets.series],{centered:true,showNet:false,pressOnly:true})}</div>`;   // 底部「期間・支／收」與上方現金流重複，已移除
 }
