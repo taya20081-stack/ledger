@@ -1195,7 +1195,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.48';
+window.APP_VER='v5.0.49';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2708,12 +2708,15 @@ function acctBarsPlot(labels,exp,inc,W,H,L,R,T){
     {n:'收入',c:'si',v:inc,y:inc.map(yb),dx:(bw+1)/2}
   ]}}
 function acctNwPlot(labels,nw,W,H,L,R,T,B,offset){
-  const minimum=Math.min(...nw);let lo=minimum,hi=Math.max(...nw);
-  if(lo===hi){lo-=1;hi+=1}const pad=(hi-lo)*.1,st=niceStep(hi-lo+2*pad,3);hi=Math.ceil((hi+pad)/st)*st;
-  // 圖例在圖框內，依資料留出底部空間，避免折線或點被文字蓋住。
-  const legendSpace=27,plotHeight=H-T-B;
-  lo=Math.floor(Math.min(lo-pad,minimum-(hi-minimum)*legendSpace/(plotHeight-legendSpace))/st)*st;
-  const yn=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));const n=labels.length,gw=(W-L-R)/n;let g='';
+  const maximum=Math.max(...nw);let lo=Math.min(...nw),hi=maximum;
+  if(lo===hi){lo-=1;hi+=1}const pad=(hi-lo)*.1,st=niceStep(hi-lo+2*pad,3);
+  lo=Math.floor((lo-pad)/st)*st;
+  // 圖例在圖框右上，依資料留出頂端空間，避免折線或點被文字蓋住。
+  const legendSpace=25,plotHeight=H-T-B,n=labels.length,gw=(W-L-R)/n;
+  // Include the left endpoint of any segment entering the legend zone.
+  const rightMax=Math.max(...nw.slice(Math.max(0,n-Math.ceil(72/gw+1.5))));
+  hi=Math.ceil(Math.max(hi+pad,rightMax+(rightMax-lo)*legendSpace/(plotHeight-legendSpace))/st)*st;
+  const yn=v=>T+plotHeight*(1-(v-lo)/(hi-lo));let g='';
   for(let v=lo;v<=hi+1e-9;v+=st)g+=`<line class="${v===lo?'gl0 acct-net-base':'gl'}" x1="${L}" x2="${W-R}" y1="${yn(v)}" y2="${yn(v)}"/><text class="axs${v===lo?' acct-net-min':''}" x="${L-5}" y="${yn(v)+4}" text-anchor="end">${axNum(v)}</text>`;
   g+=acctXLabels(labels,L,R,W,H-5);
   const pts=nw.map((v,i)=>(L+gw*i+gw/2).toFixed(1)+','+yn(v).toFixed(1));
@@ -2738,14 +2741,15 @@ function acctChartHTML(){
   const W=340,L=52,T=23,B=22;
   // 最右日期保留足夠空間，不推離對應的柱與折線點。
   const halfBucket=1/(2*labels.length),labelEdge=acctLabelWidth(labels[labels.length-1])/2+1.1;
-  const R=Math.max(8,Math.ceil((labelEdge-halfBucket*(W-L))/(1-halfBucket))),barsH=Math.round(134+fit*.55),nwH=Math.round(110+fit*.45),offset=barsH-1;
+  const R=Math.max(8,Math.ceil((labelEdge-halfBucket*(W-L))/(1-halfBucket))),barsH=Math.round(134+fit*.55),nwH=Math.round(110+fit*.45);
+  const offset=barsH+15; // 在兩圖相鄰刻度文字之間留約 3 mm 的空白。
   requestAnimationFrame(acctChartFit);
   const bars=acctBarsPlot(labels,ts.map(x=>x.exp),ts.map(x=>x.inc),W,barsH,L,R,T);
   const assets=acctNwPlot(labels,nw,W,nwH,L,R,9,B,offset);
-  // 同一組 X 座標，只在下圖顯示日期；柱狀圖例在右上；淨資產圖例在折線圖右下角、下限線上方。
+  // 同一組 X 座標，只在下圖顯示日期；柱狀圖例在右上；淨資產圖例在折線圖右上角，只顯示名稱。
   const legendKey=(label,color)=>`<tspan fill="var(--${color})" aria-hidden="true">━</tspan> ${label}`;
   const legend=(label,y)=>`<g class="acct-legend"><text class="axs" x="${W-R-3}" y="${y}" text-anchor="end">${label}</text></g>`;
-  const g=`<g class="acct-bars">${bars.markup}${legend(legendKey('支出','exp')+'　'+legendKey('收入','inc'),14)}</g><g class="acct-net" transform="translate(0 ${offset})">${assets.markup}${legend(legendKey(esc('淨資產 '+money(nw[nw.length-1]||0)),'nw'),nwH-B-8)}</g>`;
+  const g=`<g class="acct-bars">${bars.markup}${legend(legendKey('支出','exp')+'　'+legendKey('收入','inc'),14)}</g><g class="acct-net" transform="translate(0 ${offset})">${assets.markup}${legend(legendKey('淨資產','nw'),26)}</g>`;
   return`<div class="card" style="margin-top:12px"><div class="toolbar acct-chart-period"><div class="seg">${['D','W','M','Y'].map(k=>`<button class="${mode===k?'on':''}" data-act="acct-chart" data-k="${k}">${names[k]}</button>`).join('')}</div></div>
   ${trendInspector(W,offset+nwH,L,R,T,B,g,'收支與淨資產走勢',tips,[...bars.series,...assets.series],{centered:true,showNet:false,pressOnly:true})}</div>`;   // 底部「期間・支／收」與上方現金流重複，已移除
 }
