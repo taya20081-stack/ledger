@@ -34,13 +34,13 @@ def run():
             expect(a.q('.home-recon .chip')).to_have_count(0)
             tabbar=a.q('.tabbar')
             add=tabbar.locator('.tab.add')
-            expect(add).to_have_accessible_name('記一筆')
+            expect(add).to_have_accessible_name('記錄（再點一次新增）')
             expect(add).to_have_text('')
             expect(add.locator('.plus svg')).to_be_visible()
             assert tabbar.evaluate("""nav=>{
                 const buttons=[...nav.querySelectorAll('button')],bars=buttons.map(b=>b.getBoundingClientRect());
                 const mid=r=>(r.left+r.right)/2,icon=buttons[2].querySelector('.plus').getBoundingClientRect(),box=nav.getBoundingClientRect();
-                return buttons.map(b=>b.getAttribute('aria-label')).join('|')==='記錄|帳戶|記一筆|統計|更多'&&
+                return buttons.map(b=>b.getAttribute('aria-label')).join('|')==='帳戶總覽|專案總覽|記錄（再點一次新增）|報表|設定'&&
                        Math.abs(mid(icon)-mid(box))<1&&bars.every(b=>Math.abs(b.top-bars[0].top)<1)&&
                        icon.width>=44&&icon.top>=box.top&&icon.bottom<=box.bottom;
             }""")
@@ -53,19 +53,20 @@ def run():
             expect(a.q('.home-recon [data-id="b2expense"]')).to_be_visible()
             expect(a.q('.home-recon [data-id="單筆"]')).to_be_visible()
             screenshot(page,'01-記錄頁移除篩選')
-            for view in ('more','accts','stats','home'):
+            for view,tab in (('more','more'),('accts','accts'),('proj','proj'),('stats','stats')):
                 a.view(view)
                 active = a.q('.tab[data-v].on')
                 expect(active).to_have_count(1)
-                expect(active).to_have_attribute('data-v',view)
+                expect(active).to_have_attribute('data-v',tab)
                 expect(active).to_have_attribute('aria-current','page')
                 # 純白清新版：選中分頁不加底色塊，改用強調色圖示＋較粗字，仍需和未選中分頁明顯不同。
                 assert active.evaluate("e=>{const o=document.querySelector('.tab[data-v]:not(.on)'),st=x=>getComputedStyle(x.querySelector('svg')).stroke;return st(e)!==st(o)&&+getComputedStyle(e).fontWeight>+getComputedStyle(o).fontWeight}")
                 if view=='more':
                     expect(a.q('#main [data-p="search"]')).to_have_count(0)
                     screenshot(page,'05-更多隱藏搜尋和分頁深色')
+            a.view('home')
             a.tap('#main [data-p="search"]')
-            expect(a.q('.tab[data-v="home"]')).to_have_attribute('aria-current','location')
+            expect(a.q('.tab.add')).to_have_attribute('aria-current','location')
             a.tap('#main [data-act="back"]')
             a.hold('#day-pick','#date-picker')
             picker=a.q('#date-picker')

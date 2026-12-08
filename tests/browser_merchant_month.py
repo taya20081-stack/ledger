@@ -63,7 +63,7 @@ def run(page):
     ui.tap('#main [data-act="back"]')
     expect(page.locator('#main h1')).to_have_text('商家')
     ui.tap('#main [data-act="back"]')
-    expect(page.locator('#main h1')).to_have_text('更多')
+    expect(page.locator('#main h1')).to_have_text('設定')
 
 if __name__=='__main__':
     with sync_playwright() as p:

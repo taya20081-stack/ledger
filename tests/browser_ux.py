@@ -84,8 +84,17 @@ class Ledger:
             return
         self.page.evaluate("([name,data])=>{ACT[name]({dataset:data})}", [name, data])
 
+    def open_add(self):
+        # 中間按鈕：不在記錄頁先回記錄，已在記錄頁再點才開新增。
+        if self.page.evaluate("S.view!=='home'||S.stack.length"):
+            self.tap('.tab.add')
+        self.tap('.tab.add')
+
     def view(self, name, record_id=''):
-        if name in ('home', 'accts', 'stats', 'more'):
+        if name == 'home':
+            if self.page.evaluate("S.view!=='home'||S.stack.length"):
+                self.tap('.tab.add')
+        elif name in ('accts', 'proj', 'stats', 'more'):
             self.tap(f'.tab[data-v="{name}"]')
         else:
             self.action('push', p=name, **({'id':record_id} if record_id else {}))
@@ -111,7 +120,7 @@ class Ledger:
         expect(self.q('#sheet')).to_have_count(0, timeout=2500)
 
     def editor(self, kind='exp'):
-        self.tap('.tab[data-act="add"]')
+        self.open_add()
         if kind!='exp':
             self.tap(f'#sheet [data-act="ef-kind"][data-k="{kind}"]')
         self.visible('#sheet.ed')
@@ -391,9 +400,9 @@ def navigation_and_budget(a):
     a.visible('#sheet')
     a.close()
     swipe(8,160,180)
-    expect(a.q('#main h1')).to_have_text('更多')
+    expect(a.q('#main h1')).to_have_text('設定')
     swipe(8,160,180)
-    expect(a.q('#main h1')).to_have_text('更多')
+    expect(a.q('#main h1')).to_have_text('設定')
     a.mark('左緣手勢、短滑、垂直滑和表單保護')
     a.view('budget')
     labels = a.q('#main [data-bc]').first.locator('..').locator('.hint')
@@ -694,16 +703,16 @@ def distribution_and_periods(a):
 
 def all_pages(a):
     routes = {
-        'home':'', 'accts':'', 'stats':'', 'more':'', 'acct':'a', 'inst':'plan',
+        'home':'', 'accts':'', 'proj':'', 'stats':'', 'more':'', 'acct':'a', 'inst':'plan',
         'budget':'', 'projects':'', 'project':'測試專案', 'debts':'', 'debt':'應收款項|測試對象',
         'rules':'', 'tpls':'', 'cats':'', 'catsub':0, 'rates':'', 'backup':'', 'settings':'', 'search':'',
         'cloud':'', 'applepay':'', 'gold':'', 'market':'', 'fx':'', 'recon':'a',
-        'invest':'', 'goals':'', 'notify':'',
+        'invest':'', 'goals':'', 'notify':'', 'merchants':'',
     }
     assert set(routes)==set(a.page.evaluate('Object.keys(PAGES)'))
     for name,record_id in routes.items():
         a.view(name,record_id)
-        if name not in ('home','accts','stats','more'):
+        if name not in ('home','accts','proj','stats','more'):
             a.tap('#main header button[data-act="back"]')
         a.mark(f'功能頁：{name}')
 
@@ -1033,7 +1042,7 @@ def installment_editor_date_scope(a):
 
 def quick_text_entry(a):
     a.view('home')
-    a.tap('.tab.add')
+    a.open_add()
     a.visible('#quick-modes [data-k="manual"][aria-pressed="true"]')
     before=a.page.evaluate('S.recs.length')
     a.page.context.set_offline(True)
@@ -1065,7 +1074,7 @@ def quick_text_entry(a):
     a.page.wait_for_function("S.recs.some(r=>r.n==='牛肉麵'&&r.m===-180)")
     assert a.page.evaluate('S.recs.length')==before+1
     a.mark('離線辨識、保留草稿、套入不寫入、須選帳戶、明確儲存')
-    a.tap('.tab.add')
+    a.open_add()
     a.tap('[data-act="quick-mode"][data-k="ai"]')
     a.q('#quick-input').fill('牛肉麵 160')
     a.q('#quick-input').press('Enter')
@@ -1074,7 +1083,7 @@ def quick_text_entry(a):
     a.close()
     assert a.page.evaluate('S.recs.length')==before+1
     a.mark('依確認入帳的同名品項建議，關閉不寫入')
-    a.tap('.tab.add')
+    a.open_add()
     a.tap('[data-act="quick-mode"][data-k="ai"]')
     story='今天去公園玩，買了咖啡，之後去家樂福吃火鍋花了499，然後捷運 35，測試現金'
     a.q('#quick-input').fill(story)
@@ -1119,26 +1128,29 @@ def stable_bottom_navigation(a):
     a.view('home')
     home=a.page.evaluate(measure)
     assert home[1][2:]==[50,50],home
-    for view in ('accts','stats','more','home'):
+    for view,tab in (('accts','accts'),('proj','proj'),('stats','stats'),('more','more')):
         a.view(view)
         assert a.page.evaluate(measure)==home,(view,a.page.evaluate(measure),home)
-        expect(a.q('.tabbar [aria-current]')).to_have_attribute('data-v',view)
+        expect(a.q('.tabbar [aria-current]')).to_have_attribute('data-v',tab)
+    a.view('home')
+    assert a.page.evaluate(measure)==home
+    expect(a.q('.tabbar [aria-current]')).to_have_class(re.compile('add'))
     a.view('search')
     a.q('#sq').fill('測試')
     a.hold('#sres [data-id="單筆"]','.search-select-bar')
     assert a.page.evaluate(measure)==home
     inset=a.q('.search-select-bar').bounding_box()
     assert inset['y']+inset['height']<=home[0][1]+0.5
-    a.tap('.tabbar .tab.add')
+    a.open_add()
     expect(a.q('#sheet.ed .sh h2')).to_have_text('記一筆')
     a.close()
-    a.mark('四個分頁、搜尋多選導覽位置一樣，加號仍可記帳')
+    a.mark('五格分頁、搜尋多選導覽位置一樣，加號仍可記帳')
 
 
 def quick_colloquial_payment(a):
     a.page.evaluate('''()=>{S.accts[0].name='測試銀行信用卡';recompute();render(true)}''')
     a.view('home')
-    a.tap('.tab.add')
+    a.open_add()
     a.tap('[data-act="quick-mode"][data-k="ai"]')
     before=a.page.evaluate('S.recs.length')
     a.q('#quick-input').fill('今天去公園玩，用測試信用卡買了88元7-eleven的水')
@@ -1158,7 +1170,7 @@ def quick_context_and_fuzzy_choices(a):
       S.recs[0].p='XYZ-4321';recompute();render(true);
     }''')
     a.view('home')
-    a.tap('.tab.add')
+    a.open_add()
     a.tap('[data-act="quick-mode"][data-k="ai"]')
     before=a.page.evaluate('S.recs.length')
     a.q('#quick-input').fill('三天前的8點，在書店買了一本書，花了我九十元。晨光信用卡')
@@ -1171,7 +1183,7 @@ def quick_context_and_fuzzy_choices(a):
     assert a.page.evaluate('[EF.amt,EF.sh,EF.tm,EF.dt,EF.a,TODAY(),addDays(TODAY(),-3)]')[0:3]==['90','書店','20:00']
     assert a.page.evaluate('EF.dt===addDays(TODAY(),-3)&&EF.a==="a"')
     a.close()
-    a.tap('.tab.add')
+    a.open_add()
     a.tap('[data-act="quick-mode"][data-k="ai"]')
     a.q('#quick-input').fill('用晨光信用在星巴買了88元的咖啡，XYZ-4322')
     a.q('#quick-input').press('Enter')
@@ -1421,7 +1433,7 @@ def quick_review_save_without_form(a):
         a.q('#quick-input').fill(text)
         a.q('#quick-input').press('Enter')
     def start(text):
-        a.tap('.tab.add')
+        a.open_add()
         a.tap('[data-act="quick-mode"][data-k="ai"]')
         recognize(text)
     save='[data-act="quick-save"]'
@@ -1477,7 +1489,7 @@ def latest_save_cloud_receipt(a):
     badge=a.q('#ledger-save-receipt')
     expect(badge).to_be_hidden()
     def save(text):
-        a.tap('.tab.add')
+        a.open_add()
         a.tap('[data-act="quick-mode"][data-k="ai"]')
         a.q('#quick-input').fill(text)
         a.q('#quick-input').press('Enter')
@@ -1610,7 +1622,7 @@ def quick_payment_clause(a):
     a.view('home')
     before=a.page.evaluate('S.recs.length')
     a.page.context.set_offline(True)
-    a.tap('.tab.add')
+    a.open_add()
     a.tap('[data-act="quick-mode"][data-k="ai"]')
     a.q('#quick-input').fill('晚餐吃水餃，錢包80元')
     a.q('#quick-input').press('Enter')
@@ -1635,7 +1647,7 @@ def quick_account_one_tap(a):
       S.accts.push({id:'fixture-card',name:'虛構銀行信用卡',grp:'信用卡',cur:'TWD',init:0});
       recompute();render();
     }''')
-    a.tap('.tab.add')
+    a.open_add()
     a.tap('[data-act="quick-mode"][data-k="ai"]')
     a.q('#quick-input').fill('腳踏車租借，$31，虛構信用卡卡')
     a.q('#quick-input').press('Enter')
@@ -1810,7 +1822,7 @@ def full_group_detail_labels(a):
     a.mark('多類別短標籤同列、長標籤完整換行，點擊編輯可回明細')
 def quick_category_first_tap(a):
     a.view('home')
-    a.tap('.tab.add')
+    a.open_add()
     a.page.evaluate("EF.tm='19:10'")
     a.tap('[data-act="quick-mode"][data-k="ai"]')
     a.q('#quick-input').fill('拉麵480測試現金')
@@ -1848,7 +1860,7 @@ def quick_category_first_tap(a):
 
 def quick_recognizes_food_shop(a):
     a.view('home')
-    a.tap('.tab.add')
+    a.open_add()
     a.page.evaluate("EF.tm='19:40'")
     a.tap('[data-act="quick-mode"][data-k="ai"]')
     a.q('#quick-input').fill('繼光香香雞160測試現金')
@@ -1868,7 +1880,7 @@ def quick_recognizes_food_shop(a):
 
 def quick_prefills_closest_category(a):
     a.view('home')
-    a.tap('.tab.add')
+    a.open_add()
     a.tap('[data-act="quick-mode"][data-k="ai"]')
     a.q('#quick-input').fill('桌上文具盒79')
     submit = '#quick-entry button[type=submit]'
@@ -2057,7 +2069,7 @@ def stats_first_screen(a):
 def editor_single_save_with_storage_delay(a):
     page=a.page
     a.view('home')
-    a.tap('.tab.add')
+    a.open_add()
     a.tap('[data-act="ef-cat"][data-c="飲食"]')
     a.tap('[data-act="ef-sub"][data-s="午餐"]')
     a.dismiss_calculator()
@@ -2104,7 +2116,7 @@ def editor_single_save_with_storage_delay(a):
     expect(a.q('#sheet.ed')).to_have_count(0)
     assert page.evaluate("S.byId.get('單筆').n")=='保留未儲存的修改'
 
-    a.tap('.tab.add')
+    a.open_add()
     a.tap('[data-act="quick-mode"][data-k="ai"]')
     a.q('#quick-input').fill('午餐炒飯 130 測試現金')
     a.q('#quick-input').press('Enter')

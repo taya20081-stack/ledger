@@ -2323,6 +2323,8 @@ const IC={
   transit:'<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 11h14M12 3v8M8 18l-2 3m10-3 2 3M9 15h.01M15 15h.01"/></svg>',
   plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   chart:'<svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 16v-5M12 16V6M17 16v-8"/></svg>',
+  folder:'<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  sliders:'<svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
   more:'<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg>',
   back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   l:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -3068,6 +3070,7 @@ function render(keepScroll){
     if(active)b.setAttribute('aria-current',top?'location':'page');
     else b.removeAttribute('aria-current');
   });
+  {const c=document.querySelector('.tab.add');if(c){if(S.view==='home')c.setAttribute('aria-current',top?'location':'page');else c.removeAttribute('aria-current')}}
   if(keepScroll)window.scrollTo(0,y);
 }
 function positionPageSaveBar(){
@@ -3741,6 +3744,7 @@ const ACT={
   },
   back:()=>back(),
   push:el=>push(el.dataset.p,el.dataset.id),
+  'tab-center':el=>{if(S.view==='home'&&!S.stack.length)return ACT.add({dataset:{}});return ACT.tab({dataset:{v:'home'}})},
   tab:el=>{if(el.dataset.v==='home'&&S.view==='home'&&!S.stack.length){S.day=TODAY();S.month=S.day.slice(0,7)}S.view=el.dataset.v;S.stack=[];S.search.selMode=false;S.search.sel.clear();statTrail.length=0;if(S.view==='stats')S.stat.drill=null;render();window.scrollTo(0,0)},
   add:el=>{const f=blankForm(el.dataset.kind||'exp');if(el.dataset.a){f.a=el.dataset.a;f._quickAcct=true}if(el.dataset.act2)f.act=el.dataset.act2;if(el.dataset.w!=null)f.w=el.dataset.w;
     if(S.view==='home'&&!S.stack.length&&S.day)f.dt=S.day;if(f.kind==='exp'||f.kind==='inc'){f.c='';f.s='';f._spCat=1;f._tab=f.kind==='exp'?'sug':''}openEditor(f)},
@@ -4050,7 +4054,7 @@ document.addEventListener('input',e=>{const t=e.target;
 async function boot(){
   const shell=$('#app');
   shell.innerHTML=`<main class="shell" id="main"><header class="top"><span class="seal">帳</span><h1>存摺記帳</h1></header><div class="empty">載入中…</div></main>
-  <nav class="tabbar" aria-label="主選單"><button class="tab" data-act="tab" data-v="home" aria-label="記錄">${IC.list}<span class="tl">記錄</span></button><button class="tab" data-act="tab" data-v="accts" aria-label="帳戶">${IC.wallet}<span class="tl">帳戶</span></button><button class="tab add" data-act="add" aria-label="記一筆"><span class="plus">${IC.plus}</span></button><button class="tab" data-act="tab" data-v="stats" aria-label="統計">${IC.chart}<span class="tl">統計</span></button><button class="tab" data-act="tab" data-v="more" aria-label="更多">${IC.more}<span class="tl">更多</span></button></nav>`;
+  <nav class="tabbar" aria-label="主選單"><button class="tab" data-act="tab" data-v="accts" aria-label="帳戶總覽">${IC.wallet}<span class="tl">帳戶</span></button><button class="tab" data-act="tab" data-v="proj" aria-label="專案總覽">${IC.folder}<span class="tl">專案</span></button><button class="tab add" data-act="tab-center" aria-label="記錄（再點一次新增）"><span class="plus">${IC.plus}</span></button><button class="tab" data-act="tab" data-v="stats" aria-label="報表">${IC.chart}<span class="tl">報表</span></button><button class="tab" data-act="tab" data-v="more" aria-label="設定">${IC.sliders}<span class="tl">設定</span></button></nav>`;
   if(window.Cloud&&Cloud.available()&&window.FIREBASE_CONFIG)warmFirebaseScripts();
   await DB.open();
   try{const{recs,kv}=await DB.load();S.recs=recs;for(const k of['accts','cats','budgets','rules','tpls','rates','sellers'])if(kv[k])S[k]=kv[k];if(kv.settings)S.settings={...S.settings,...kv.settings};S.kvu=kv.kvu||{};S.cloudCfg=kv.cloudCfg||null;S.actlog=Array.isArray(kv.actlog)?kv.actlog:[]}catch(e){DB.mem=true}
@@ -8164,6 +8168,8 @@ if(CALC_TOUCH){
 const _evalAmtC=evalAmt;evalAmt=function(src){return _evalAmtC(String(src??'').replace(/−/g,'-'))};
 
 boot();
+
+
 </script>
 <script>
 if('serviceWorker' in navigator && location.protocol!=='file:'){
@@ -8911,6 +8917,11 @@ Object.assign(ACT,{
   }
 });
 document.addEventListener('input',e=>{if(e.target.id==='f-a'&&EF)EF._quickAcct=!!e.target.value},true);
+
+/* 底部分頁：帳戶｜專案｜記錄（中間＋，已在記錄頁再點＝新增）｜報表｜設定 */
+PAGES.proj=function(){const r=PAGES.projects();r.back=0;return r};
+{const _m=PAGES.more;PAGES.more=function(){const r=_m();r.head=r.head.replace('<h1>更多</h1>','<h1>設定</h1>');
+  r.body=r.body.replace(/<button class="li mi" data-act="push" data-p="projects">.*?<\/button>/s,'');return r}}
 </script>
 </body>
 </html>
