@@ -2846,9 +2846,9 @@ function pageProjects(){
   let act=arr.filter(o=>!done[o.n]);const fin=arr.filter(o=>done[o.n]).sort((a,b)=>(done[a.n]<done[b.n]?1:-1));const op=S.projDoneOpen;
   const ord=S.settings.projOrder||[];act=act.map((o,i)=>({o,i})).sort((a,b)=>{const ia=ord.indexOf(a.o.n),ib=ord.indexOf(b.o.n);if(ia<0&&ib<0)return a.i-b.i;if(ia<0)return 1;if(ib<0)return-1;return ia-ib}).map(x=>x.o);
   const sum=xs=>money(Math.round(xs.reduce((t,o)=>t+o.sp,0)));
-  return{back:1,head:`<h1>專案</h1>`,body:arr.length?`<div class="grp" style="margin-top:0"><button class="grph" data-act="proj-act-list" aria-expanded="${S.projActOff?'false':'true'}" style="width:100%;border:0;background:none;cursor:pointer"><span>${S.projActOff?'＋':'－'} 進行中（${act.length}）</span><span class="num">${sum(act)}</span></button>${S.projActOff?'':act.length?`<div class="list" id="projList">${act.map(o=>li(o,true)).join('')}</div><div class="hint mt">按住 ≡ 拖曳可調整順序</div>`:'<div class="empty" style="padding:16px 0">沒有進行中的專案</div>'}</div>
+  return{back:1,head:`<h1>專案</h1>`,body:arr.length?`<div class="grp" style="margin-top:0"><button class="grph" data-act="proj-act-list" aria-expanded="${S.projActOff?'false':'true'}" style="width:100%;border:0;background:none;cursor:pointer"><span>${S.projActOff?'＋':'－'} 進行中（${act.length}）</span><span class="num">${sum(act)}</span></button>${S.projActOff?'':act.length?`<div class="list" id="projList">${act.map(o=>li(o,true)).join('')}</div>`:'<div class="empty" style="padding:16px 0">沒有進行中的專案</div>'}</div>
   ${fin.length?`<div class="grp"><button class="grph" data-act="proj-done-list" style="width:100%;border:0;background:none;cursor:pointer"><span>${op?'－':'＋'} 已完成（${fin.length}）</span><span class="num">${sum(fin)}</span></button>${op?`<div class="list">${fin.map(o=>li(o,false)).join('')}</div>`:''}</div>`:''}
-  <div class="hint mt">超過 ${PROJ_IDLE} 天沒有新記錄的專案會自動移到已完成（名稱以年月開頭的旅遊專案是 ${PROJ_TRIP} 天），再記一筆就會回到進行中；也可以點進專案手動「標記為已完成」或「重新開啟」。已完成的專案不會出現在記帳時的專案建議清單。</div>`:'<div class="empty">還沒有專案。記帳時在「專案」欄填入名稱即可建立。</div>'};
+`:'<div class="empty">還沒有專案。記帳時在「專案」欄填入名稱即可建立。</div>'};
 }
 async function projSaveOrder(order){await saveKV('settings',{...S.settings,projOrder:order,u:Date.now()})}
 function pageProject(name){
