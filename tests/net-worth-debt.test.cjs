@@ -16,7 +16,7 @@ const occ = (ru, k) => addM(ru.start, k);
 const amtOf = (ru, k) => (ru.ov && ru.ov[k + 1 + (ru.off || 0)]) || +ru.fs.amt;
 const ACCTS = [{id: 'bank', init: 1000000, cur: 'TWD'}, {id: 'old', init: 5, cur: 'TWD', arch: 1}];
 // 信貸：共 84 期，第 27 期＝2026-12-05（off=26），第 28～83 期 30,350，第 84 期 29,886
-const loan = {id: 'L', fq: 'M', on: 1, cnt: 84, off: 26, start: '2026-12-05', fs: {kind: 'exp', a: 'bank', amt: '30350'}, ov: {84: 29886}};
+const loan = {id: 'L', name: '信貸', fq: 'M', on: 1, cnt: 84, off: 26, start: '2026-12-05', fs: {kind: 'exp', a: 'bank', amt: '30350'}, ov: {84: 29886}};
 const TD = '2026-12-08';
 
 // 以「已產生記錄」模擬 App：只有日期 <= 今天 的各期已預排（RULE_AHEAD 62 天）
@@ -153,4 +153,23 @@ test('各期明細：已繳／未繳依日期、金額含 ov，未繳加總＝�
   assert.deepEqual(rows.at(-1), {no: 84, dt: '2031-09-05', amt: 29886, paid: false});
   assert.equal(rows.filter(r => !r.paid).reduce((s, r) => s + r.amt, 0), ctx.at(items(recs), TD));
   assert.equal(rows.filter(r => !r.paid).length, 57);
+});
+
+test('只算信貸類：國泰人壽保費（有總次數但名稱不含「貸」）不計入負債，進度條標示不計入淨資產', () => {
+  const ins = {id: 'I1', name: '國泰人壽', fq: 'Y', on: 1, cnt: 14, off: 4, start: '2026-12-05', fs: {kind: 'exp', a: 'bank', amt: '48000'}};
+  const recs = world(TD);
+  const only = items(recs, [loan]), both = items(recs, [loan, ins]);
+  assert.equal(ctx.at(both, TD), ctx.at(only, TD));
+  assert.equal(ctx.at(both, TD, 'I1'), 0);
+  assert.equal(ctx.at(both, TD), 1729486);
+  assert.equal(nw(recs, both), nw(recs, only));   // 淨資產不受保費影響
+  const forced = items(recs, [loan, {...ins, debt: true}]);   // 明確指定 debt:true 才算
+  assert.ok(ctx.at(forced, TD, 'I1') > 0);
+  const off = items(recs, [{...loan, debt: false}]);
+  assert.equal(ctx.at(off, TD), 0);
+  const e = html.indexOf('function ruleProg'), f = html.indexOf('function pageRules(){', e);
+  const c5 = {money: n => '$' + n.toLocaleString('en-US'), rulePosted: () => 1};
+  vm.runInNewContext(html.slice(a, b) + html.slice(e, f) + ';this.prog=ruleProg', c5);
+  assert.match(c5.prog({...ins, off: 4}, '支出', TD, both), /不計入淨資產/);
+  assert.doesNotMatch(c5.prog(loan, '支出', TD, both), /不計入/);
 });
