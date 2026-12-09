@@ -252,6 +252,13 @@ button.note.act-jump:active{background:var(--rule)}
 .field>span{font-size:var(--fs-xs);color:var(--muted);letter-spacing:.05em}
 .in{width:100%;min-width:0;border:1px solid var(--rule);background:var(--paper);border-radius:var(--r-md);padding:9px 11px;font-size:var(--fs-md)}
 .in:focus{border-color:var(--accent);outline:none}
+.merchant-month-nav{display:flex;gap:6px;align-items:center}
+.merchant-month-nav .ibtn{flex:0 0 44px;width:44px;height:44px}
+#merchant-month{flex:1;min-width:0;min-height:44px;border:0;background:transparent;color:inherit;text-align:center;white-space:nowrap;font:inherit;font-weight:600;cursor:pointer}
+#merchant-month:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.merchant-picker-year{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.merchant-picker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.merchant-picker-grid .btn{min-height:44px}
 select.in{appearance:auto}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -1219,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.63';
+window.APP_VER='v5.0.64';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2860,12 +2867,16 @@ function projLast(){const key=D.live.length+'|'+S.recs.length;if(_pl&&_pl.key===
 function projDoneAt(name){const d=(S.settings.projDone||{})[name];if(d)return d;if((S.settings.projOpen||{})[name])return'';const l=projLast().get(name);return l&&l<addDays(TODAY(),-(/^(出國\s*)?\d{6}/.test(name)?PROJ_TRIP:PROJ_IDLE))?l:''}
 const ymd2=d=>String(d).slice(2).replace(/-/g,'/');
 function projBudgetInfo(sp,bud){if(!(bud>0))return null;const pct=Math.max(0,sp)/bud*100;return{pct:Math.min(100,Math.round(pct*10)/10),cls:pct>100?'over':pct>=85?'warn':''}}
+function orderActiveProjects(rows,nameOf){
+  const ranks=new Map();for(const p of (S.settings.projOrder||[]))if(!ranks.has(p))ranks.set(p,ranks.size);
+  const rank=o=>ranks.get(nameOf(o))??Infinity;
+  return [...rows].sort((a,b)=>rank(a)-rank(b));
+}
 function pageProjects(){
   const stat=new Map();for(const r of D.live){if(!r.p)continue;const o=stat.get(r.p)||{n:r.p,c:0,sp:0,first:r.dt,last:r.dt};o.c++;o.sp+=spendOf(r)*rateOf(curOf(r));if(r.dt<o.first)o.first=r.dt;if(r.dt>o.last)o.last=r.dt;stat.set(r.p,o)}
   const arr=[...stat.values()].sort((a,b)=>a.last<b.last?1:-1);const done={};arr.forEach(o=>{const d=projDoneAt(o.n);if(d)done[o.n]=d});
   const li=(o,drag)=>`<div class="li pjr${(S.settings.projBudget||{})[o.n]>0?' pjb':''}" role="button" tabindex="0" data-act="push" data-p="project" data-id="${esc(o.n)}"${drag?` data-n="${esc(o.n)}"`:''}>${drag?`<span class="proj-h" aria-label="拖曳排序">≡</span>`:''}<div class="grow"><div>${esc(o.n)}${done[o.n]?'<span class="pill">已完成</span>':''}</div><small class="num">${ymd2(o.first)} – ${ymd2(o.last)}</small></div><div class="r"><div class="num neg">${money(Math.round(o.sp))}</div>${(()=>{const bud=(S.settings.projBudget||{})[o.n];return bud>0?`<small class="num">${fmt(Math.round(o.sp))} / ${fmt(bud)}</small>`:''})()}</div><span class="chev">${IC.chev}</span>${(()=>{const bud=(S.settings.projBudget||{})[o.n],bi=projBudgetInfo(o.sp,bud);return bi?`<div class="bar pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(bi.pct)}" aria-label="預算使用率"><i class="${bi.cls}" style="width:${bi.pct}%"></i></div>`:''})()}</div>`;
-  let act=arr.filter(o=>!done[o.n]);const fin=arr.filter(o=>done[o.n]).sort((a,b)=>(done[a.n]<done[b.n]?1:-1));const op=S.projDoneOpen;
-  const ord=S.settings.projOrder||[];act=act.map((o,i)=>({o,i})).sort((a,b)=>{const ia=ord.indexOf(a.o.n),ib=ord.indexOf(b.o.n);if(ia<0&&ib<0)return a.i-b.i;if(ia<0)return 1;if(ib<0)return-1;return ia-ib}).map(x=>x.o);
+  const act=orderActiveProjects(arr.filter(o=>!done[o.n]),o=>o.n);const fin=arr.filter(o=>done[o.n]).sort((a,b)=>(done[a.n]<done[b.n]?1:-1));const op=S.projDoneOpen;
   const sum=xs=>money(Math.round(xs.reduce((t,o)=>t+o.sp,0)));
   return{back:1,head:`<h1>專案</h1>`,body:arr.length?`<div class="grp" style="margin-top:0"><button class="grph" data-act="proj-act-list" aria-expanded="${S.projActOff?'false':'true'}" style="width:100%;border:0;background:none;cursor:pointer"><span>${S.projActOff?'＋':'－'} 進行中（${act.length}）</span><span class="num">${sum(act)}</span></button>${S.projActOff?'':act.length?`<div class="list" id="projList">${act.map(o=>li(o,true)).join('')}</div>`:'<div class="empty" style="padding:16px 0">沒有進行中的專案</div>'}</div>
   ${fin.length?`<div class="grp"><button class="grph" data-act="proj-done-list" style="width:100%;border:0;background:none;cursor:pointer"><span>${op?'－':'＋'} 已完成（${fin.length}）</span><span class="num">${sum(fin)}</span></button>${op?`<div class="list">${fin.map(o=>li(o,false)).join('')}</div>`:''}</div>`:''}
@@ -6576,7 +6587,9 @@ function projSuggest(){
   const q=inp.value.trim().toLowerCase();const last=projLast();const cnt=new Map();for(const r of D.live)if(r.p)cnt.set(r.p,(cnt.get(r.p)||0)+1);
   const cand=[];for(const[p,l]of last){const pl=p.toLowerCase();const i=pl.indexOf(q);if(q&&i<0)continue;const done=!!projDoneAt(p);if(!q&&done)continue;if(q&&pl===q&&cand.length===0&&last.size===1)continue;
     cand.push({p,l,done,c:cnt.get(p)||0,sc:(q&&i===0?1e6:0)+(done?0:5e5)+(+l.replace(/-/g,''))/100})}
-  cand.sort((a,b)=>b.sc-a.sc);PS=cand.slice(0,7).filter(o=>o.p.toLowerCase()!==q||cand.length>1);
+  cand.sort((a,b)=>b.sc-a.sc);
+  const ordered=q?cand:orderActiveProjects(cand,o=>o.p);
+  PS=ordered.slice(0,7).filter(o=>o.p.toLowerCase()!==q||cand.length>1);
   if(!PS.length){box.hidden=true;return}
   box.innerHTML=PS.map((o,i)=>{const hl=q?esc(o.p).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),m=>`<b>${m}</b>`):esc(o.p);
     return`<button class="nsi" data-act="ps-pick" data-i="${i}"><span class="nn">${hl}</span><span class="nm">${o.done?'已完成 · ':''}最後一筆 ${o.l.slice(5).replace('-','/')}</span><span class="na num">${o.c} 筆</span></button>`}).join('');
@@ -6592,7 +6605,7 @@ ACT['ps-pick']=el=>{const o=PS[+el.dataset.i];if(!o||!EF)return;EF.p=o.p;const i
 /* ---------- 專案／商家：跟「帳戶」一樣用下拉選單；選「輸入或搜尋」才換成文字框 ---------- */
 const PICK_NEW='\u0001new';
 function projOptions(cur){const last=projLast();const cnt=new Map();for(const r of D.live)if(r.p)cnt.set(r.p,(cnt.get(r.p)||0)+1);
-  const all=[...last.entries()].sort((a,b)=>a[1]<b[1]?1:-1);const act=all.filter(([p])=>!projDoneAt(p)),done=all.filter(([p])=>projDoneAt(p)).slice(0,30);
+  const all=[...last.entries()].sort((a,b)=>a[1]<b[1]?1:-1);const act=orderActiveProjects(all.filter(([p])=>!projDoneAt(p)),([p])=>p),done=all.filter(([p])=>projDoneAt(p)).slice(0,30);
   const o=([p,l])=>`<option value="${esc(p)}" ${p===cur?'selected':''}>${esc(p)}</option>`;
   const has=all.some(([p])=>p===cur);
   return`<option value="" ${!cur?'selected':''}>不指定</option>${cur&&!has?`<option selected value="${esc(cur)}">${esc(cur)}</option>`:''}${act.length?`<optgroup label="進行中">${act.map(o).join('')}</optgroup>`:''}${done.length?`<optgroup label="已完成">${done.map(o).join('')}</optgroup>`:''}<option value="${PICK_NEW}">＋ 新專案／搜尋…</option>`}
@@ -8267,24 +8280,30 @@ function pageMerchants(){
   }else if(rows.length)list=dayGroups(rows,'merchant');
 
   return{back:1,head:`<h1>${esc(title)}</h1>`,body:`<div class="card stack" style="margin-top:0">
-    <div style="display:flex;gap:6px;align-items:end">
+    <div class="merchant-month-nav">
       <button type="button" class="ibtn" data-act="merchant-month-step" data-d="-1" aria-label="上個月">${IC.l}</button>
-      <label class="field grow" style="flex:1;min-width:0"><span>月份</span><input class="in num" type="month" id="merchant-month" value="${esc(q.month)}" min="1900-01" max="9999-12"></label>
+      <button type="button" id="merchant-month" class="num" data-act="merchant-month-today" aria-label="${Number(q.month.slice(0,4))} 年 ${Number(q.month.slice(5))} 月，回到當月">${Number(q.month.slice(0,4))} 年 ${Number(q.month.slice(5))} 月</button>
       <button type="button" class="ibtn" data-act="merchant-month-step" data-d="1" aria-label="下個月">${IC.r}</button>
-      <button type="button" class="btn sm" data-act="merchant-month-today" style="min-height:44px;white-space:nowrap">本月</button>
+      <button type="button" class="ibtn" data-act="merchant-calendar" aria-label="選擇月份" aria-haspopup="dialog">${IC.cal}</button>
     </div>
   </div>${list||'<div class="empty">這個月沒有符合的商家紀錄</div>'}`};
 }
 PAGES.merchants=pageMerchants;
 function setMerchantMonth(q,month){if(!/^(?:19\d{2}|[2-9]\d{3})-(?:0[1-9]|1[0-2])$/.test(month))return;q.month=month;render(true)}
+function merchantMonthChoices(year,selected){
+  return '<div class="merchant-picker-year">'+
+    '<button type="button" class="ibtn" data-act="merchant-calendar-year" data-y="'+(year-1)+'" aria-label="上一年"'+(year<=1900?' disabled':'')+'>'+IC.l+'</button>'+
+    '<strong class="num" aria-live="polite">'+year+' 年</strong>'+
+    '<button type="button" class="ibtn" data-act="merchant-calendar-year" data-y="'+(year+1)+'" aria-label="下一年"'+(year>=9999?' disabled':'')+'>'+IC.r+'</button></div>'+
+    '<div class="merchant-picker-grid">'+Array.from({length:12},(_,i)=>{const m=year+'-'+p2(i+1),on=m===selected;return '<button type="button" class="btn'+(on?' pri':'')+'" data-act="merchant-calendar-pick" data-month="'+m+'" aria-pressed="'+on+'">'+(i+1)+' 月</button>'}).join('')+'</div>';
+}
 Object.assign(ACT,{
   'merchant-open':el=>{const q=merchantPageState();if(q&&q.shop===null)push('merchants',{month:q.month,shop:el.dataset.shop||''})},
   'merchant-month-step':el=>{const q=merchantPageState();if(q)setMerchantMonth(q,addMonths(q.month+'-01',Number(el.dataset.d)).slice(0,7))},
-  'merchant-month-today':()=>{const q=merchantPageState();if(q)setMerchantMonth(q,TODAY().slice(0,7))}
-});
-document.addEventListener('change',e=>{
-  const q=merchantPageState();if(!q)return;
-  if(e.target.id==='merchant-month')setMerchantMonth(q,e.target.value);
+  'merchant-month-today':()=>{const q=merchantPageState();if(q&&q.month!==TODAY().slice(0,7)){setMerchantMonth(q,TODAY().slice(0,7));document.getElementById('merchant-month')?.focus({preventScroll:true})}},
+  'merchant-calendar':()=>{const q=merchantPageState();if(q)openSheet('選擇月份','<div id="merchant-picker">'+merchantMonthChoices(Number(q.month.slice(0,4)),q.month)+'</div>')},
+  'merchant-calendar-year':el=>{const q=merchantPageState(),box=document.getElementById('merchant-picker'),y=Number(el.dataset.y);if(!q||!box||!Number.isInteger(y)||y<1900||y>9999)return;const dir=el.getAttribute('aria-label');box.innerHTML=merchantMonthChoices(y,q.month);(Array.from(box.querySelectorAll('.ibtn')).find(b=>!b.disabled&&b.getAttribute('aria-label')===dir)||box.querySelector('.merchant-picker-grid button'))?.focus({preventScroll:true})},
+  'merchant-calendar-pick':el=>{const q=merchantPageState();if(!q)return;closeSheet(true);setMerchantMonth(q,el.dataset.month);document.querySelector('[data-act="merchant-calendar"]')?.focus({preventScroll:true})}
 });
 
 /* ================= 裝置端一句話記帳 ================= */
