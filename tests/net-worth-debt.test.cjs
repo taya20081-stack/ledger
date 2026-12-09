@@ -4,10 +4,10 @@ const {test} = require('node:test');
 const vm = require('node:vm');
 const html = readFileSync(__dirname + '/../index.html', 'utf8');
 const a = html.indexOf('function acctNwSeries'), b = html.indexOf('/* 帳戶頁組合圖');
-const c = html.indexOf('function ovParse'), d = html.indexOf('function debtItemsNow');
-assert.ok(a >= 0 && b > a && c > 0 && d > c);
+const ovA = html.indexOf('function ovParse'), ovB = html.indexOf('function inboxSharedStatus()');
+assert.ok(a >= 0 && b > a && ovA > 0 && ovB > ovA);
 const ctx = {};
-vm.runInNewContext(html.slice(a, b) + html.slice(c, d).replace(/function ruleAmt[\s\S]*$/, '') +
+vm.runInNewContext(html.slice(a, b) + html.slice(ovA, ovB) +
   ';this.series=acctNwSeries;this.items=debtItems;this.at=debtAt;this.ov=ovParse', ctx);
 
 const rate = c => c === 'USD' ? 30 : 1, val = r => r.m + (r.f || 0);
@@ -109,4 +109,48 @@ test('一致性：各規則剩餘金額加總＝頂端未繳總額＝淨資產�
   assert.equal(ctx.at(it, TD, 'G'), 1000);
   assert.equal(ctx.at(it, TD, 'L') + ctx.at(it, TD, 'G'), total);
   assert.equal(nw(recs, []) - nw(recs, it), total);   // 淨資產差額＝頂端總額
+});
+
+test('週期進度條：已繳／剩期數與剩餘金額和淨資產負債同口徑（信貸 27/84、含 ov）', () => {
+  const e = html.indexOf('function ruleProg'), f = html.indexOf('function pageRules(){', e);
+  assert.ok(e > 0 && f > e);
+  const c2 = {money: n => '$' + n.toLocaleString('en-US'), rulePosted: () => 1};   // 已入帳 1 次（off=26 → 已繳 27）
+  vm.runInNewContext(html.slice(a, b) + html.slice(e, f) + ';this.prog=ruleProg;this.at=debtAt', c2);
+  const it = items(world(TD));
+  const out = c2.prog(loan, '支出', TD, it);
+  assert.match(out, /已繳 27 \/ 84 期/);
+  assert.match(out, /剩餘 \$1,729,486/);
+  assert.match(out, /width:32%/);   // 27/84
+  assert.equal(c2.at(it, TD, 'L'), 1729486);
+  const done = c2.prog({...loan, off: 83}, '支出', TD, []);   // 已繳 84/84
+  assert.match(done, /已繳清/);
+  assert.doesNotMatch(done, /剩餘/);
+});
+
+test('updrule 只帶 cnt／ov 也要走「改規則」流程（否則被當成只改假日的指令而略過）', () => {
+  const e = html.indexOf('function updruleEdits'), f = html.indexOf('function ovParse');
+  assert.ok(e > 0 && f > e);
+  const c3 = {};
+  vm.runInNewContext(html.slice(e, f) + ';this.edits=updruleEdits', c3);
+  assert.equal(c3.edits({kind: 'updrule', n: '信貸', ov: '{"84":29886}'}), true);
+  assert.equal(c3.edits({kind: 'updrule', n: '信貸', cnt: 84}), true);
+  assert.equal(c3.edits({kind: 'updrule', n: '信貸', amt: 100}), true);
+  assert.equal(c3.edits({kind: 'updrule', n: '信貸', wk: 'prev'}), false);
+  assert.equal(c3.edits({kind: 'updrule', n: '信貸', ov: ''}), false);
+});
+
+test('各期明細：已繳／未繳依日期、金額含 ov，未繳加總＝負債 1,729,486', () => {
+  const e = html.indexOf('function ruleSchedule'), f = html.indexOf('function ruleSchedHTML');
+  assert.ok(e > 0 && f > e);
+  const c4 = {};
+  vm.runInNewContext(html.slice(e, f) + ';this.sched=ruleSchedule', c4);
+  const recs = world(TD);
+  const rows = Array.from(c4.sched(loan, TD, id => recs.get(id), amtOf, occ, val)).map(r => ({...r}));
+  assert.equal(rows.length, 1 + 58);   // 接手前 1～26 期合成一列＋第 27～84 期
+  assert.deepEqual(rows[0], {no: '1～26', dt: '', amt: 0, paid: true});
+  assert.deepEqual(rows[1], {no: 27, dt: '2026-12-05', amt: 30350, paid: true});
+  assert.deepEqual(rows[2], {no: 28, dt: '2027-01-05', amt: 30350, paid: false});
+  assert.deepEqual(rows.at(-1), {no: 84, dt: '2031-09-05', amt: 29886, paid: false});
+  assert.equal(rows.filter(r => !r.paid).reduce((s, r) => s + r.amt, 0), ctx.at(items(recs), TD));
+  assert.equal(rows.filter(r => !r.paid).length, 57);
 });

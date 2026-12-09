@@ -1219,7 +1219,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.61';
+window.APP_VER='v5.0.62';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1666,7 +1666,6 @@ function ruleOccDate(rule,k){return wkAdj(occDate(rule,k),rule.wk)}
 function ruleNext(rule){if(!rule.on)return'';const td=TODAY();for(let k=0;k<2000;k++){if(rule.cnt&&k+(rule.off||0)>=rule.cnt)return'';const d=ruleOccDate(rule,k);if(rule.end&&d>rule.end)return'';if(d>td){if(k<rule.done){const x=S.byId.get(rule.id+'_'+k+'_0');if(!x||x.x)continue}return d}}return''}
 function rulePosted(rule){const td=TODAY();let n=0;for(let k=0;k<rule.done;k++){if(ruleOccDate(rule,k)<=td)n++;else break}return n}
 /* 單期金額：rule.ov（{期數:金額}，例如最後一期零頭不同）優先，其次規則金額；有分項時只用規則金額 */
-function ovParse(v){let o=v;if(typeof v==='string'){try{o=JSON.parse(v)}catch(e){return null}}if(!o||typeof o!=='object'||Array.isArray(o))return null;const out={};for(const k in o){if(!/^[1-9]\d{0,3}$/.test(k)||!(+o[k]>0)||!isFinite(+o[k]))return null;out[k]=+o[k]}return out}
 function ruleAmt(rule,k){const o=rule.ov&&rule.ov[k+1+(rule.off||0)];if(o>0&&!rule.fs.splits?.length)return o;const f=rule.fs;const sp=Array.isArray(f.splits)&&f.splits.length?f.splits.reduce((t,q)=>t+(evalAmt(q.amt)||0),0):evalAmt(f.amt);return Math.abs(sp||0)}
 function debtItemsNow(){return debtItems(S.rules,S.accts,rateOf,id=>D.groups.get(id)||[],id=>S.byId.get(id),val,ruleOccDate,ruleAmt)}
 function ruleBuild(rule,k){const d=ruleOccDate(rule,k);const kk=rule.id+'_'+k;const ovA=rule.ov&&rule.ov[k+1+(rule.off||0)];const rs=buildRecords({...rule.fs,...(ovA>0&&!rule.fs.splits?.length?{amt:String(ovA)}:{}),dt:d,tm:rule.fs.tm||'09:00'});rs.forEach((r,i)=>{r.id=kk+'_'+i;if(r.k)r.k=kk+'_k';if(r.g)r.g=kk+'_g'});return rs}
@@ -4596,6 +4595,9 @@ function inboxConnectionStatus(cloud){
   if(cloud.inboxConnectionError)return '連線異常';
   return cloud.inboxOk?'連線正常':'檢查中';
 }
+/* updrule 是否含需要改規則內容的欄位（只帶 wk 的走另一條路）；cnt、ov 也算，否則會被當成 wk 指令默默略過 */
+function updruleEdits(x){return x.nn!=null||x.p!=null||(x.amt!=null&&x.amt!=='')||x.sp!=null||(x.cnt!=null&&x.cnt!=='')||(x.ov!=null&&x.ov!=='')}
+function ovParse(v){let o=v;if(typeof v==='string'){try{o=JSON.parse(v)}catch(e){return null}}if(!o||typeof o!=='object'||Array.isArray(o))return null;const out={};for(const k in o){if(!/^[1-9]\d{0,3}$/.test(k)||!(+o[k]>0)||!isFinite(+o[k]))return null;out[k]=+o[k]}return out}
 function inboxSharedStatus(){
   return Cloud.user&&Cloud.inboxErr?'異常 '+Cloud.inboxErr:inboxConnectionStatus(Cloud);
 }
@@ -5161,7 +5163,7 @@ async function executeInbox(docs){
       else if(!diff)balMsgs.push(acct.name+'：餘額已經是 '+fmt(target,acct.cur)+'，不需調整')
       dels.push(d.ref);continue}
     if(x.kind==='osshop'){const L=new Set(osShops());const rm=x.rm==='1';String(x.n||'').split(/[,、，]/).map(t=>t.trim()).filter(Boolean).forEach(t=>rm?L.delete(t):L.add(t));await storeOsShops([...L]);toast('海外店家：'+(rm?'移除 ':'加入 ')+String(x.n||''));dels.push(d.ref);continue}
-    if(x.kind==='updrule'&&(x.nn!=null||x.p!=null||(x.amt!=null&&x.amt!=='')||x.sp!=null)){rups.push({x,ref:d.ref});continue}
+    if(x.kind==='updrule'&&updruleEdits(x)){rups.push({x,ref:d.ref});continue}
     if(x.kind==='updrule'){upds.push({n:String(x.n||'').trim(),wk:x.wk,label:INBOX_SOURCES[inboxCommandSource(d.id,x)]});dels.push(d.ref);continue}
     if(x.kind==='delrule'){String(x.n||'').split(/[,、]/).map(t=>t.trim()).filter(Boolean).forEach(t=>delNames.push(t));dels.push(d.ref);continue}
     if(!S.byId.has(id)){const amt=Math.abs(+x.amt);if(isFinite(amt)&&amt>0){
@@ -7301,6 +7303,18 @@ function upcoming(days){const td=TODAY(),to=addDays(td,days);const out=[];
       else twd=ruleAmtTWD(r.fs).twd;
       out.push({dt:d,n,k:ruleKind(r.fs),twd,tag:'週期',a:an})}}
   return out.sort((a,b)=>a.dt<b.dt?-1:a.dt>b.dt?1:0)}
+/* 有總次數的週期：進度條（比照分期卡片）＋已繳／剩餘期數；支出的剩餘金額與淨資產扣的負債同一口徑 */
+/* 有總次數週期的各期明細：第 1～off 期是接手前已繳（金額未記錄，合成一列），之後每期用已生成的記錄金額，尚未生成的用規則金額（含 ov） */
+function ruleSchedule(rule,td,get,amtOf,occ,valOf){const rows=[];const off=rule.off||0;
+  if(off>0)rows.push({no:off>1?'1～'+off:'1',dt:'',amt:0,paid:true});
+  for(let k=0;k+off<rule.cnt&&k<800;k++){const d=occ(rule,k);if(rule.end&&d>rule.end)break;
+    let v=0,found=false;for(let i=0;i<20;i++){const r=get(rule.id+'_'+k+'_'+i);if(!r)break;found=true;if(!r.x)v+=Math.abs(valOf(r))}
+    rows.push({no:k+1+off,dt:d,amt:found?v:amtOf(rule,k),paid:d<=td})}
+  return rows}
+function ruleSchedHTML(r,td){const rows=ruleSchedule(r,td,id=>S.byId.get(id),ruleAmt,ruleOccDate,val);const cu=r.fs.cu||D.acct.get(r.fs.a)?.cur||'TWD';
+  return`<div class="pb"><div class="pbh"><span>日期</span><span>期數</span><span>應繳</span><span></span></div>${rows.map(p=>`<div class="pbr${p.paid?'':' future'}"><div class="d num">${p.dt?p.dt.slice(2).replace(/-/g,'/'):'—'}</div><div class="m"><div>第 ${p.no} / ${r.cnt} 期${p.paid?'':'<span class="pill warn">未繳</span>'}</div><small class="num">${p.paid?'已繳':''}</small></div><div class="a num neg">${p.amt?fmt(-Math.round(p.amt)):'—'}</div></div>`).join('')}</div>`}
+function ruleProg(r,k,td,items){const tot=r.cnt,paid=Math.min(tot,rulePosted(r)+(r.off||0)),left=Math.max(0,tot-paid);const owe=k==='支出'?Math.round(debtAt(items,td,r.id)):0;
+  return`<div class="pbar" style="margin:8px 0"><i style="width:${Math.round(paid/Math.max(1,tot)*100)}%"></i></div><small class="num">已繳 ${paid} / ${tot} 期${left>0?(owe>0?` · 剩餘 ${money(owe)}`:` · 剩 ${left} 期`):' · 已繳清'}</small>`}
 function pageRules(){
   const td=TODAY();const rs=S.rules.filter(r=>r.fq!=='I');const ins=S.rules.filter(r=>r.fq==='I');
   const H=S.schedDays||30;const up=upcoming(H);const sum=k=>Math.round(up.filter(x=>x.k===k).reduce((s,x)=>s+x.twd,0));
@@ -7318,10 +7332,11 @@ function pageRules(){
   // 週期
   const kinds=['支出','收入','轉帳'];const mEq=k=>Math.round(rs.filter(r=>r.on&&ruleNext(r)&&ruleKind(r.fs)===k).reduce((s,r)=>s+ruleAmtTWD(r.fs).twd*rulePerMonth(r),0));
   const ruleLi=r=>{const am=ruleAmtTWD(r.fs);const a=D.acct.get(r.fs.a),a2=D.acct.get(r.fs.a2);const k=ruleKind(r.fs);
-    return`<div class="li sch"><div class="grow"><div>${esc(rLabel(r)||k)}<span class="pill${k==='轉帳'?' transfer-tone':''}">${k}</span>${r.on?'':'<span class="pill warn">已暫停</span>'}</div>
+    const open=r.cnt&&S.ruleOpen===r.id;
+    return`<div class="li sch"><div class="grow"${r.cnt?` data-act="rule-open" data-id="${r.id}" role="button" tabindex="0" aria-expanded="${open?'true':'false'}" style="cursor:pointer"`:''}><div>${esc(rLabel(r)||k)}<span class="pill${k==='轉帳'?' transfer-tone':''}">${k}</span>${r.on?'':'<span class="pill warn">已暫停</span>'}</div>
     <small class="num">${ruleDesc(r)} · <span${k==='轉帳'?' class="transfer-tone"':''}>${money(am.v,am.cur)}</span> · ${esc(a?.name||'')}${k==='轉帳'&&a2?' → '+esc(a2.name):''}</small>
-    <small class="num">${ruleNext(r)?'下次 '+ruleNext(r).replace(/-/g,'/'):(r.on?'已結束':'已暫停')} · 已入帳 ${rulePosted(r)+(r.off||0)} 次${r.cnt?` · 剩 ${Math.max(0,r.cnt-(r.off||0)-rulePosted(r))} 次`:(r.end?'':' · 無限期')}</small>${r.cnt&&k==='支出'&&debtAt(dItems,td,r.id)>0?`<small class="num">尚未繳 ${money(Math.round(debtAt(dItems,td,r.id)))}（已計入淨資產負債）</small>`:''}</div>
-    <button class="btn sm" data-act="rule-toggle" data-id="${r.id}">${r.on?'暫停':'啟用'}</button><button class="btn sm danger" data-act="rule-del" data-id="${r.id}">刪除</button></div>`};
+    <small class="num">${ruleNext(r)?'下次 '+ruleNext(r).replace(/-/g,'/'):(r.on?'已結束':'已暫停')} · 已入帳 ${rulePosted(r)+(r.off||0)} 次${r.cnt?` · 剩 ${Math.max(0,r.cnt-(r.off||0)-rulePosted(r))} 次`:(r.end?'':' · 無限期')}</small>${r.cnt?ruleProg(r,k,td,dItems):''}</div>
+    <button class="btn sm" data-act="rule-toggle" data-id="${r.id}">${r.on?'暫停':'啟用'}</button><button class="btn sm danger" data-act="rule-del" data-id="${r.id}">刪除</button></div>${open?ruleSchedHTML(r,td):''}`};
   const upRows=up.slice(0,60).map(x=>`<div class="li"><div class="grow"><div>${esc(x.n)}<span class="pill">${x.tag}</span></div><small class="num">${x.dt.slice(5).replace('-','/')} 週${WD[new Date(+x.dt.slice(0,4),+x.dt.slice(5,7)-1,+x.dt.slice(8)).getDay()]}${x.a?' · '+esc(x.a):''}</small></div><div class="r num ${x.k==='支出'?'neg':x.k==='收入'?'pos':x.k==='轉帳'?'transfer-tone':''}">${money(Math.round(x.twd))}</div></div>`).join('');
   return{back:1,head:`<h1>週期與分期</h1>`,body:`
   <div class="sum"><div class="toolbar" style="margin:0"><div class="lbl">未來 ${H} 天預計</div><div class="seg">${[30,60,90].map(d=>`<button class="${H===d?'on':''}" data-act="sched-days" data-d="${d}">${d} 天</button>`).join('')}</div></div>
@@ -7334,7 +7349,7 @@ function pageRules(){
   <div class="grp"><div class="grph"><span>未來 ${H} 天明細（${up.length}）</span><span></span></div><div class="list">${upRows||'<div class="empty" style="padding:18px 0">這段期間沒有預計的週期或分期。</div>'}</div></div>
   <div class="hint mt">這裡列出在這個 App 建立的週期與分期；匯入的舊記錄沒有排程資訊，需要的話請重新建立一次。</div>`};
 }
-Object.assign(ACT,{'sched-days':el=>{S.schedDays=+el.dataset.d;render(true)},'sched-fin':()=>{S.schedFin=!S.schedFin;render(true)}});
+Object.assign(ACT,{'rule-open':el=>{S.ruleOpen=S.ruleOpen===el.dataset.id?'':el.dataset.id;render(true)},'sched-days':el=>{S.schedDays=+el.dataset.d;render(true)},'sched-fin':()=>{S.schedFin=!S.schedFin;render(true)}});
 
 /* ================= 掃明細：拍照或選照片 → 在手機上自動辨識文字（Tesseract.js，離線運算，不上傳照片）→ 逐項確認 =================
    兩階段辨識：① 中文＋英數整頁（抓品名與同一行內的數字）② 只認數字的稀疏模式（抓右側獨立的金額欄），再依位置合併。 */
