@@ -1219,7 +1219,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.62';
+window.APP_VER='v5.0.63';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -2734,11 +2734,13 @@ function acctNwSeries(bks,td,accts,recs,rate,cur,valOf,debts){
 /* 未到期還款（負債）＝尚未繳的每期還款總額（含利息，不拆本金利息）。納入：有總次數的週期支出（信貸等）、分期付款各期。
    歷史日期依「當時」尚未繳的期數回算；從中途期數接手的規則（off>0）全部歷史都計，從第 1 期開始的規則自起始日起才計。
    純函式：occ(rule,k)＝第 k 次日期、amtOf(rule,k)＝規則該期金額、get(id)＝取記錄，由 App 傳入以便測試 */
+/* 週期規則算不算負債：名稱含「貸」（信貸、房貸、車貸、貸款）才算；保費、訂閱等有總次數的週期不算。可用 rule.debt（true／false）明確指定 */
+function ruleIsDebt(ru){if(ru.debt!=null)return !!ru.debt;return /貸/.test(String(ru.name||ru.fs?.n||''))}
 function debtItems(rules,accts,rate,groupsOf,get,valOf,occ,amtOf){
   const act=new Map(accts.filter(a=>!a.arch).map(a=>[a.id,a]));const out=[];
   for(const ru of rules){
     if(ru.fq==='I'){for(const r of groupsOf(ru.id)){if(r.x||!act.has(r.a))continue;const v=-valOf(r);if(v>0)out.push({id:ru.id,dt:r.dt,amt:v*rate(act.get(r.a).cur),from:ru.off>0?'':ru.start})}continue}
-    if(!ru.on||!ru.cnt||!ru.fs||ru.fs.kind!=='exp'||!act.has(ru.fs.a))continue;
+    if(!ru.on||!ru.cnt||!ru.fs||ru.fs.kind!=='exp'||!act.has(ru.fs.a)||!ruleIsDebt(ru))continue;
     const cu=act.get(ru.fs.a).cur;
     for(let k=0;k+(ru.off||0)<ru.cnt&&k<800;k++){const d=occ(ru,k);if(ru.end&&d>ru.end)break;
       let v=0,found=false;for(let i=0;i<20;i++){const r=get(ru.id+'_'+k+'_'+i);if(!r)break;found=true;if(!r.x)v+=-valOf(r)}
@@ -7314,7 +7316,7 @@ function ruleSchedule(rule,td,get,amtOf,occ,valOf){const rows=[];const off=rule.
 function ruleSchedHTML(r,td){const rows=ruleSchedule(r,td,id=>S.byId.get(id),ruleAmt,ruleOccDate,val);const cu=r.fs.cu||D.acct.get(r.fs.a)?.cur||'TWD';
   return`<div class="pb"><div class="pbh"><span>日期</span><span>期數</span><span>應繳</span><span></span></div>${rows.map(p=>`<div class="pbr${p.paid?'':' future'}"><div class="d num">${p.dt?p.dt.slice(2).replace(/-/g,'/'):'—'}</div><div class="m"><div>第 ${p.no} / ${r.cnt} 期${p.paid?'':'<span class="pill warn">未繳</span>'}</div><small class="num">${p.paid?'已繳':''}</small></div><div class="a num neg">${p.amt?fmt(-Math.round(p.amt)):'—'}</div></div>`).join('')}</div>`}
 function ruleProg(r,k,td,items){const tot=r.cnt,paid=Math.min(tot,rulePosted(r)+(r.off||0)),left=Math.max(0,tot-paid);const owe=k==='支出'?Math.round(debtAt(items,td,r.id)):0;
-  return`<div class="pbar" style="margin:8px 0"><i style="width:${Math.round(paid/Math.max(1,tot)*100)}%"></i></div><small class="num">已繳 ${paid} / ${tot} 期${left>0?(owe>0?` · 剩餘 ${money(owe)}`:` · 剩 ${left} 期`):' · 已繳清'}</small>`}
+  return`<div class="pbar" style="margin:8px 0"><i style="width:${Math.round(paid/Math.max(1,tot)*100)}%"></i></div><small class="num">已繳 ${paid} / ${tot} 期${left>0?(owe>0?` · 剩餘 ${money(owe)}`:` · 剩 ${left} 期${k==='支出'?' · 不計入淨資產':''}`):' · 已繳清'}</small>`}
 function pageRules(){
   const td=TODAY();const rs=S.rules.filter(r=>r.fq!=='I');const ins=S.rules.filter(r=>r.fq==='I');
   const H=S.schedDays||30;const up=upcoming(H);const sum=k=>Math.round(up.filter(x=>x.k===k).reduce((s,x)=>s+x.twd,0));
