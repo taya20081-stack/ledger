@@ -1324,6 +1324,15 @@ test('updrule 改金額：只重排未到期預排，已入帳歷史不動', asy
   assert.equal(f.context.runRulesCalls,1);
 });
 
+test('updrule 只帶 cnt／ov：寫進規則（單期金額與總次數），已入帳紀錄不動', async () => {
+  const {f,rule}=ruleFixture({kind:'exp'});
+  await process(f,command({kind:'updrule',n:'薪資',cnt:84,ov:'{"84":29886}'},'claude-ov'));
+  assert.equal(rule.cnt,84);
+  assert.deepEqual({...rule.ov},{84:29886});
+  assert.equal(f.S.byId.get('ib_rule_0_0').m,56632);
+  assert.equal(rule.fs.amt,'56632');
+});
+
 test('updrule 改金額：oamt 對不到、金額無效時不變動', async () => {
   const {f,rule}=ruleFixture({});
   const miss=command({kind:'updrule',n:'薪資',oamt:1,amt:56636},'claude-a');
