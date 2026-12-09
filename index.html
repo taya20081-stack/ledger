@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.64';
+window.APP_VER='v5.0.65';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -7722,7 +7722,25 @@ function holdCalc(h){const fx=rateOf(h.cu||'TWD');const mv=(+h.px||0)*(+h.sh||0)
   let buy=0,sell=0,div=0;for(const r of holdRecs(h)){const s=r.s||'';const v=Math.abs(r.m)*rateOf(curOf(r));const fee=Math.abs(r.f||0)*rateOf(curOf(r));
     if(/股利|配息/.test(s)&&r.t==='收入')div+=v;else if(r.t==='收入'||/出售|贖回/.test(s))sell+=v-fee;else if(r.t==='支出')buy+=v+fee}
   const cost=buy-sell;return{mv,cost,div,pl:mv-cost+div}}
-function holdTotal(){let mv=0;for(const h of S.settings.hold||[])mv+=(+h.px||0)*(+h.sh||0)*rateOf(h.cu||'TWD');return Math.round(mv)}
+function holdingValue(h){return (+h.px||0)*(+h.sh||0)*rateOf(h.cu||'TWD')}
+function holdTotal(){return Math.round((S.settings.hold||[]).reduce((sum,h)=>sum+holdingValue(h),0))}
+const HOLD_MARKET_NAMES={tw:'台股',us:'美股',other:'其他股票'};
+function holdingMarket(h){
+  const c=String(h.code||'').trim().toUpperCase(),cur=String(h.cu||'').toUpperCase();
+  if(/^\d{4,6}[A-Z]?(?:\.TW(?:O)?)?$/.test(c)&&(!cur||cur==='TWD'))return 'tw';
+  if(/^[A-Z][A-Z.-]{0,9}$/.test(c)&&(!cur||cur==='USD'||cur==='TWD'))return 'us';
+  return 'other';
+}
+function holdingMarketKey(m){return Object.hasOwn(HOLD_MARKET_NAMES,m)?m:''}
+function holdingMarketParts(H=S.settings.hold||[]){
+  const buckets=Object.fromEntries(Object.entries(HOLD_MARKET_NAMES).map(([id,k])=>[id,{id,k,p:'invest',raw:0,n:0,d:''}]));
+  for(const h of H){const o=buckets[holdingMarket(h)];o.n++;o.raw+=holdingValue(h);if((h.pxd||'')>o.d)o.d=h.pxd}
+  const parts=Object.values(buckets);for(const o of parts){o.v=Math.floor(o.raw);o.sub=o.n?o.n+' 檔':'尚未加入持股'}
+  // Distribute rounded TWD remainder once so per-market amounts add up to the existing stock total.
+  const remainder=Math.round(H.reduce((sum,h)=>sum+holdingValue(h),0))-parts.reduce((sum,o)=>sum+o.v,0);
+  [...parts].filter(o=>o.n).sort((a,b)=>(b.raw-b.v)-(a.raw-a.v)).slice(0,Math.max(0,remainder)).forEach(o=>o.v++);
+  return parts;
+}
 function holdGuess(){const have=new Set((S.settings.hold||[]).map(h=>h.code));const m=new Map();const since=addMonths(TODAY(),-36,1);
   for(const r of D.live){if(r.dt<since||r.t!=='支出'||!(r.c==='投資'||/股票|申購|基金/.test(r.s||'')))continue;const x=/^\s*(\d{4,6}[A-Z]?)\s*([^\d\s]{0,12})/.exec(r.n||'');if(!x||have.has(x[1]))continue;const o=m.get(x[1])||{code:x[1],name:x[2]||'',n:0,last:''};o.n++;if(r.dt>o.last)o.last=r.dt;if(!o.name&&x[2])o.name=x[2];m.set(x[1],o)}
   return[...m.values()].sort((a,b)=>a.last<b.last?1:-1).slice(0,15)}
@@ -7759,12 +7777,14 @@ function mktDate(){return mktParts().map(x=>x.d).filter(Boolean).sort().pop()||'
 function pageMarket(){
   const P=mktParts().sort((a,b)=>b.v-a.v);
   const tot=P.reduce((t,x)=>t+x.v,0);
-  const row=x=>`<button class="li" data-act="push" data-p="${x.p}"><div class="grow"><div>${x.k}</div><small>${esc(x.sub)}${x.d?' · 更新：'+x.d:''}</small></div><div class="r num">${x.v?money(x.v):'—'}</div><span class="chev">${IC.chev}</span></button>`;
+  const [tw,us,other]=holdingMarketParts();
+  const rows=[tw,us,P.find(x=>x.p==='fx'),P.find(x=>x.p==='gold'),...(other.n?[other]:[])];
+  const row=x=>`<button class="li" data-act="push" data-p="${x.p}"${x.id?' data-id="'+x.id+'"':''}><div class="grow"><div>${x.k}</div><small>${esc(x.sub)}${x.d?' · 更新：'+x.d:''}</small></div><div class="r num">${x.v?money(x.v):'—'}</div><span class="chev">${IC.chev}</span></button>`;
   return{back:1,head:`<h1>投資市值</h1><button class="ibtn" data-act="px-refresh" aria-label="更新價格">${IC.sync||'↻'}</button>`,body:`
   <div class="sum"><div class="lbl">投資市值（TWD） · 更新：${esc(mktDate())}</div><div class="huge num">${fmt(tot)}</div>
    <div class="kv mt">${P.map(x=>`<div><div class="lbl">${x.k}</div><div class="v num">${fmt(x.v)}</div></div>`).join('')}</div>
    </div>
-  <div class="grp"><div class="list">${P.map(row).join('')}</div></div>
+  <div class="grp"><div class="list">${rows.map(row).join('')}</div></div>
 `}}
 function pageFx(){const fx=fxList();const tot=fx.reduce((t,x)=>t+x.v,0);const by=new Map();for(const x of fx){const o=by.get(x.a.cur)||{cur:x.a.cur,b:0,v:0,L:[]};o.b+=x.b;o.v+=x.v;o.L.push(x);by.set(x.a.cur,o)}
   const C=[...by.values()].sort((a,b)=>b.v-a.v);
@@ -7776,23 +7796,28 @@ function pageFx(){const fx=fxList();const tot=fx.reduce((t,x)=>t+x.v,0);const by
 const PF_OPEN=new Set();   // 股票市值頁：展開中的組合（預設全部收合）
 const HOLD_SORTS={custom:'自訂（可拖曳）',mv:'市值排序',code:'代碼排序'};
 function holdSorted(rs,mode){if(mode==='mv')return[...rs].sort((a,b)=>b.v-a.v);if(mode==='code')return[...rs].sort((a,b)=>String(a.h.code||'').localeCompare(String(b.h.code||''),'zh-Hant-u-co-numeric'));return rs}
-function pageInvest(){const H=S.settings.hold||[];const mvOf=h=>(+h.px||0)*(+h.sh||0)*rateOf(h.cu||'TWD');const tot=H.reduce((t,h)=>t+mvOf(h),0);
+function pageInvest(key){
+  const market=holdingMarketKey(key),all=S.settings.hold||[];
+  const scoped=all.map((h,i)=>({h,i,v:holdingValue(h)})).filter(x=>!market||holdingMarket(x.h)===market),H=scoped.map(x=>x.h);
+  const pfNames=[...new Set(H.map(h=>h.pf||'我的'))];
+  const tot=market?holdingMarketParts(all).find(o=>o.id===market).v:holdTotal();
   const pd=H.filter(h=>h.pxd&&!h.pxManual&&(h.cu||'TWD')==='TWD').map(h=>h.pxd).sort().pop();
   const mode=HOLD_SORTS[S.settings.holdSort]?S.settings.holdSort:'custom';
-  const pfs=pfList().map(pf=>{let rs=H.map((h,i)=>({h,i,v:mvOf(h)})).filter(x=>(x.h.pf||'我的')===pf);const t=rs.reduce((s,x)=>s+x.v,0);rs=holdSorted(rs,mode);
+  const pfs=pfNames.map(pf=>{let rs=scoped.filter(x=>(x.h.pf||'我的')===pf);const t=rs.reduce((s,x)=>s+x.v,0);rs=holdSorted(rs,mode);
     const op=PF_OPEN.has(pf);return`<div class="grp"><button class="grph pfh" data-act="pf-tog" data-pf="${esc(pf)}"><span>${op?'▾':'▸'} ${esc(pf)} · ${rs.length} 檔</span><span class="num">${money(Math.round(t))}</span></button>${op?`<div class="list hdList" data-pf="${esc(pf)}">${rs.map(({h,i,v})=>{const cu=h.cu||'TWD';return`<div class="li" role="button" tabindex="0" data-act="hd-edit" data-i="${i}" data-hid="${esc(h.id)}">${mode==='custom'?`<span class="hd-h" aria-label="拖曳排序">≡</span>`:''}<div class="grow"><div>${esc(holdName(h))} <small class="num">${esc(h.code)}</small></div>
       <small class="num">${(+h.sh||0).toLocaleString('zh-TW',{maximumFractionDigits:5})} 股 × ${h.px?(cu!=='TWD'?cu+' ':'')+(+h.px).toLocaleString('zh-TW',{maximumFractionDigits:2}):'尚無價格'}${h.pxManual?'（手動）':h.pxd?' · '+h.pxd.slice(5).replace('-','/'):''}</small></div><div class="r num">${h.px?money(Math.round(v)):'—'}</div></div>`}).join('')}</div>`:''}</div>`}).join('');
-  return{back:1,head:`<h1>股票市值</h1><button class="ibtn" data-act="px-refresh" aria-label="更新股價">${IC.sync||'↻'}</button>`,body:`
+  return{back:1,head:`<h1>${market?HOLD_MARKET_NAMES[market]:'股票'}市值</h1><button class="ibtn" data-act="px-refresh" aria-label="更新股價">${IC.sync||'↻'}</button>`,body:`
   <div class="sum"><div class="lbl">持股市值（TWD）${pd?' · 台股 '+pd.slice(5).replace('-','/')+' 收盤':''}</div><div class="huge num">${fmt(Math.round(tot))}</div>
-   ${pfList().length>1?`<div class="kv mt">${pfList().map(pf=>`<div><div class="lbl">${esc(pf)}</div><div class="v num">${fmt(Math.round(H.filter(h=>(h.pf||'我的')===pf).reduce((s,h)=>s+mvOf(h),0)))}</div></div>`).join('')}</div>`:''}
+   ${pfNames.length>1?`<div class="kv mt">${pfNames.map(pf=>`<div><div class="lbl">${esc(pf)}</div><div class="v num">${fmt(Math.round(H.filter(h=>(h.pf||'我的')===pf).reduce((s,h)=>s+holdingValue(h),0)))}</div></div>`).join('')}</div>`:''}
    <div class="hint mt">市值＝股數 × 最近公布的收盤價。台股收盤價公布後採當日資料，美股採最近已收盤交易日。外幣以臺銀現金買入匯率換算，不計入「帳戶」頁的淨資產。點持股可改股數。</div>
    <div class="seg mt">${Object.entries(HOLD_SORTS).map(([m,lbl])=>`<button class="${mode===m?'on':''}" data-act="hd-sort" data-m="${m}">${lbl}</button>`).join('')}</div></div>
   ${pfs||'<div class="empty">尚未加入持股</div>'}
-  <div class="card stack"><div class="lbl">新增持股</div><div class="grid3"><label class="field"><span>組合</span><input class="in" id="hd-pf" list="hd-pfl" value="${esc(pfList()[0]||'我的')}"><datalist id="hd-pfl">${pfList().map(p=>`<option value="${esc(p)}">`).join('')}</datalist></label><label class="field"><span>代號</span><input class="in" id="hd-code" placeholder="代號，例如 1234 或 AAPL" autocomplete="off"></label><label class="field"><span>股數</span><input class="in num" id="hd-sh" inputmode="decimal" placeholder="1000"></label></div>
+  <div class="card stack"><div class="lbl">新增持股</div><div class="grid3"><label class="field"><span>組合</span><input class="in" id="hd-pf" list="hd-pfl" value="${esc(pfNames[0]||pfList()[0]||'我的')}"><datalist id="hd-pfl">${pfList().map(p=>`<option value="${esc(p)}">`).join('')}</datalist></label><label class="field"><span>代號</span><input class="in" id="hd-code" placeholder="代號，例如 1234 或 AAPL" autocomplete="off"></label><label class="field"><span>股數</span><input class="in num" id="hd-sh" inputmode="decimal" placeholder="1000"></label></div>
    <button class="btn pri" data-act="hd-add">加入</button></div>
   <details class="card"><summary class="lbl" style="cursor:pointer">批次貼上持股</summary><div class="stack" style="margin-top:8px"><div class="hint">每行一檔：<code>組合, 代號, 股數</code>。同組合同代號會覆蓋股數。美股代號（英文）自動當成美元計價。</div><textarea class="in" id="hd-bulk" rows="6" placeholder="我的, 1234, 1000&#10;我的, AAPL, 2.5"></textarea><button class="btn" data-act="hd-bulk">匯入</button></div></details>`}}
 async function holdSaveOrder(pf,order){
-  const holdings=S.settings.hold||[],inGroup=h=>(h.pf||'我的')===pf;
+  const top=S.stack.at(-1),market=top?.p==='invest'?holdingMarketKey(top.id):'';
+  const holdings=S.settings.hold||[],inGroup=h=>(h.pf||'我的')===pf&&(!market||holdingMarket(h)===market);
   const group=holdings.filter(inGroup),byId=new Map(group.map(h=>[h.id,h]));
   const sorted=[...order.map(id=>byId.get(id)).filter(Boolean),...group.filter(h=>!order.includes(h.id))];
   let i=0;const next=holdings.map(h=>inGroup(h)?sorted[i++]:h);
