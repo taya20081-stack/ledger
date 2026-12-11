@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.65';
+window.APP_VER='v5.0.66';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1825,7 +1825,7 @@ function osFeeRec(recs,automatic=false){
   const main=recs.filter(r=>r.t==='支出');
   const eligible=automatic?main.filter(canAutoOsFee):main;
   if(!eligible.length||!eligible.every(r=>r.a===eligible[0].a))return null;
-  const tot=eligible.reduce((t,r)=>t+Math.abs(val(r)),0);const fee=osFeeOf(tot);if(!(fee>0))return null;
+  const tot=eligible.reduce((t,r)=>t+Math.abs(val(r)),0)-recs.filter(r=>r.t==='折扣'&&r.a===eligible[0].a&&r.g===eligible[0].g).reduce((t,r)=>t+val(r),0);if(tot<=0)return null;const fee=osFeeOf(tot);if(!(fee>0))return null;
   const m0=eligible[0];const pc=S.cats.exp.find(q=>q.n==='個人支出'&&q.subs.includes('手續費'));
   const cat=pc?{t:'支出',c:'個人支出',s:'手續費'}:{t:'手續費',c:'手續費',s:'手續費'};
   // 手續費併入同一筆（同一個 g），在首頁顯示成多類別的一個分項
@@ -1834,13 +1834,27 @@ function osFeeRec(recs,automatic=false){
   const r={...m0,...cat,id:uid(),m:-fee,f:0,d:0,g,sh:'',n:'海外交易手續費',o:Math.max(...main.map(x=>x.o||0),m0.o||Date.now())+1,ds:'海外交易 1.5%（'+(m0.gn||m0.n||m0.s||'')+'）'};delete r.gn;delete r.hsc;delete r.hsq;delete r.hsa;delete r.cu;delete r.xr;return r;
 }
 /* ===== MOZE 式分項：選中的分項欄位放在 EF 本身（c/s/amt/n/p），切換時存回 splits；_si=-1 代表「多類別」總覽 ===== */
-function spTotal(f){return(f.splits||[]).reduce((t,x,i)=>t+(evalAmt(i===f._si?f.amt:x.amt)||0),0)}
+const splitIsDiscount=part=>part?.t==='折扣';
+const splitSign=part=>splitIsDiscount(part)?-1:1;
+function spTotal(f){return r2((f.splits||[]).reduce((t,x,i)=>t+splitSign(x)*(evalAmt(i===f._si?f.amt:x.amt)||0),0))}
+function splitDiscountError(parts,account,legacy=0){
+  const discounts=parts.filter(splitIsDiscount);
+  if(!discounts.length)return '';
+  const spend=parts.filter(x=>!splitIsDiscount(x)&&evalAmt(x.amt)>0);
+  if(!spend.length)return '折扣需要至少一項支出';
+  const a=spend[0].a||account,cu=spend[0].cu||D.acct.get(a)?.cur;
+  if([...spend,...discounts].some(x=>(x.a||account)!==a||(x.cu||D.acct.get(a)?.cur)!==cu))return '折扣和商品須使用相同帳戶及幣別';
+  if(cu!==D.acct.get(a)?.cur)return '外幣折扣請用帳戶原幣登錄';
+  if(discounts.some(x=>!(evalAmt(x.amt)>0)))return '折扣金額需大於 0';
+  const total=r2(spend.reduce((v,x)=>v+evalAmt(x.amt),0)-discounts.reduce((v,x)=>v+evalAmt(x.amt),0)-legacy);
+  return total<0?'折扣不可超過支出金額':'';
+}
 function splitDisplayAmount(f){
   const parts=f.splits.map((part,i)=>{
     const x=i===f._si?f:part;
     const a=x.a||f.a,cu=x.cu??f.cu;
     const xr=Number(x.xr??f.xr)||evalAmt(x.xr??f.xr);
-    return {a,cu,xr,m:evalAmt(x.amt)||0};
+    return {a,cu,xr,m:splitSign(part)*(evalAmt(x.amt)||0)};
   });
   return receiptAmountText(receiptAmount(parts));
 }
@@ -1904,8 +1918,8 @@ function buildRecords0(fs,sourceIds){
             const foreign=cu&&cu!==accountCurrency;
             const enteredRate=Number(x.xr??fs.xr)||evalAmt(x.xr??fs.xr);
             const xr=foreign?(Number.isFinite(enteredRate)&&enteredRate>0?enteredRate:+(rateOf(cu)/rateOf(accountCurrency)).toPrecision(6)):0;
-            const rowType=x.t==='手續費'||(expense&&fs._edit&&x.t==='利息')?x.t:t;
-            return R({a,t:rowType,c:x.c,s:x.s,m:sign*evalAmt(x.amt),...(foreign?{cu,xr}:{}),o:base.o+i,n:(x.n||'').trim(),
+            const rowType=expense&&x.t==='折扣'?'折扣':x.t==='手續費'||(expense&&fs._edit&&x.t==='利息')?x.t:t;
+            return R({a,t:rowType,c:rowType==='折扣'?'折扣':x.c,s:rowType==='折扣'?'折扣':x.s,m:(rowType==='折扣'?1:sign)*evalAmt(x.amt),...(foreign?{cu,xr}:{}),o:base.o+i,n:(x.n||'').trim(),
             p:x.p!=null?String(x.p).trim():base.p,sh:(x.sh??fs.sh??'').trim(),g,...(groupName?{gn:groupName}:{}),f:i===0?-fee:0,d:expense&&i===0?disc:0,
             ...(fs._receipt?{rv:1,inv:fs._edit?fs._receipt.inv||'':'',tg:fs._edit?fs._receipt.tg||'':''}: {})});
           });
@@ -1928,8 +1942,8 @@ function recordToForm(r){
   // 分期共用 g；單筆編輯只能帶入當天分項，避免跨期顯示、改寫或刪除。
   else if(r.g&&D.groups.get(r.g))grp=D.groups.get(r.g).filter(x=>x.dt===r.dt);
   Object.assign(f,{a:r.a,dt:r.dt,tm:r.tm,n:r.n||'',p:r.p||'',ds:r.ds||'',w:r.w||'',sh:r.sh||'',fee:r.f?String(Math.abs(r.f)):'',disc:r.d?String(Math.abs(r.d)):'',cu:r.cu||'',xr:r.xr?String(r.xr):'',ids:grp.map(x=>x.id)});
-  if(r.t==='支出'||r.t==='收入'){
-    const expense=r.t==='支出',sign=expense?-1:1;
+  if(r.t==='支出'||r.t==='收入'||(r.t==='折扣'&&grp.some(x=>x.t==='支出'))){
+    const expense=r.t!=='收入',sign=expense?-1:1;
     f.kind=expense?'exp':'inc';
     if(r.rv===1)f._receipt={g:r.g,inv:r.inv||'',tg:r.tg||''};
     if(r.g&&(grp.length>1||f._receipt)){
@@ -1937,7 +1951,7 @@ function recordToForm(r){
       f.ids=grp.map(x=>x.id);
       f._groupId=r.g;
       f.gn=grp.find(x=>x.gn)?.gn||'';
-      f.splits=grp.map(x=>({_rowId:x.id,c:x.c,s:x.s,amt:String(sign*x.m),n:x.n||'',p:x.p||'',sh:x.sh||'',a:x.a,cu:x.cu||'',xr:x.xr?String(x.xr):'',t:x.t}));
+      f.splits=grp.map(x=>({_rowId:x.id,c:x.c,s:x.s,amt:String(sign*splitSign(x)*x.m),n:x.n||'',p:x.p||'',sh:x.sh||'',a:x.a,cu:x.cu||'',xr:x.xr?String(x.xr):'',t:x.t}));
       f._si=Math.max(0,grp.findIndex(x=>x.id===r.id));
       Object.assign(f,f.splits[f._si]);
       f.fee=grp[0].f?String(-grp[0].f):'';f.disc=grp[0].d?String(grp[0].d):'';
@@ -1965,7 +1979,8 @@ function efRule(f){return f&&f.ids&&f.ids.length?ruleOf(S.byId.get(f.ids[0])):nu
 function validate(fs,{balanceTarget=false}={}){
   const amt=evalAmt(fs.amt);
   if((fs.kind==='exp'||fs.kind==='inc')&&fs.splits){
-    if(!fs.splits.some(x=>evalAmt(x.amt)>0))return'請輸入分項金額';
+    if(!fs.splits.some(x=>!splitIsDiscount(x)&&evalAmt(x.amt)>0))return'請輸入分項金額';
+    const discountError=splitDiscountError(fs.splits,fs.a,evalAmt(fs.disc)||0);if(discountError)return discountError;
     if(fs._receipt&&fs.splits.some(x=>!x.c||!String(x.n||'').trim()||x.amt===''||!Number.isFinite(evalAmt(x.amt))||evalAmt(x.amt)<0))return'請填寫每個分項的分類、名稱和金額';
   }
   else if(balanceTarget){if(!Number.isFinite(amt))return'請輸入有效的目標餘額'}
@@ -3320,7 +3335,8 @@ function renderEditor(){
   const tabOn=k=>f.kind===k;
   const ck=f.kind==='inc'?'inc':'exp';const catList=S.cats[ck];const main=catList.find(c=>c.n===f.c);
   const rIdx=ei?recentIdx():null;
-  const showCat=ei&&(f.splits?(f._si>=0&&(f._spCat||!f.c)):(!f.c||f._spCat));
+  const editingDiscount=splitIsDiscount(f.splits?.[f._si]);
+  const showCat=ei&&!editingDiscount&&(f.splits?(f._si>=0&&(f._spCat||!f.c)):(!f.c||f._spCat));
   const mainCol=c=>catCol({t:ck==='inc'?'收入':'支出',c:c.n,s:''});
   const mainTile=c=>`<button class="ctile${c.n===f.c?' on':''}" data-act="ef-cat" data-c="${esc(c.n)}"><span class="cbd" style="--bc:${mainCol(c)}">${iconOf(c.n,'')||esc(c.n.slice(0,1))}</span><span class="cl">${esc(c.n)}</span></button>`;
   let grid='';
@@ -3333,8 +3349,8 @@ function renderEditor(){
   const canSp=f.kind==='exp'&&!(f.mode==='inst')&&!(f.rep||f.mode==='rep')&&!f.dep;
   let strip='';
   if(ei&&f.splits){const si=f._si;const total=splitDisplayAmount(f);
-    const tile=(y,k)=>{const c=k===si?f.c:y.c,z=k===si?f.s:y.s,a=k===si?f.amt:y.amt;return ctile(c,z,'sp-sel',`data-i="${k}" data-sp-item aria-haspopup="dialog"`,k===si,(k===si?f.n:y.n)||z||c||'未選',`<b class="num camt" id="sp-v-${k}">${money(evalAmt(a)||0,(k===si?f.cu:y.cu)||D.acct.get((k===si?f.a:y.a)||f.a)?.cur||cur)}</b>${k===si&&(!f._receipt||f.splits.length>1)?'<span class="cx" data-act="sp-del" aria-label="刪除這一項">×</span>':''}`)};
-    strip=`<div class="cstrip"><button class="ctile sptot${si===-1?' on':''}" data-act="sp-sel" data-i="-1" aria-label="多類別總覽"><span class="cbd" style="--bc:#6BD66B">🍴</span><span class="cl" id="sp-group-name">${esc((f.gn||'').trim())||'&nbsp;'}</span><b class="num camt" id="sp-tot">${esc(total)}</b></button>${f.splits.map(tile).join('')}<button class="ctile" data-act="sp-add"><span class="cbd plus">＋</span><span class="cl">&nbsp;</span></button></div>`;
+    const tile=(y,k)=>{const c=k===si?f.c:y.c,z=k===si?f.s:y.s,a=k===si?f.amt:y.amt;return ctile(c,z,'sp-sel',`data-i="${k}" data-sp-item aria-haspopup="dialog"`,k===si,(k===si?f.n:y.n)||z||c||'未選',`<b class="num camt" id="sp-v-${k}">${splitIsDiscount(y)?'−':''}${money(evalAmt(a)||0,(k===si?f.cu:y.cu)||D.acct.get((k===si?f.a:y.a)||f.a)?.cur||cur)}</b>${k===si&&(!f._receipt||f.splits.length>1)?'<span class="cx" data-act="sp-del" aria-label="刪除這一項">×</span>':''}`)};
+    strip=`<div class="cstrip"><button class="ctile sptot${si===-1?' on':''}" data-act="sp-sel" data-i="-1" aria-label="多類別總覽"><span class="cbd" style="--bc:#6BD66B">🍴</span><span class="cl" id="sp-group-name">${esc((f.gn||'').trim())||'&nbsp;'}</span><b class="num camt" id="sp-tot">${esc(total)}</b></button>${f.splits.map(tile).join('')}<button class="ctile" data-act="sp-add"><span class="cbd plus">＋</span><span class="cl">&nbsp;</span></button>${canSp&&!efRule(f)?'<button type="button" class="ctile" data-act="sp-add-discount" aria-label="新增折扣"><span class="cbd plus">−</span><span class="cl">折扣</span></button>':''}</div>`;
   }else if(ei&&f.c){
     strip=`<div class="cstrip">${ctile(f.c,f.s,'ef-reopen','',true,f.s||f.c,`<b class="num camt" id="sp-v-s">$${fmt(evalAmt(f.amt)||0)}</b>`)}${canSp?`<button class="ctile" data-act="sp-on"><span class="cbd plus">＋</span><span class="cl">&nbsp;</span></button>`:''}</div>`}
   const acA=D.acct.get(f.a),acB=D.acct.get(f.a2);const diffCur=f.kind==='tr'&&acA&&acB&&acA.cur!==acB.cur;
@@ -3567,7 +3583,7 @@ async function saveEditorOnce(again){
     saveKV('settings');
     await mutate(recs,del,undefined,true);
   }
-  const v=f.kind==='exp'?(f.splits?f.splits.reduce((s,x)=>s+(evalAmt(x.amt)||0),0):evalAmt(f.amt)):evalAmt(f.amt);
+  const v=f.kind==='exp'&&f.splits?spTotal(f):evalAmt(f.amt);
   const osr=recs.find(r=>r.n==='海外交易手續費'&&!r.f&&f.os);
   toast((f._copy?'已儲存副本 · '+f.dt.replaceAll('-','/')+' · ':f._edit?'已更新 ':'已記錄 ')+({exp:'支出',inc:'收入',tr:'轉帳',debt:'借貸',sys:f.st}[f.kind])+' '+money(v,D.acct.get(f.a)?.cur)+(osr?'＋海外交易手續費 '+money(-osr.m,D.acct.get(f.a)?.cur):''));
   if(isCurrentEditor()){
@@ -3854,10 +3870,15 @@ const ACT={
     if(sheet?.isConnected&&EF===form){closeSheet(true);render(true);restoreEditorOrigin(form)}
     toast(ro&&el.dataset.scope==='all'?'已終止這個週期，刪除 '+ids.length+' 筆':'已刪除 '+ids.length+' 筆')},
   'sp-on':()=>{EF.splits=[{_rowId:EF._rowId||EF.ids[0],c:EF.c,s:EF.s,amt:EF.amt,n:EF.n||'',p:EF.p||'',sh:EF.sh||'',a:EF.a,cu:EF.cu||'',xr:EF.xr||''}];EF._si=0;ACT['sp-add']()},
-  'sp-add':()=>{spStore();const l=EF._si>=0?EF.splits[EF._si]:EF.splits[EF.splits.length-1];EF.splits.push({c:l.c,s:l.s,amt:'',n:'',p:l.p||'',sh:l.sh??EF.sh??'',a:l.a||EF.a,cu:l.cu??EF.cu??'',xr:l.xr??EF.xr??''});spLoad(EF.splits.length-1);EF._spCat=1;EF._pickNew=1;EF._cs='';renderEditor()},
-  'sp-sel':el=>{const i=+el.dataset.i;if(i===EF._si&&i>=0){EF._spCat=!EF._spCat;EF._reop=EF._spCat?{c:EF.c,s:EF.s}:0;return renderEditor()}spStore();spLoad(i);EF._spCat=0;renderEditor()},
+  'sp-add':()=>{spStore();const l=(EF._si>=0&&!splitIsDiscount(EF.splits[EF._si])?EF.splits[EF._si]:EF.splits.findLast(x=>!splitIsDiscount(x)))||EF;EF.splits.push({c:l.c,s:l.s,amt:'',n:'',p:l.p||'',sh:l.sh??EF.sh??'',a:l.a||EF.a,cu:l.cu??EF.cu??'',xr:l.xr??EF.xr??''});spLoad(EF.splits.length-1);EF._spCat=1;EF._pickNew=1;EF._cs='';renderEditor()},
+  'sp-add-discount':()=>{const f=EF;if(f?.kind!=='exp'||!f.splits)return;
+    spStore();const x=f.splits.find(q=>!splitIsDiscount(q));if(!x)return;
+    f.splits.push({t:'折扣',c:'折扣',s:'折扣',amt:'',n:'折扣',a:x.a||f.a,p:x.p||'',sh:x.sh||'',cu:x.cu||'',xr:x.xr||''});spLoad(f.splits.length-1);
+    f._spCat=0;f._pickNew=0;f._cs='';renderEditor();
+  },
+  'sp-sel':el=>{const i=+el.dataset.i;if(i===EF._si&&splitIsDiscount(EF.splits[i]))return;if(i===EF._si&&i>=0){EF._spCat=!EF._spCat;EF._reop=EF._spCat?{c:EF.c,s:EF.s}:0;return renderEditor()}spStore();spLoad(i);EF._spCat=0;renderEditor()},
   'sp-del':()=>removeSplitItem(EF?._si),
-  'sp-off':()=>{spStore();EF._rowId=EF.splits[0]._rowId;const t=EF.splits.reduce((a,x)=>a+(evalAmt(x.amt)||0),0);const x=EF.splits[0];Object.assign(EF,{c:x.c,s:x.s,amt:t?String(t):'',n:x.n||'',p:x.p||'',sh:x.sh??EF.sh??'',a:x.a||EF.a,cu:x.cu??EF.cu??'',xr:x.xr??EF.xr??''});EF.splits=null;EF._si=null;renderEditor()},
+  'sp-off':()=>{spStore();EF._rowId=EF.splits[0]._rowId;const t=spTotal(EF);const x=EF.splits[0];Object.assign(EF,{c:x.c,s:x.s,amt:t?String(t):'',n:x.n||'',p:x.p||'',sh:x.sh??EF.sh??'',a:x.a||EF.a,cu:x.cu??EF.cu??'',xr:x.xr??EF.xr??''});EF.splits=null;EF._si=null;renderEditor()},
   'acct-new':()=>openAcctEditor(null),
   'debt-stop':async el=>{const k=el.dataset.id;const m={...(S.settings.debtStop||{})};
     if(el.dataset.on){if(el.dataset.armed!=='1'){el.dataset.armed='1';el.textContent='再按一次確認終止';return}m[k]=TODAY()}else delete m[k];
@@ -4046,7 +4067,7 @@ document.addEventListener('input',e=>{const t=e.target;
       if(merchant){merchant.disabled=isOverseasFee(t.value);if(merchant.disabled){merchant.value='';EF.sh=''}}
     }
     if(t.dataset.f==='gn'){const label=$('#sp-group-name');if(label)label.textContent=t.value.trim()||'\u00a0'}
-    if(t.dataset.f==='amt'&&EF.splits&&EF._si>=0){const a=$('#sp-v-'+EF._si);if(a)a.textContent=money(evalAmt(t.value)||0,EF.cu||D.acct.get(EF.a)?.cur);const b=$('#sp-tot');if(b)b.textContent=splitDisplayAmount(EF)}
+    if(t.dataset.f==='amt'&&EF.splits&&EF._si>=0){const a=$('#sp-v-'+EF._si);if(a)a.textContent=(splitIsDiscount(EF.splits[EF._si])?'−':'')+money(evalAmt(t.value)||0,EF.cu||D.acct.get(EF.a)?.cur);const b=$('#sp-tot');if(b)b.textContent=splitDisplayAmount(EF)}
     if(t.dataset.f==='amt'&&!EF.splits){const a=$('#sp-v-s');if(a)a.textContent='$'+fmt(evalAmt(t.value)||0)}
     if(t.dataset.f==='amt'){const ev=evalAmt(t.value);const el=$('#f-ev');if(el)el.textContent=/[+\-−*/×÷]/.test(t.value.slice(1))&&isFinite(ev)?'= '+fmt(ev,D.acct.get(EF.a)?.cur||'TWD'):''}
     if(EF.os&&(t.dataset.f==='amt'||t.dataset.f==='xr')){const el=$('#f-osamt');if(el){const cur=D.acct.get(EF.a)?.cur||'TWD';const xr=EF.cu&&EF.cu!==cur?(evalAmt(EF.xr)>0?evalAmt(EF.xr):rateOf(EF.cu)/rateOf(cur)):1;const fe=osFeeOf((evalAmt(EF.amt)||0)*xr);el.textContent=fe>0?'：'+money(fe,cur):''}}
@@ -6687,7 +6708,7 @@ function homeRow(r,noShop,allowSearchSelection=true,fullDetailNames=false){
   if(isTr){const o=r.t==='轉出'?r:partner(r)||r;const p=partner(o);amt=`<span class="num transfer-tone">${money(Math.abs(o.m),curOf(o))}</span>`;acct=D.acct.get(o.a)?.name||acct;
     var sub=[];const rt0=ruleTag(r);if(rt0)sub.push(rt0);
     var trl=`<div class="trl"><span class="apill">${esc(D.acct.get(o.a)?.name||'—')}</span><span class="arr">→</span><span class="apill">${esc(p&&D.acct.get(p.a)?.name||'—')}</span></div>`;acct=''}
-  else{var trl='';amt=`<span class="num ${v<0?'neg':v>0?'pos':''}">${money(Math.abs(v),cur)}</span>`;
+  else{var trl='';amt=`<span class="num ${v<0?'neg':v>0?'pos':''}">${fullDetailNames&&r.t==='折扣'?'−':''}${money(Math.abs(v),cur)}</span>`;
     var sub=[];const rt=ruleTag(r);if(rt)sub.push(rt);if(r.t!=='支出'&&r.t!=='收入'&&(r.t!=='餘額調整'||titleOf(r)!==r.t))sub.push(r.t+(r.w?' @'+r.w:''))}
   if(noShop&&r.rv===1)sub.push([r.c,r.s].filter(Boolean).join('／'));
   if(r.sh&&!noShop&&!isTr)sub.push(r.sh);const shop='';
@@ -6813,10 +6834,20 @@ function openGroupEditor(groupKey,statDetail){
   if(!first)return;
   openEditor(recordToForm(first),true,true,statDetail);
 }
+function attachableOrderDiscount(rows){
+  if(rows.length<2||rows.some(r=>r.t!=='支出'||r.d||r.k||ruleTag(r)))return null;
+  const first=rows[0],name=groupTitleMerchant(rows);
+  if(!first.g||!name||!first.tm||first.tm==='00:00'||!rows.every(r=>r.a===first.a&&r.dt===first.dt&&r.tm===first.tm&&r.g===first.g&&r.sh===name&&!r.cu))return null;
+  // A second order could share a timestamp; never suggest an ambiguous attachment.
+  if(D.live.some(r=>r.t==='支出'&&r.a===first.a&&r.dt===first.dt&&r.tm===first.tm&&r.sh===name&&r.g!==first.g))return null;
+  const candidates=D.live.filter(r=>r.t==='折扣'&&!r.g&&!r.k&&!r.cu&&!r.f&&!r.d&&!r.p&&r.a===first.a&&r.dt===first.dt&&r.tm===first.tm&&r.n===name+' 折扣'&&(!r.sh||r.sh===name)&&r.m>0&&r.m<=-receiptAmount(rows).net);
+  if(candidates.length!==1)return null;
+  return {row:candidates[0],first,name};
+}
 function openGroupSummary(key,statDetail=$('#sheet')?.statDetail,origin,restoring=false){
   const rows=grpMembers(key).sort((a,b)=>(a.o||0)-(b.o||0));
   if(!rows.length)return;
-  const first=rows[0],amount=receiptAmount(rows);
+  const first=rows[0],amount=receiptAmount(rows),discount=attachableOrderDiscount(rows);
   const merchant=aggTxt(rows.map(r=>r.sh),'商家');
   const title=grpName(rows)||groupTitleMerchant(rows)||'多類別';
   const fields=[['帳戶',aggTxt(rows.map(r=>D.acct.get(r.a)?.name||''),'帳戶')],['專案',receiptProjectText(rows)],
@@ -6826,7 +6857,7 @@ function openGroupSummary(key,statDetail=$('#sheet')?.statDetail,origin,restorin
     ${action('delete','刪除整筆',IC.trash)}${action('copy','複製',IC.copy)}${action('edit','編輯',IC.edit)}</div></header>
     <div class="summary-info"><div class="summary-total"><b>${esc(title)}</b><b class="num">${esc(receiptAmountText(amount,true))}</b></div>
     <dl>${fields.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value||'—')}</dd></div>`).join('')}</dl></div></section>
-    <div class="summary-items hlist">${rows.map(r=>homeRow(r,'',!statDetail,true)).join('')}</div>`,{restore:restoring,onClose:()=>{if(statDetail)returnToStatDetail(statDetail);else restorePageOrigin(origin?.from)}});
+    <div class="summary-items hlist">${rows.map(r=>homeRow(r,'',!statDetail,true)).join('')}</div>${discount?`<button type="button" class="btn" data-act="group-attach-discount" data-g="${esc(key)}">合併既有折扣 ${money(discount.row.m,curOf(discount.row))}</button>`:''}`,{restore:restoring,onClose:()=>{if(statDetail)returnToStatDetail(statDetail);else restorePageOrigin(origin?.from)}});
   const sheet=$('#sheet');sheet.classList.add('group-summary');sheet.groupOrigin={key,from:origin?.from};if(statDetail)sheet.statDetail={...statDetail};
 }
 function setDay(d){S.day=d;S.month=d.slice(0,7);S.search.selMode=false;S.search.sel.clear();render(true)}
@@ -6838,6 +6869,15 @@ Object.assign(ACT,{
     const anchor=ledgerAnchor(el,body);
     const from=!sh?ledgerPageOrigin(el):undefined;
     openGroupSummary(g,stat?{...stat,anchor,scroll:body?.scrollTop||0,selection:[...(sh.statSelection||[])]}:null,{from});
+  },
+  'group-attach-discount':async el=>{
+    const key=el.dataset.g,match=attachableOrderDiscount(grpMembers(key));
+    if(!match)return toast('找不到可合併的唯一折扣');
+    if(!await askConfirm('把 '+esc(match.row.n)+' '+money(match.row.m,curOf(match.row))+' 放進這筆明細？商品原價和帳戶餘額不變。','合併折扣',false)){openGroupSummary(key);return}
+    const check=attachableOrderDiscount(grpMembers(key));
+    if(!check||check.row.id!==match.row.id||check.row.m!==match.row.m||check.first.g!==match.first.g){toast('帳目已變更，請重新核對');return}
+    await mutate([{...check.row,g:check.first.g,sh:check.name,rv:check.first.rv||0,inv:check.first.inv||'',o:Math.max(...grpMembers(key).map(r=>r.o||0))+1}],[],undefined,true);
+    render(true);openGroupSummary(key);toast('折扣已合併，商品原價不變');
   },
   'summary-action':async el=>{
     const parent=el.closest('#sheet'),key=el.dataset.g,op=el.dataset.op;
