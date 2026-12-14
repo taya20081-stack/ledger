@@ -1874,7 +1874,7 @@ function simulateReceive(f){
     f.S.recs=[...f.S.byId.values()];f.context.recompute();
     return rows.length;
   };
-  f.run('Object.assign(Cloud, {'+section('  queueIncomingRows(rows){','  listenMonths(onErr){')+'})');
+  f.run('Object.assign(Cloud, {'+section('  markSync(name){','  available(){')+section('  queueIncomingRows(rows){','  listenMonths(onErr,legacyRead){')+'})');
   f.context.incoming={id:'r1',n:'測試記錄',dt:'2026-01-01',tm:'10:00',a:'cash',t:'支出',m:-10,u:10};
   return {started,release,run:()=>f.run('Cloud.queueIncomingRows([incoming])')};
 }

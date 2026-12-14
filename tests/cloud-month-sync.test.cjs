@@ -189,10 +189,10 @@ test('回前景快讀未完成對帳、不在線、待確認、讀取失敗或�
   assert.equal(t.S.byId.size,0);
 });
 
-test('下載 Firebase 不必等本機例行工作，但開始合併一定等本機寫入完成',async()=>{
+test('Firebase 初始化與登入可和本機例行工作並行，帳目監聽仍等本機寫入完成',async()=>{
   const lib=deferred(),work=deferred(),events=[];
   const app={};
-  const db={settings(){events.push('settings')}};
+  const db={settings(){events.push('settings')},collection(){return {doc(){return {collection(){return {get(){events.push('legacy-read');return Promise.resolve([])}}}}}}}};
   const auth={onAuthStateChanged(ready){events.push('auth');ready({uid:'fixture'})}};
   const context={navigator:{onLine:true},window:{FIREBASE_CONFIG:{}},S:{},FB_URLS:['local-app','local-auth','local-db'],
     warmFirebaseScripts(){events.push('preload')},
@@ -204,9 +204,51 @@ test('下載 Firebase 不必等本機例行工作，但開始合併一定等本�
   const init=cloud.init(work.promise);
   assert.deepEqual(events,['preload','local-app,local-auth,local-db']);
   lib.resolve();await flush();
-  assert.deepEqual(events,['preload','local-app,local-auth,local-db','settings']);
+  assert.deepEqual(events,['preload','local-app,local-auth,local-db','settings','auth','legacy-read']);
   work.resolve();await init;
-  assert.deepEqual(events,['preload','local-app,local-auth,local-db','settings','auth','listen']);
+  assert.deepEqual(events,['preload','local-app,local-auth,local-db','settings','auth','legacy-read','listen']);
+});
+
+test('切回前景時讀取逾時只重試一次，遲到的原回覆不能覆蓋最新帳目',async()=>{
+  const t=fixture();t.emit([]);t.phase.resolve([]);await flush();t.Cloud.db={};
+  const wake=t.Cloud.refreshRecent();
+  const old=t.recent.get('2026-12');
+  t.timers.shift()();await flush();
+  assert.deepEqual(t.recentReads,['2026-12','2026-12']);
+  t.recent.get('2026-12').resolve(monthSnapshot([rec('saved',8)]));
+  await wake;
+  old.resolve(monthSnapshot([rec('saved',9),rec('late-response')]));
+  await flush();
+  assert.equal(t.S.byId.get('saved').u,8);
+  assert.equal(t.S.byId.has('late-response'),false);
+  assert.equal(t.Cloud.wakeRead,null);
+});
+
+test('兩次讀取都逾時時解除忙碌鎖，正常的即時監聽仍可同步',async()=>{
+  const t=fixture();t.emit([]);t.phase.resolve([]);await flush();t.Cloud.db={};
+  const wake=t.Cloud.refreshRecent();
+  t.timers.shift()();await flush();
+  t.timers.shift()();await wake;
+  assert.deepEqual(t.recentReads,['2026-12','2026-12']);
+  assert.equal(t.Cloud.wakeRead,null);
+  t.emit([doc([rec('via-listener')])]);await flush();
+  assert.equal(t.S.byId.has('via-listener'),true);
+});
+
+test('本機啟動尚未完成時登出，舊身分不得開始帳目監聽',async()=>{
+  const work=deferred(),events=[];let authCallback;
+  const auth={onAuthStateChanged(f){authCallback=f}};
+  const app={};
+  const ctx={navigator:{onLine:true},window:{FIREBASE_CONFIG:{}},S:{},FB_URLS:[],
+    warmFirebaseScripts(){},loadScripts:async()=>{},localStorage:{getItem:()=> '2'},
+    firebase:{apps:[app],app:()=>app,auth:()=>auth,firestore:()=>({settings(){}})},
+    addEventListener(){},refreshCloudUI(){},clearTimeout};
+  const cloud=vm.runInNewContext(appCode+';Cloud',ctx);cloud.start=()=>events.push('listen');
+  const init=cloud.init(work.promise);
+  await flush();authCallback({uid:'old'});authCallback(null);
+  work.resolve();await init;
+  assert.deepEqual(events,[]);
+  assert.equal(cloud.state,'signedout');assert.equal(cloud.user,null);
 });
 
 test('即時雲端資料寫入失敗，未顯示成已同步，重試保留並使用更新的版本',async()=>{
