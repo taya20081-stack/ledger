@@ -48,7 +48,7 @@ function fixture(storage = {kv: new Map()}) {
   };
   const context = vm.createContext({
     DB, S, D, Cloud, DEC: {TWD:0,JPY:0,KRW:0}, crypto: require('node:crypto').webcrypto, firebase: {firestore:{FieldValue:{serverTimestamp:()=>0}}}, GOLD_U: {}, CURS:['TWD'], window: {Cloud, addEventListener() {}}, structuredClone, setTimeout, clearTimeout,
-    toast() {}, ensureCats() {}, recompute() {D.live = S.recs.filter(r => !r.x)}, scheduleRender() {},
+    toast() {}, ruleTag: () => '', ensureCats() {}, recompute() {D.live = S.recs.filter(r => !r.x)}, scheduleRender() {},
     spMerge: fs => fs, evalAmt: Number,
     val: r => r.m + (r.f || 0) + (r.d || 0), uid: () => require('node:crypto').randomUUID(), async fixOsGroups() {}, r2: n => n, fmt: String, TODAY: () => '2026-01-01', NOWTM: () => '12:00',
     balAt: () => D.live.reduce((sum,r) => sum + r.m, 0),
@@ -64,6 +64,8 @@ function fixture(storage = {kv: new Map()}) {
     section('function buildRecords0(', 'function recordToForm('),
     section('function holdCodeOf(', 'let _hsT='),
     section('const INBOX_SOURCES=', 'function inboxSharedStatus()'),
+    section('function gkey(', 'function grpMembers('),
+    section('function groupTitleMerchant(', 'function openGroupEditor('),
     'let inboxBusy=Promise.resolve();',
     section('const inboxAwaitingCloud=', 'function processInbox(docs)'),
     section('function inboxReceivePending(', "ACT['copy-uid']")
@@ -492,7 +494,7 @@ test('Claude 舊版 sp 保留，既有單分類照常入帳', async () => {
   await process(f,command(base,'legacy-single'));
   await process(f,command({...base,sp:JSON.stringify([{c:'生活',s:'舊分類',n:'甲',amt:10},{c:'生活',s:'舊分類',n:'乙',amt:20}])},'legacy-split'));
   assert.equal(f.D.live.length,3);
-  assert.deepEqual(f.D.live.filter(r=>r.g).map(r=>[r.n,r.gn]),[['甲',undefined],['乙',undefined]]);
+  assert.deepEqual(f.D.live.filter(r=>r.g).map(r=>[r.n,r.gn]),[['甲','範例'],['乙','範例']]);
   assert.equal(f.D.live.find(r=>!r.g).n,'範例');
   assert.equal(f.D.live.reduce((sum,r)=>sum+r.m,0),-60);
 });
@@ -1929,4 +1931,43 @@ test('接收前延後的指令在整批存妥立即恢復，不用等定期查�
   assert.equal(calls,1);
   assert.equal(f.rec.get('r1').m,-12);
   assert.equal(f.Cloud.writes.length,1);
+});
+
+test('多類別 del／edit 以首頁顯示名稱對到整組，sp 保留送出的整張名稱', async () => {
+  const f = fixture();
+  f.S.cats.exp.push({n:'醫療',subs:['門診','藥品']},{n:'交通',subs:['計程車']});
+  const base = {a:'cash', t:'支出', dt:'2026-01-01', tm:'19:52'};
+  await f.run('mutate('+JSON.stringify([
+    {...base, id:'A_0', g:'A', c:'醫療', s:'門診', n:'掛號', m:-5, sh:'診所甲'},
+    {...base, id:'A_1', g:'A', c:'醫療', s:'藥品', n:'藥', m:-5, sh:'診所甲'},
+    {...base, id:'B_0', g:'B', c:'醫療', s:'門診', n:'掛號', m:-5},
+    {...base, id:'B_1', g:'B', c:'交通', s:'計程車', n:'車資', m:-5},
+    {...base, id:'C_0', g:'C', c:'醫療', s:'門診', n:'門診', m:-5},
+    {...base, id:'C_1', g:'C', c:'醫療', s:'門診', n:'門診', m:-5},
+  ])+')');
+  const doc = command({kind:'del', dt:'2026-01-01', tm:'19:52', a:'cash', n:'多類別'}, 'del-group');
+  await process(f, doc);
+  assert.equal(doc.ref.deletes, 1);
+  assert.ok(f.rec.get('B_0').x && f.rec.get('B_1').x);
+  assert.ok(!f.rec.get('A_0').x && !f.rec.get('C_0').x);
+  const ed = command({kind:'edit', dt:'2026-01-01', tm:'19:52', a:'cash', n:'診所甲', nn:'新名稱'}, 'edit-group');
+  await process(f, ed);
+  assert.equal(ed.ref.deletes, 1);
+  assert.equal(f.rec.get('A_0').gn, '新名稱');
+  assert.equal(f.rec.get('A_1').gn, '新名稱');
+  assert.equal(f.rec.get('A_0').n, '掛號');
+  // 同名分項（舊資料）以群組名稱一次對到整組
+  const dc = command({kind:'del', dt:'2026-01-01', n:'門診'}, 'del-dup');
+  await process(f, dc);
+  assert.ok(f.rec.get('C_0').x && f.rec.get('C_1').x);
+  // 改金額不能套在整組
+  const bad = command({kind:'edit', dt:'2026-01-01', n:'新名稱', amt:3}, 'edit-bad');
+  await process(f, bad);
+  assert.equal(bad.ref.deletes, 0);
+  const sp = command({kind:'exp', a:'cash', amt:10, dt:'2026-01-02', tm:'10:00', n:'整張名稱', c:'醫療', s:'門診', os:'0',
+    sp:JSON.stringify([{c:'醫療',s:'門診',amt:4,n:'掛號'},{c:'醫療',s:'藥品',amt:6,n:'藥'}])}, 'sp-new');
+  await process(f, sp);
+  const made = [...f.rec.values()].filter(r => r.id.startsWith('ib_sp-new_'));
+  assert.equal(made.length, 2);
+  assert.ok(made.every(r => r.gn === '整張名稱'));
 });

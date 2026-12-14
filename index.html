@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.66';
+window.APP_VER='v5.0.67';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4609,6 +4609,7 @@ Object.assign(ACT,{
    同一次消費分多筆送：可帶相同 gid（任意字串）歸為同一個多類別項目；未帶 gid 時，10 分鐘內由收件匣寫入、同帳戶＋同日＋同商家的紀錄會自動合併
    分項（同一張收據）：sp=JSON 字串 [{c,s,amt,n}]（2 項以上），n 為整張的名稱可留空，fee 只算在第一項
    修改／刪除單筆：kind='edit'|'del' 用 dt(必填) n(原名稱,必填) tm a(選填) 找記錄，必須剛好 1 筆才動作；edit 可改 nn(新名稱) amt c s sh p fee na(新帳戶) ndt ntm
+   多類別整筆：n 用首頁顯示的群組名稱（或送出時的整張 n，存於 gn），del 刪整組分項；edit 只改 nn(寫入 gn) sh p na ndt ntm，金額／類別請以分項名稱個別修改；sp 送出時整張 n 存為各分項的 gn
    週期（選填）：rep('D'|'W'|'M'|'Y') iv(間隔,預設1) md(每月指定日,如 "4,8,12") cnt(總次數,0=無限) sno(起始期數,預設1，例如接續舊週期填 8) wk('prev'|'next'遇假日) ；有 rep 時 dt 為起始日，建立週期規則而非單筆
    調整餘額：kind='bal' a(必填,帳戶名稱或id) amt(必填,目標餘額,帳戶幣別) dt tm(選填,預設現在) n(選填,預設「餘額調整」)；
    App 端用 balAt() 算出該帳戶在 dt/tm 當下的實際餘額，與 amt 的差額記成一筆「餘額調整」（跟帳戶頁「調整餘額」按鈕同樣的記法），差額為 0 就不記；
@@ -5218,7 +5219,7 @@ async function executeInbox(docs){
             newRules.push(rule)}
         }else{let sp=null;try{const aa=typeof x.sp==='string'?JSON.parse(x.sp):x.sp;if(Array.isArray(aa)&&aa.length>1)sp=aa}catch(e){}
           if(sp){const g=id+'_split',ck=kind==='inc'?'inc':'exp';sp.forEach((q,i)=>{const v=Math.abs(+q.amt)||0;if(!(v>0)||S.byId.has(id+'_'+i))return;let qc=q.c||c,qs=q.s||'';const qm=S.cats[ck].find(z=>z.n===qc);if(!qm){qc=c;qs=s||''}else if(!qm.subs.includes(qs))qs=qm.subs[0]||'';
-            add.push({...(i?withoutOcr(r):r),id:id+'_'+i,c:qc,s:qs,m:kind==='inc'?v:-v,n:String(q.n||'').slice(0,80),...(q.p!=null?{p:q.p}:{}),...((q.a&&(S.accts.find(z=>z.id===q.a||z.name===q.a)))?{a:S.accts.find(z=>z.id===q.a||z.name===q.a).id}:{}),g,f:i===0?r.f:0})})}
+            add.push({...(i?withoutOcr(r):r),id:id+'_'+i,c:qc,s:qs,m:kind==='inc'?v:-v,n:String(q.n||'').slice(0,80),...(String(x.n||'').trim()?{gn:String(x.n).trim().slice(0,80)}:{}),...(q.p!=null?{p:q.p}:{}),...((q.a&&(S.accts.find(z=>z.id===q.a||z.name===q.a)))?{a:S.accts.find(z=>z.id===q.a||z.name===q.a).id}:{}),g,f:i===0?r.f:0})})}
           else{add.push(r);if(!x.stock&&x.kind!=='stock_buy')plainIb.push({r,gid:String(x.gid||'').slice(0,60)})}
           if(kind==='exp'&&x.os!=='0'&&x.os!==false&&x.os!==0){const explicit=x.os===true||x.os==='1'||x.os===1;const fr=osFeeRec(add.filter(q=>q.id===id||q.id.startsWith(id+'_')),!explicit);if(fr&&!S.byId.has(id+'_os')){fr.id=id+'_os';fr.tg=r.tg;add.push(fr)}}}}}}
     dels.push(d.ref)}
@@ -5298,8 +5299,16 @@ async function executeInbox(docs){
   if(insts.length){await mutate(insts.flatMap(q=>q.recs));const nr=insts.map(q=>q.rule).filter(Boolean);if(nr.length){S.rules.push(...nr);try{await saveKV('rules')}catch(e){S.rules=S.rules.filter(q=>!nr.includes(q));throw e}}scheduleRender();toast('Claude 幫你建了 '+insts.length+' 個分期：'+insts.map(q=>q.nm).join('、'))}
   if(eds.length){const up=[],rm=[],bad=[],okN=[];
     for(const {x,ref} of eds){const nm=String(x.n||'').trim();const dt=String(x.dt||'');if(!nm||!/^\d{4}-\d{2}-\d{2}$/.test(dt)){bad.push((nm||'?')+'（資料不完整）');reject('記錄識別欄位錯誤');continue}
-      const hit=D.live.filter(r=>r.dt===dt&&((r.n||'')===nm||(!r.n&&r.s===nm))&&(!x.tm||r.tm===x.tm)&&(x.oamt==null||Math.abs(Math.abs(r.m)-Math.abs(+x.oamt))<0.5)&&(!x.a||r.a===x.a||D.acct.get(r.a)?.name===x.a));
-      if(hit.length!==1){bad.push(nm+'（找到 '+hit.length+' 筆）');reject('找不到唯一符合的記錄');continue}const r=hit[0];dels.push(ref);
+      const hit=inboxEditTargets(x,nm,dt);
+      if(hit.length!==1){bad.push(nm+'（找到 '+hit.length+' 筆）');reject('找不到唯一符合的記錄');continue}
+      if(hit[0].rows){const rows=hit[0].rows;
+        if(x.kind==='del'){dels.push(ref);rm.push(...rows.map(q=>q.id));okN.push('刪除 '+nm+'（'+rows.length+' 項）');continue}
+        if((x.amt!=null&&x.amt!=='')||x.c||x.s!=null||(x.fee!=null&&x.fee!=='')){bad.push(nm+'（多類別請用分項名稱修改金額或類別）');reject('多類別整筆不能直接改金額或類別');continue}
+        dels.push(ref);const nn=x.nn!=null?String(x.nn).trim().slice(0,80):'';const ac=x.na?S.accts.find(a=>a.id===x.na||a.name===x.na):null;
+        for(const q of rows){const o={...q};if(nn)o.gn=nn;if(x.sh!=null)o.sh=String(x.sh).slice(0,60);if(x.p!=null)o.p=String(x.p).slice(0,60);if(ac)o.a=ac.id;
+          if(/^\d{4}-\d{2}-\d{2}$/.test(x.ndt||''))o.dt=x.ndt;if(/^\d{2}:\d{2}$/.test(x.ntm||''))o.tm=x.ntm;up.push(o)}
+        okN.push(nm+(nn&&nn!==nm?' → '+nn:''));continue}
+      const r=hit[0].r;dels.push(ref);
       if(x.kind==='del'){rm.push(r.id);okN.push('刪除 '+nm);continue}
       const o={...r};if(x.nn!=null&&String(x.nn).trim())o.n=String(x.nn).trim().slice(0,80);
       if(x.amt!=null&&isFinite(+x.amt)&&Math.abs(+x.amt)>0)o.m=(r.m<0?-1:1)*Math.abs(+x.amt);
@@ -5318,6 +5327,24 @@ async function executeInbox(docs){
   return dels.length?'applied':invalid||'invalid';
 }
 
+/* edit／del 的比對目標：單筆依 n（無 n 時用 s）；多類別（共用 g，或同時間同帳戶同商家）依首頁顯示的群組名稱 grpTitle 或送出時的整張名稱 gn。
+   群組名稱命中時，該群組內同名的分項併入群組，不另算一筆；tm、a 任一分項符合即可，oamt 比對整組金額。 */
+function inboxEditTargets(x,nm,dt){
+  const acctOk=r=>!x.a||r.a===x.a||D.acct.get(r.a)?.name===x.a;
+  const amtOk=v=>x.oamt==null||Math.abs(Math.abs(v)-Math.abs(+x.oamt))<0.5;
+  const day=D.live.filter(r=>r.dt===dt);
+  const recs=day.filter(r=>((r.n||'')===nm||(!r.n&&r.s===nm))&&(!x.tm||r.tm===x.tm)&&amtOk(r.m)&&acctOk(r));
+  const groups=new Map();
+  for(const r of day){if(r.t!=='支出'&&r.t!=='收入')continue;const k=gkey(r);if(k)(groups.get(k)||groups.set(k,[]).get(k)).push(r)}
+  const hits=[];
+  for(const rows of groups.values()){
+    if(rows.length<2&&rows[0].rv!==1)continue;
+    if(grpTitle(rows)!==nm&&!rows.some(q=>q.gn===nm))continue;
+    if(x.tm&&!rows.some(q=>q.tm===x.tm)||!rows.some(acctOk)||!amtOk(rows.reduce((t,q)=>t+q.m,0)))continue;
+    hits.push(rows)}
+  const inGroup=new Set(hits.flatMap(rows=>rows.map(q=>q.id)));
+  return [...recs.filter(r=>!inGroup.has(r.id)).map(r=>({r})),...hits.map(rows=>({rows}))];
+}
 function validRevisionDay(day){
   if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;
   const value=new Date(day+'T00:00:00Z');
