@@ -1971,3 +1971,44 @@ test('多類別 del／edit 以首頁顯示名稱對到整組，sp 保留送出�
   assert.equal(made.length, 2);
   assert.ok(made.every(r => r.gn === '整張名稱'));
 });
+
+test('群組退款不退海外交易手續費，且退款前後資產守恆（只差手續費）',async()=>{
+  const f=fixture();
+  const rows=[
+    {id:'item',g:'grp',n:'手機殼',m:-89,a:'cash',t:'支出',dt:'2026-11-27',tm:'09:00',o:1},
+    {id:'fee',g:'grp',n:'海外交易手續費',m:-1,a:'cash',t:'支出',dt:'2026-11-27',tm:'09:00',o:2}];
+  f.S.recs.push(...rows);rows.forEach(r=>f.S.byId.set(r.id,r));f.D.live=[...rows];
+  f.D.groups=new Map([['grp',rows]]);
+  f.context.raw=r=>r.m;
+  const sum=()=>f.S.recs.filter(r=>!r.x).reduce((t,r)=>t+r.m,0);
+  const before=sum();
+  const args={kind:'revise_record',op:'refund',scope:'group',n:'手機殼',dt:'2026-11-27',tm:'09:00',a:'cash',ga:90,rd:'2026-12-17'};
+  const doc=command(args,'chatgpt_'+'f'.repeat(36));
+  await process(f,doc);
+  assert.equal(doc.data()._ledgerInbox.state,'completed');
+  const refunds=[...f.rec.values()];
+  assert.deepEqual(refunds.map(r=>r.m),[89]);
+  assert.ok(refunds.every(r=>!/手續費/.test(r.n)));
+  assert.equal(sum(),before+89);          // 退款只加回商品 89
+  assert.equal(sum(),-1);                 // 淨差額＝手續費 1，無憑空增減
+});
+
+test('App 編輯畫面的退款只含商品本身金額、排除海外手續費分項',()=>{
+  const added=[];let toasts=[];
+  const ctx=vm.createContext({EF:null,$:()=>null,uid:()=>'rid',TODAY:()=>'2026-12-17',NOWTM:()=>'10:00',
+    evalAmt:Number,money:n=>'$'+n,toast:m=>toasts.push(m),closeSheet(){},render(){},restoreEditorOrigin(){},
+    mutate:async rows=>{added.push(...rows)},Date});
+  vm.runInContext(section('function isOverseasFee','function shopsFromFeeRows')+
+    section('const splitIsDiscount','function spTotal')+
+    'var H=({'+section("'ef-refund':","'ef-tpl':").replace(/,\s*$/,'')+'});',ctx);
+  const run=async ef=>{added.length=0;toasts=[];ctx.EF=ef;await ctx.H['ef-refund']();return added.slice()};
+  return (async()=>{
+    // 多類別：商品 89 ＋ 海外手續費 1
+    let r=await run({a:'cash',n:'手機殼',_si:-1,splits:[{n:'手機殼',c:'購物',s:'3C',amt:'89'},{n:'海外交易手續費',c:'手續費',s:'手續費',amt:'1'}]});
+    assert.deepEqual(r.map(x=>x.m),[89]);assert.equal(r[0].c,'購物');
+    // 單筆
+    r=await run({a:'cash',n:'手機殼',c:'購物',s:'3C',amt:'89'});assert.deepEqual(r.map(x=>x.m),[89]);
+    // 只有手續費那一列：不建退款
+    r=await run({a:'cash',n:'海外交易手續費',c:'手續費',s:'手續費',amt:'1'});assert.equal(r.length,0);assert.equal(toasts.length,1);
+  })();
+});
