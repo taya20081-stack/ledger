@@ -6774,7 +6774,7 @@ function pendHTML(){const td=TODAY();const ps=(S.settings.pend||[]).slice().sort
    帳單仍會留在通知面板內，直到繳清才消失。 */
 function notifKeys(){
   const td=TODAY(),keys=[],t0=Date.now()-3*864e5;
-  for(const e of recentActivity(5,true))if(e.u>t0)keys.push('a:'+e.u+':'+(e.id||e.n));
+  for(const e of recentActivity(5,true))if(e.u>t0)keys.push('a:'+e.u+':'+(e.id||e.n)+':'+e.act+':'+e.m);
   for(const a of S.accts){
     if(a.arch||a.grp!=='信用卡')continue;
     const c=cardCycle(a);if(!c||!c.due||c.remain<=0||reminderIgnored('card',cardReminderKey(a,c)))continue;
