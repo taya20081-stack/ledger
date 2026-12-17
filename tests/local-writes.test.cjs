@@ -2012,6 +2012,7 @@ test('App 編輯畫面的退款只含商品本身金額、排除海外手續費�
     // 只有手續費那一列：不建退款
     r=await run({a:'cash',n:'海外交易手續費',c:'手續費',s:'手續費',amt:'1'});assert.equal(r.length,0);assert.equal(toasts.length,1);
   })();
+});
 
 test('通知紅圈：看過後歸零，只有新出現的 AI 修改才再亮', async () => {
   const f = fixture();
