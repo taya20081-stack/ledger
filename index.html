@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.67';
+window.APP_VER='v5.0.68';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1802,6 +1802,8 @@ function storeOsShops(names){
   });
 }
 function isOverseasFee(name){return /^(跨國|海外)交易手續費$/.test(String(name||'').trim())}
+/* 退款只退商品本身：海外交易手續費不會被商家退回，一律排除 */
+function refundableRows(rows){return rows.filter(r=>!isOverseasFee(r.n))}
 function shopsFromFeeRows(fees,groupRows){
   const shops=new Set();
   for(const fee of fees){
@@ -3852,8 +3854,12 @@ const ACT={
     if(q&&q.active!=null)q.saving=true;
     try{await saveEditor(!!el.dataset.again);if(editor&&!editor.isConnected&&!$('#sheet.ed'))savedFx()}finally{if(q)q.saving=false}},
   'ef-copy':()=>{spStore();const f={...EF,ids:[],_rowId:undefined,_edit:false,dt:TODAY(),tm:NOWTM(),splits:EF.splits?.map(({_rowId,...x})=>x)||null};if(f.kind==='tr')f.p='';const origin=statEditorOrigins.get(EF);if(origin)statEditorOrigins.set(f,origin);const src=ledgerEditorOrigins.get(EF);if(src?.group?.from)ledgerEditorOrigins.set(f,src.group.from);else if(src&&!src.group)ledgerEditorOrigins.set(f,src);f._copy=true;EF=f;$('.sheet h2').textContent='記一筆（複製）';renderEditor()},
-  'ef-refund':()=>{const form=EF,sheet=$('#sheet.ed');const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};const amt=f.splits?f.splits.reduce((s,x)=>s+(evalAmt(x.amt)||0),0):evalAmt(f.amt);
-    const r={id:uid(),a:f.a,t:'支出',c:f.splits?f.splits[0].c:f.c,s:f.splits?f.splits[0].s:f.s,m:Math.abs(amt),f:0,d:0,n:'退款：'+(f.n||f.s||f.c),sh:f.sh||'',dt:TODAY(),tm:NOWTM(),p:f.p||'',ds:'',tg:'',w:'',k:'',g:'',o:Date.now()};
+  'ef-refund':()=>{const form=EF,sheet=$('#sheet.ed');const f={...EF,ids:[],_edit:false,dt:TODAY(),tm:NOWTM()};const parts=f.splits?f.splits.map((x,i)=>i===f._si?{...x,n:f.n,c:f.c,s:f.s,amt:f.amt}:x):null;
+    const items=parts?refundableRows(parts):(isOverseasFee(f.n)?[]:[f]);
+    if(!items.length)return toast('海外交易手續費不會退回，不另建退款');
+    const amt=parts?items.reduce((s,x)=>s+splitSign(x)*(evalAmt(x.amt)||0),0):evalAmt(f.amt);
+    if(!(amt>0))return toast('沒有可退款的金額');
+    const r={id:uid(),a:f.a,t:'支出',c:items[0].c,s:items[0].s,m:Math.abs(amt),f:0,d:0,n:'退款：'+(f.n||f.s||f.c),sh:f.sh||'',dt:TODAY(),tm:NOWTM(),p:f.p||'',ds:'',tg:'',w:'',k:'',g:'',o:Date.now()};
     return mutate([r]).then(()=>{
       if(sheet?.isConnected&&EF===form){closeSheet(true);render(true);restoreEditorOrigin(form)}
       toast('已建立退款 '+money(Math.abs(amt)))
@@ -5444,10 +5450,12 @@ async function reviseInboxRecord(x,doc){
   if(x.op==='refund'){
     if(!validRevisionDay(x.rd)||x.rd<x.dt||!rows.every(r=>raw(r)<=0&&r.t!=='收入')||rows.every(r=>raw(r)===0))return '退款必須對應原支出';
     const refundId='refund_'+(x.scope==='group'?rows[0].g:rows[0].id);
-    const refund=rows.map((r,i)=>{
+    const refundRows=refundableRows(rows);
+    if(!refundRows.length||refundRows.every(r=>raw(r)===0))return '海外交易手續費不退款';
+    const refund=refundRows.map((r,i)=>{
       const {hsc,hsq,hsa,gn,inv,rv,...copy}=r;
       return {...copy,id:refundId+'_'+i,dt:x.rd,tm:x.tm,m:-raw(r),f:0,d:0,n:('退款：'+(r.n||r.s||r.c)).slice(0,80),
-        g:x.scope==='group'?refundId:'',o:Date.now()+i,tg:'chatgpt'};
+        g:x.scope==='group'&&refundRows.length>1?refundId:'',o:Date.now()+i,tg:'chatgpt'};
     });
     if(refund.some(r=>S.byId.has(r.id)))return refund.every(r=>S.byId.has(r.id))?'':'退款紀錄需要核對';
     await mutate(refund);return '';
