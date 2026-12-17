@@ -4100,7 +4100,7 @@ async function boot(){
   <nav class="tabbar" aria-label="主選單"><button class="tab" data-act="tab" data-v="accts" aria-label="帳戶總覽">${IC.wallet}<span class="tl">帳戶</span></button><button class="tab" data-act="tab" data-v="proj" aria-label="專案總覽">${IC.folder}<span class="tl">專案</span></button><button class="tab add" data-act="tab-center" aria-label="記錄（再點一次新增）"><span class="plus">${IC.plus}</span></button><button class="tab" data-act="tab" data-v="stats" aria-label="報表">${IC.chart}<span class="tl">報表</span></button><button class="tab" data-act="tab" data-v="more" aria-label="設定">${IC.sliders}<span class="tl">設定</span></button></nav>`;
   if(window.Cloud&&Cloud.available()&&window.FIREBASE_CONFIG)warmFirebaseScripts();
   await DB.open();
-  try{const{recs,kv}=await DB.load();S.recs=recs;for(const k of['accts','cats','budgets','rules','tpls','rates','sellers'])if(kv[k])S[k]=kv[k];if(kv.settings)S.settings={...S.settings,...kv.settings};S.kvu=kv.kvu||{};S.cloudCfg=kv.cloudCfg||null;S.actlog=Array.isArray(kv.actlog)?kv.actlog:[]}catch(e){DB.mem=true}
+  try{const{recs,kv}=await DB.load();S.recs=recs;for(const k of['accts','cats','budgets','rules','tpls','rates','sellers'])if(kv[k])S[k]=kv[k];if(kv.settings)S.settings={...S.settings,...kv.settings};S.kvu=kv.kvu||{};S.cloudCfg=kv.cloudCfg||null;S.actlog=Array.isArray(kv.actlog)?kv.actlog:[];S.nseen=kv.nseen&&Array.isArray(kv.nseen.k)?kv.nseen:{t:0,k:[]}}catch(e){DB.mem=true}
   if(!S.cats)S.cats=defaultCats();S.rates.r={...DEFAULT_RATES,...S.rates.r};
   S.byId=new Map(S.recs.map(r=>[r.id,r]));ensureCats();applyTheme();recompute();S.ready=true;render();holdSyncSoon();setTimeout(()=>fixOsGroups().catch(()=>{}),1500);
   // 讓連線下載與本機例行工作重疊；開始合併帳目仍等本機寫入完成。
@@ -6769,7 +6769,32 @@ function calCells(){
 function pendHTML(){const td=TODAY();const ps=(S.settings.pend||[]).slice().sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1);if(!ps.length)return'';
   return`<div class="lbl">待入帳（${ps.length}）</div>`+ps.map(x=>{const f=x.fs;const a=D.acct.get(f.a);const v=evalAmt(f.amt)||0;const late=x.due&&x.due<=td;
     return`<div class="note${late?' alert':''}" style="flex-wrap:wrap"><div class="grow"><b>${esc(f.n||f.s||f.c||'')}</b><span class="pill">${esc(x.label||'待確認')}</span><br><small class="num"><span${f.kind==='tr'?' class="transfer-tone"':''}>${money(v,f.cu||a?.cur)}</span> · ${esc(a?.name||'')}${x.due?' · '+(late?'已到期 ':'預計 ')+x.due.replace(/-/g,'/'):''}</small></div><div class="btns" style="width:100%;margin-top:6px"><button class="btn sm pri" data-act="pend-post" data-id="${x.id}" data-today="1">今天入帳</button>${x.due&&x.due!==td?`<button class="btn sm" data-act="pend-post" data-id="${x.id}">依 ${x.due.slice(5).replace('-','/')} 入帳</button>`:''}<button class="btn sm danger" data-act="pend-del" data-id="${x.id}">刪除</button></div></div>`}).join('')}
-function notifCount(){const h=reminders();const td=TODAY();return(h.match(/class="note/g)||[]).length+(S.settings.pend||[]).filter(x=>!x.due||x.due<=td).length}
+/* 通知紅圈＝「還沒看過」的通知數：打開通知面板就視為看過並歸零，之後只有新出現的項目才會再亮。
+   項目＝AI 最近修改（3 天內）、7 天內到期的信用卡帳單、待入帳、備份提醒；已看過的 key 存在本機 KV nseen（不同步）。
+   帳單仍會留在通知面板內，直到繳清才消失。 */
+function notifKeys(){
+  const td=TODAY(),keys=[],t0=Date.now()-3*864e5;
+  for(const e of recentActivity(5,true))if(e.u>t0)keys.push('a:'+e.u+':'+(e.id||e.n));
+  for(const a of S.accts){
+    if(a.arch||a.grp!=='信用卡')continue;
+    const c=cardCycle(a);if(!c||!c.due||c.remain<=0||reminderIgnored('card',cardReminderKey(a,c)))continue;
+    const dd=dayDiff(td,c.due);if(dd>7||dd< -20)continue;
+    keys.push('c:'+cardReminderKey(a,c));
+  }
+  for(const x of S.settings.pend||[])if(!x.due||x.due<=td)keys.push('p:'+(x.id||x.n||''));
+  for(const h of syncReminderNotes())keys.push('s:'+h.replace(/<[^>]*>/g,'').slice(0,40));
+  return keys;
+}
+function notifFirstUnread(){
+  const seen=new Set(S.nseen?.k||[]),u=notifKeys().filter(k=>!seen.has(k)).map(k=>k[0]);
+  return u.includes('a')||u.includes('s')?'sync':u.includes('c')?'card':u.includes('p')?'up':'';
+}
+function notifCount(){const seen=new Set(S.nseen?.k||[]);return notifKeys().filter(k=>!seen.has(k)).length}
+function markNotifSeen(){
+  S.nseen={t:Date.now(),k:notifKeys().slice(0,200)};
+  DB.putKV('nseen',S.nseen).catch(()=>{});
+  document.querySelectorAll('[data-act="notif"]').forEach(b=>{b.querySelector('.nb')?.remove();b.setAttribute('aria-label','通知')});
+}
 function monthCashCard(mode){
   // 帳戶頁圖下一行小字：當期（到今天為止）月份／支出／收入，跟著右側「按日／週／月／年」切換
   const td=TODAY();mode=['D','W','M','Y'].includes(mode)?mode:'M';const pr=periodRange(mode,td);const end=pr.to<td?pr.to:td;
@@ -6943,7 +6968,7 @@ Object.assign(ACT,{
       row.scrollIntoView({block:'center'});row.classList.remove('jump-hl');void row.offsetWidth;row.classList.add('jump-hl');setTimeout(()=>row.classList.remove('jump-hl'),2600)})},
   'cal-col':()=>{calSet(!S.calCol);S.settings.calOpen=!S.calCol;saveKV('settings').catch(()=>{})},
   'cal-nav':el=>calMove(+el.dataset.d),
-  notif:()=>openLedgerNotifications(),
+  notif:()=>openLedgerNotifications(notifFirstUnread()||DEFAULT_NOTIF_FILTER),
   'notif-filter':el=>{
     const sh=el.closest('.notif-sheet');const k=el.dataset.k;
     if(!sh||!NOTIF_FILTERS.some(([id])=>id===k))return;
@@ -7022,7 +7047,7 @@ function openLedgerNotifications(filter=DEFAULT_NOTIF_FILTER){
     +section('debt',activeDebt.map(o=>debtRow(o,false)).join('')+ignoredList(ignoredDebt.map(o=>debtRow(o,true)).join(''),ignoredDebt.length),activeDebt.length,'沒有尚未結清的借還款',readMore('debts','查看全部'))
     +section('up',pendHTML()+(scheduleRows?'<div class="lbl">近 30 天排程</div>'+scheduleRows:''),pend.length+scheduled.length,'沒有待入帳或未來 30 天的排程',readMore('rules','查看排程'))
     +section('sync',syncStatus+syncReminderNotes().join('')+recentActivityHTML(),null,'目前沒有同步通知');
-  openSheet('通知',body);
+  openSheet('通知',body);markNotifSeen();
   const sh=$('#sheet');sh.classList.add('notif-sheet');
   sh.querySelector('.sh').insertAdjacentHTML('afterend',`<div class="notif-filters" role="group" aria-label="通知分類">${chips}</div>`);
   showLedgerNotificationFilter(sh,NOTIF_FILTERS.some(([id])=>id===filter)?filter:DEFAULT_NOTIF_FILTER);
