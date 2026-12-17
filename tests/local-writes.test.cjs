@@ -48,7 +48,7 @@ function fixture(storage = {kv: new Map()}) {
   };
   const context = vm.createContext({
     DB, S, D, Cloud, DEC: {TWD:0,JPY:0,KRW:0}, crypto: require('node:crypto').webcrypto, firebase: {firestore:{FieldValue:{serverTimestamp:()=>0}}}, GOLD_U: {}, CURS:['TWD'], window: {Cloud, addEventListener() {}}, structuredClone, setTimeout, clearTimeout,
-    toast() {}, ruleTag: () => '', ensureCats() {}, recompute() {D.live = S.recs.filter(r => !r.x)}, scheduleRender() {},
+    document: {querySelectorAll: () => []}, dayDiff: () => 0, toast() {}, ruleTag: () => '', ensureCats() {}, recompute() {D.live = S.recs.filter(r => !r.x)}, scheduleRender() {},
     spMerge: fs => fs, evalAmt: Number,
     val: r => r.m + (r.f || 0) + (r.d || 0), uid: () => require('node:crypto').randomUUID(), async fixOsGroups() {}, r2: n => n, fmt: String, TODAY: () => '2026-01-01', NOWTM: () => '12:00',
     balAt: () => D.live.reduce((sum,r) => sum + r.m, 0),
@@ -63,6 +63,7 @@ function fixture(storage = {kv: new Map()}) {
     section('const OS_RATE=', '/* ===== MOZE'),
     section('function buildRecords0(', 'function recordToForm('),
     section('function holdCodeOf(', 'let _hsT='),
+    section('function notifKeys(', 'function monthCashCard('),
     section('const INBOX_SOURCES=', 'function inboxSharedStatus()'),
     section('function gkey(', 'function grpMembers('),
     section('function groupTitleMerchant(', 'function openGroupEditor('),
@@ -2011,4 +2012,28 @@ test('App 編輯畫面的退款只含商品本身金額、排除海外手續費�
     // 只有手續費那一列：不建退款
     r=await run({a:'cash',n:'海外交易手續費',c:'手續費',s:'手續費',amt:'1'});assert.equal(r.length,0);assert.equal(toasts.length,1);
   })();
+});
+
+test('通知紅圈：看過後歸零，只有新出現的 AI 修改才再亮', async () => {
+  const f = fixture();
+  f.context.esc = String;
+  f.context.money = (v) => '$' + v;
+  f.context.hasSplitRecords = () => false;
+  f.context.cardCycle = () => null;
+  f.context.reminderIgnored = () => false;
+  f.context.syncReminderNotes = () => [];
+  f.S.actlog = [];
+  f.S.nseen = {t: 0, k: []};
+  f.S.settings.pend = [];
+  f.context.DB.putKV = async () => {};
+  f.run("actSource='claude'");
+  await f.run("mutate([{id:'n1',a:'cash',t:'支出',c:'飲食',s:'早餐',m:-30,f:0,d:0,dt:'2026-12-17',tm:'08:00',n:'紅豆麵包'}])");
+  f.run("actSource=''");
+  assert.equal(f.run('notifCount()'), 1);
+  f.run('markNotifSeen()');
+  assert.equal(f.run('notifCount()'), 0, '看過後歸零');
+  f.run("actSource='claude'");
+  await f.run("mutate([{...S.byId.get('n1'),m:-29}])");
+  f.run("actSource=''");
+  assert.equal(f.run('notifCount()'), 1, '新的修改再亮');
 });
