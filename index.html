@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.69';
+window.APP_VER='v5.0.70';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4859,8 +4859,12 @@ function inboxInvalidReason(x){
       typeof x.amt==='number'&&Number.isFinite(x.amt)&&x.amt>0&&inboxEditNames(x)?'':'候選金額修改欄位錯誤';
     case 'manage_ledger':return '';
     case 'revise_record':
-    case 'move_group_account':
-    case 'edit':case 'del':return x.n&&x.dt?'':'缺少記錄識別欄位';
+    case 'move_group_account':return x.n&&x.dt?'':'缺少記錄識別欄位';
+    case 'edit':case 'del':{
+      const ids=['rid','gid'].filter(k=>x[k]!=null);
+      if(ids.length>1)return 'rid 與 gid 只能擇一';
+      if(ids.length)return typeof x[ids[0]]==='string'&&x[ids[0]].trim()&&x[ids[0]].length<=200?'':'rid／gid 欄位錯誤';
+      return x.n&&x.dt?'':'缺少記錄識別欄位'}
     case 'rensub':return x.c&&x.s&&String(x.ns||'').trim()?'':'缺少子類別欄位';
     case 'renproj':case 'mvproj':return String(x.o||'').trim()&&String(x.nv||'').trim()?'':'缺少專案欄位';
     case 'updrule':if(x.amt!=null&&x.amt!==''&&!(Number.isFinite(+x.amt)&&+x.amt>0))return '週期金額無效';if(x.cnt!=null&&x.cnt!==''&&!(Number.isInteger(+x.cnt)&&+x.cnt>=1&&+x.cnt<=1200))return '週期總次數無效';if(x.ov!=null&&x.ov!==''&&!ovParse(x.ov))return '單期金額 ov 無效';return String(x.n||'').trim()?'':'缺少名稱';
@@ -5304,8 +5308,11 @@ async function executeInbox(docs){
     if(ch){await saveKV('rules');if(dd.length)await mutate([],dd);await runRules();scheduleRender();toast(upds[0].label+' 幫你更新了週期設定')}}
   if(insts.length){await mutate(insts.flatMap(q=>q.recs));const nr=insts.map(q=>q.rule).filter(Boolean);if(nr.length){S.rules.push(...nr);try{await saveKV('rules')}catch(e){S.rules=S.rules.filter(q=>!nr.includes(q));throw e}}scheduleRender();toast('Claude 幫你建了 '+insts.length+' 個分期：'+insts.map(q=>q.nm).join('、'))}
   if(eds.length){const up=[],rm=[],bad=[],okN=[];
-    for(const {x,ref} of eds){const nm=String(x.n||'').trim();const dt=String(x.dt||'');if(!nm||!/^\d{4}-\d{2}-\d{2}$/.test(dt)){bad.push((nm||'?')+'（資料不完整）');reject('記錄識別欄位錯誤');continue}
-      const hit=inboxEditTargets(x,nm,dt);
+    for(const {x,ref} of eds){let nm=String(x.n||'').trim();const dt=String(x.dt||'');const byId=x.rid!=null||x.gid!=null;
+      if(byId&&x.rid!=null&&x.gid!=null){bad.push('rid／gid 只能擇一');reject('rid 與 gid 不可同時指定');continue}
+      if(!byId&&(!nm||!/^\d{4}-\d{2}-\d{2}$/.test(dt))){bad.push((nm||'?')+'（資料不完整）');reject('記錄識別欄位錯誤');continue}
+      const hit=byId?inboxIdTargets(x):inboxEditTargets(x,nm,dt);
+      if(byId)nm=hit[0]?(hit[0].r?(hit[0].r.n||hit[0].r.s||''):grpTitle(hit[0].rows))||String(x.rid??x.gid):String(x.rid??x.gid);
       if(hit.length!==1){bad.push(nm+'（找到 '+hit.length+' 筆）');reject('找不到唯一符合的記錄');continue}
       if(hit[0].rows){const rows=hit[0].rows;
         if(x.kind==='del'){dels.push(ref);rm.push(...rows.map(q=>q.id));okN.push('刪除 '+nm+'（'+rows.length+' 項）');continue}
@@ -5350,6 +5357,14 @@ function inboxEditTargets(x,nm,dt){
     hits.push(rows)}
   const inGroup=new Set(hits.flatMap(rows=>rows.map(q=>q.id)));
   return [...recs.filter(r=>!inGroup.has(r.id)).map(r=>({r})),...hits.map(rows=>({rows}))];
+}
+/* edit／del 以 ID 指定：rid＝單筆記錄 id；gid＝整組（記錄欄位 g）。只限支出／收入且非成對（k）記錄，
+   轉帳成對記錄不可單邊刪改（會破壞總資產守恆）；比對到 0 筆即無效指令。 */
+function inboxIdTargets(x){
+  const ok=r=>(r.t==='支出'||r.t==='收入')&&!r.k;
+  if(x.rid!=null){const id=String(x.rid),r=D.live.find(q=>q.id===id);return r&&ok(r)?[{r}]:[]}
+  const g=String(x.gid),rows=D.live.filter(q=>q.g===g);
+  return rows.length&&rows.every(ok)?[{rows}]:[];
 }
 function validRevisionDay(day){
   if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;
