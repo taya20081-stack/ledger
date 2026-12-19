@@ -1973,6 +1973,65 @@ test('多類別 del／edit 以首頁顯示名稱對到整組，sp 保留送出�
   assert.ok(made.every(r => r.gn === '整張名稱'));
 });
 
+test('收件匣 del／edit 以 rid／gid 指定：同內容兩組只刪指定那組，且交易前後資產守恆', async () => {
+  const f = fixture();
+  f.S.cats.exp.push({n:'飲食',subs:['早餐','午餐']});
+  const base = {a:'cash', t:'支出', dt:'2026-01-01', tm:'08:00', c:'飲食'};
+  const rows = [
+    {...base, id:'X_0', g:'ib_X_split', s:'早餐', n:'飯糰', m:-30, p:'專案'},
+    {...base, id:'X_1', g:'ib_X_split', s:'午餐', n:'便當', m:-70, p:'專案'},
+    {...base, id:'Y_0', g:'ib_Y_split', s:'早餐', n:'飯糰', m:-30},
+    {...base, id:'Y_1', g:'ib_Y_split', s:'午餐', n:'便當', m:-70},
+    {...base, id:'T_0', g:'T', k:'T', t:'轉出', s:'', n:'轉帳', m:-500},
+  ];
+  await f.run('mutate('+JSON.stringify(rows)+')');
+  const live = () => [...f.rec.values()].filter(r => !r.x);
+  const total = () => live().reduce((t, r) => t + r.m, 0);
+  // 整組沒有名稱（gn 空白）也能用 gid 刪除；只刪指定那組
+  const before = total(), removed = -100;
+  const d = command({kind:'del', gid:'ib_Y_split'}, 'del-gid');
+  await process(f, d);
+  assert.equal(d.ref.deletes, 1);
+  assert.ok(f.rec.get('Y_0').x && f.rec.get('Y_1').x);
+  assert.ok(!f.rec.get('X_0').x && !f.rec.get('X_1').x);
+  assert.equal(total(), before - removed); // 資產只增加被刪掉那組的金額，其餘不變
+  // rid 單筆
+  const b2 = total();
+  const r1 = command({kind:'del', rid:'X_0'}, 'del-rid');
+  await process(f, r1);
+  assert.ok(f.rec.get('X_0').x && !f.rec.get('X_1').x);
+  assert.equal(total(), b2 + 30);
+  // 找不到（0 筆）＝無效，不動
+  const b3 = total();
+  const none = command({kind:'del', rid:'nope'}, 'del-none');
+  await process(f, none);
+  assert.equal(none.ref.deletes, 0);
+  const none2 = command({kind:'del', gid:'nope'}, 'del-none2');
+  await process(f, none2);
+  assert.equal(none2.ref.deletes, 0);
+  // 轉帳成對記錄不能單邊刪（會破壞總資產守恆）
+  const tr = command({kind:'del', rid:'T_0'}, 'del-tr');
+  await process(f, tr);
+  assert.equal(tr.ref.deletes, 0);
+  assert.ok(!f.rec.get('T_0').x);
+  // rid 與 gid 同時給＝無效
+  const both = command({kind:'del', rid:'X_1', gid:'ib_X_split'}, 'del-both');
+  await process(f, both);
+  assert.equal(both.ref.deletes, 0);
+  assert.equal(total(), b3);
+  // gid edit：整組可改專案，金額總和不變
+  const b4 = total();
+  const ed = command({kind:'edit', gid:'ib_X_split', p:'新專案'}, 'edit-gid');
+  await process(f, ed);
+  assert.equal(ed.ref.deletes, 1);
+  assert.equal(f.rec.get('X_1').p, '新專案');
+  assert.equal(total(), b4);
+  // rid edit 改金額只動指定那筆
+  const ea = command({kind:'edit', rid:'X_1', amt:60}, 'edit-rid');
+  await process(f, ea);
+  assert.equal(f.rec.get('X_1').m, -60);
+});
+
 test('群組退款不退海外交易手續費，且退款前後資產守恆（只差手續費）',async()=>{
   const f=fixture();
   const rows=[
