@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.71';
+window.APP_VER='v5.0.72';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -5349,7 +5349,7 @@ function inboxEditTargets(x,nm,dt){
   const day=D.live.filter(r=>r.dt===dt);
   const recs=day.filter(r=>((r.n||'')===nm||(!r.n&&r.s===nm))&&(!x.tm||r.tm===x.tm)&&amtOk(r.m)&&acctOk(r));
   const groups=new Map();
-  for(const r of day){if(r.t!=='支出'&&r.t!=='收入')continue;const k=gkey(r);if(k)(groups.get(k)||groups.set(k,[]).get(k)).push(r)}
+  for(const r of day){if(r.t!=='支出'&&r.t!=='收入'&&r.t!=='折扣')continue;const k=gkey(r);if(k)(groups.get(k)||groups.set(k,[]).get(k)).push(r)}
   const hits=[];
   for(const rows of groups.values()){
     if(rows.length<2&&rows[0].rv!==1)continue;
@@ -5359,10 +5359,10 @@ function inboxEditTargets(x,nm,dt){
   const inGroup=new Set(hits.flatMap(rows=>rows.map(q=>q.id)));
   return [...recs.filter(r=>!inGroup.has(r.id)).map(r=>({r})),...hits.map(rows=>({rows}))];
 }
-/* edit／del 以 ID 指定：rid＝單筆記錄 id；gid＝整組（記錄欄位 g）。只限支出／收入且非成對（k）記錄，
+/* edit／del 以 ID 指定：rid＝單筆記錄 id；gid＝整組（記錄欄位 g）。只限支出／收入／折扣且非成對（k）記錄，
    轉帳成對記錄不可單邊刪改（會破壞總資產守恆）；比對到 0 筆即無效指令。 */
 function inboxIdTargets(x){
-  const ok=r=>(r.t==='支出'||r.t==='收入')&&!r.k;
+  const ok=r=>(r.t==='支出'||r.t==='收入'||r.t==='折扣')&&!r.k;
   if(x.rid!=null){const id=String(x.rid),r=D.live.find(q=>q.id===id);return r&&ok(r)?[{r}]:[]}
   const g=String(x.gid),rows=D.live.filter(q=>q.g===g);
   return rows.length&&rows.every(ok)?[{rows}]:[];
