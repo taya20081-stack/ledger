@@ -489,6 +489,25 @@ test('既有支出跨帳戶加入同一群組，保留各自付款與時間', ()
   assert.match(f.run('attachToSplit(args)').reason,/唯一/);
 });
 
+test('Claude sp 負數折扣行：記成折扣、帳戶只扣實付、前後總資產守恆', async () => {
+  const f=fixture();
+  const before=f.D.live.reduce((sum,r)=>sum+r.m,0);
+  const base={kind:'exp',amt:7594,a:'cash',c:'生活',s:'舊分類',dt:'2026-01-01',n:'家樂福'};
+  const lines=[{c:'生活',s:'舊分類',n:'日用品',amt:6000},{c:'生活',s:'舊分類',n:'食品',amt:3160},{c:'生活',s:'舊分類',n:'折扣',amt:-1566}];
+  await process(f,command({...base,sp:JSON.stringify(lines)},'disc-neg'));
+  const rows=f.D.live.filter(r=>r.g);
+  assert.equal(rows.length,3);
+  const d=rows.find(r=>r.t==='折扣');
+  assert.ok(d);assert.equal(d.m,1566);assert.equal(d.c,'折扣');
+  assert.equal(rows.filter(r=>r.t==='支出').reduce((t,r)=>t+r.m,0),-9160);
+  // 總資產變動 = 實付 7594，且恰為品項合計減折扣
+  assert.equal(f.D.live.reduce((sum,r)=>sum+r.m,0)-before,-7594);
+  // 折扣超過品項時不轉成折扣（維持原行為，不會多出正數）
+  const g=fixture();
+  await process(g,command({...base,amt:10,sp:JSON.stringify([{c:'生活',s:'舊分類',n:'甲',amt:10},{c:'生活',s:'舊分類',n:'折扣',amt:-50}])},'disc-over'));
+  assert.ok(g.D.live.every(r=>r.t!=='折扣'));
+});
+
 test('Claude 舊版 sp 保留，既有單分類照常入帳', async () => {
   const f=fixture();
   const base={kind:'exp',amt:30,a:'cash',c:'生活',s:'舊分類',dt:'2026-01-01',n:'範例'};
