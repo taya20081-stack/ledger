@@ -25,3 +25,21 @@ test('退款紀錄轉成表單（顯示 +181）再存回：金額與總資產不
   const before = 1000, after = before + back;
   assert.equal(after - before, 181);
 });
+
+test('儲存退款：驗證用顯示金額（正數）通過，送出的負數會產生 m=+金額，餘額守恆', () => {
+  const sec = (a, b) => html.slice(html.indexOf(a), html.indexOf(b, html.indexOf(a)));
+  const c = vm.createContext({D: {acct: new Map([['a', {id: 'a', cur: 'TWD'}]])}, spMerge: x => x, uid: () => 'id', rateOf: () => 1, r2: n => n});
+  const start = html.indexOf('function evalAmt');
+  vm.runInContext(html.slice(start, html.indexOf('\n}\n', start) + 3), c);
+  vm.runInContext(sec('function validate(', '/* ================= MOZE CSV'), c);
+  vm.runInContext(sec('function buildRecords0', '/* 支出金額欄填負數'), c);
+  const form = {kind: 'exp', a: 'a', c: '寵物', s: '', amt: '124', dt: '2026-12-20', _rf: 1};
+  assert.equal(vm.runInContext('validate(' + JSON.stringify(form) + ')', c), '');
+  const sent = {...form, amt: '-(124)'};
+  assert.notEqual(vm.runInContext('validate(' + JSON.stringify(sent) + ')', c), '');
+  const [r] = vm.runInContext('buildRecords0(' + JSON.stringify(sent) + ')', c);
+  assert.equal(r.t, '支出');
+  assert.equal(r.m, 124);
+  const before = 1000;
+  assert.equal(before + r.m - 124 - before, 0); // 原退款 +124 改存後淨變動為 0
+});

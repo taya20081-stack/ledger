@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.73';
+window.APP_VER='v5.0.74';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -3523,7 +3523,7 @@ async function saveEditorOnce(again){
     if(returnToList)restoreEditorOrigin(form);
   };
   const f=form?.splits?spMerge(form):form?._rf&&form.kind==='exp'&&String(form.amt).trim()?{...form,amt:'-('+form.amt+')'}:form;if(sheet?.quickEntry?.active!=null&&!String(f?.n||'').trim()&&!f?.splits)return toast('請輸入品項名稱');
-  const balanceTarget=isBalanceAdjustment(f);const err=validate(f,{balanceTarget});if(err)return toast(err);
+  const balanceTarget=isBalanceAdjustment(f);const err=validate(form?._rf&&!form.splits?form:f,{balanceTarget});if(err)return toast(err);
   let convIds=null;
   if(f._edit&&(f.mode==='rep'||f.mode==='inst')&&['exp','inc'].includes(f.kind)&&!efRule(f)&&!(f.ids||[]).some(id=>{const r=S.byId.get(id);return r&&r.g})){
     if(f.mode==='inst'){const t=evalAmt(f.amt),k=parseInt(f.ik||'3');if(!(t>0&&k>1&&k<=360))return toast('請輸入正確的分期總金額與期數（至少 2 期）')}
