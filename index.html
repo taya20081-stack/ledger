@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.70';
+window.APP_VER='v5.0.71';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -5228,8 +5228,9 @@ async function executeInbox(docs){
               if(md.length){rule.md=md;const sd=+dt.slice(8),last=daysIn(+dt.slice(0,4),+dt.slice(5,7));rule.m0=md.filter(q=>Math.min(q,last)<sd).length}}
             newRules.push(rule)}
         }else{let sp=null;try{const aa=typeof x.sp==='string'?JSON.parse(x.sp):x.sp;if(Array.isArray(aa)&&aa.length>1)sp=aa}catch(e){}
-          if(sp){const g=id+'_split',ck=kind==='inc'?'inc':'exp';sp.forEach((q,i)=>{const v=Math.abs(+q.amt)||0;if(!(v>0)||S.byId.has(id+'_'+i))return;let qc=q.c||c,qs=q.s||'';const qm=S.cats[ck].find(z=>z.n===qc);if(!qm){qc=c;qs=s||''}else if(!qm.subs.includes(qs))qs=qm.subs[0]||'';
-            add.push({...(i?withoutOcr(r):r),id:id+'_'+i,c:qc,s:qs,m:kind==='inc'?v:-v,n:String(q.n||'').slice(0,80),...(String(x.n||'').trim()?{gn:String(x.n).trim().slice(0,80)}:{}),...(q.p!=null?{p:q.p}:{}),...((q.a&&(S.accts.find(z=>z.id===q.a||z.name===q.a)))?{a:S.accts.find(z=>z.id===q.a||z.name===q.a).id}:{}),g,f:i===0?r.f:0})})}
+          if(sp){const g=id+'_split',ck=kind==='inc'?'inc':'exp';const discOf=q=>kind==='exp'&&(+q.amt<0||q.t==='折扣'),spendSum=sp.reduce((t,q)=>t+(discOf(q)?0:Math.abs(+q.amt)||0),0),discSum=sp.reduce((t,q)=>t+(discOf(q)?Math.abs(+q.amt)||0:0),0),firstSpend=sp.findIndex(q=>!discOf(q)&&Math.abs(+q.amt)>0);
+          sp.forEach((q,i)=>{const v=Math.abs(+q.amt)||0;if(!(v>0)||S.byId.has(id+'_'+i))return;const isDisc=discOf(q)&&discSum<=spendSum;let qc=q.c||c,qs=q.s||'';const qm=S.cats[ck].find(z=>z.n===qc);if(isDisc){qc='折扣';qs='折扣'}else if(!qm){qc=c;qs=s||''}else if(!qm.subs.includes(qs))qs=qm.subs[0]||'';
+            add.push({...(i?withoutOcr(r):r),id:id+'_'+i,...(isDisc?{t:'折扣'}:{}),c:qc,s:qs,m:isDisc||kind==='inc'?v:-v,n:String(q.n||'').slice(0,80),...(String(x.n||'').trim()?{gn:String(x.n).trim().slice(0,80)}:{}),...(q.p!=null?{p:q.p}:{}),...((q.a&&(S.accts.find(z=>z.id===q.a||z.name===q.a)))?{a:S.accts.find(z=>z.id===q.a||z.name===q.a).id}:{}),g,f:i===firstSpend?r.f:0})})}
           else{add.push(r);if(!x.stock&&x.kind!=='stock_buy')plainIb.push({r,gid:String(x.gid||'').slice(0,60)})}
           if(kind==='exp'&&x.os!=='0'&&x.os!==false&&x.os!==0){const explicit=x.os===true||x.os==='1'||x.os===1;const fr=osFeeRec(add.filter(q=>q.id===id||q.id.startsWith(id+'_')),!explicit);if(fr&&!S.byId.has(id+'_os')){fr.id=id+'_os';fr.tg=r.tg;add.push(fr)}}}}}}
     dels.push(d.ref)}
