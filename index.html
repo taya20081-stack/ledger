@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.72';
+window.APP_VER='v5.0.73';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4177,7 +4177,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     refreshInboxUI();
   },
   start(){
-    this.stop();this.state='syncing';this.firstM=this.firstK=false;this.firstIncoming=this.reconcilingIncoming=null;this.decided=false;this.cloudU=new Map();this.srv=new Set();this.q=new Map();this.kvPending=new Map();this.wTot=this.wDone=0;refreshCloudUI();
+    this.stop();this.startedAt=Date.now();this.dbgMonths='';this.dbgLegacy=0;this.dbgPending=0;this.state='syncing';this.firstM=this.firstK=false;this.firstIncoming=this.reconcilingIncoming=null;this.decided=false;this.cloudU=new Map();this.srv=new Set();this.q=new Map();this.kvPending=new Map();this.wTot=this.wDone=0;refreshCloudUI();
     const onErr=e=>{this.state='error';this.err=e.code==='permission-denied'?'沒有權限：請確認 Firestore 規則已發布':String(e.message||e);refreshCloudUI()};
     this.unsub.push(this.base().collection('kv').onSnapshot(snap=>{
       const changed=[];
@@ -4259,7 +4259,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
       if(n)scheduleRender();
     }catch(e){
       if(!current())return;
-      failed=this.localReadError=true;
+      failed=this.localReadError=true;this.localErrMsg=String(e?.cause?.message||e?.message||e).slice(0,60);
       this.localReceiveTimer=setTimeout(()=>{if(current())this.flushIncomingRows()},3000);
     }finally{
       if(current()){
@@ -4283,7 +4283,9 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
       for(const x of list){const prev=target.get(x.id);if(!prev||(prev.u||0)<(x.u||0))target.set(x.id,x)}
     };
     const bootstrap=()=>{
-      if(!current()||this.firstM||!legacy||!latest||latest.docs.some(d=>d.metadata.hasPendingWrites))return;
+      if(!current()||this.firstM||!legacy||!latest)return;
+      if(latest.docs.some(d=>d.metadata.hasPendingWrites)){this.dbgPending=1;return}
+      this.dbgPending=0;
       const snap=latest;latest=null;full=false;
       const incoming=new Map();
       stage(incoming,this.readMonthRows(snap.docs));
@@ -4296,6 +4298,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     };
     const unsub=base.collection(MCOL).onSnapshot({includeMetadataChanges:true},snap=>{
       if(!current())return;
+      this.dbgMonths=snap.metadata.fromCache?'cache':'server';
       // 快取不能當作完整的雲端資料；下一份伺服器快照重新掃描所有月份。
       if(snap.metadata.fromCache){full=true;latest=null;return}
       if(!this.firstM){
@@ -4312,9 +4315,22 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     },e=>{if(current())onErr(e)});
     this.unsub.push(()=>{active=false;unsub()});
     // 和新格式監聽並行；首次合併仍要等兩者與完整伺服器快照。
-    base.collection('months').get({source:'server'}).catch(()=>[]).then(old=>{
-      if(current()){legacy=old;bootstrap()}
+    let legacyTimer;
+    Promise.race([base.collection('months').get({source:'server'}),new Promise(r=>{legacyTimer=setTimeout(()=>r('timeout'),10000)})]).catch(()=>[]).then(old=>{
+      clearTimeout(legacyTimer);
+      if(current()){if(old==='timeout')old=[];else this.dbgLegacy=1;legacy=old;bootstrap()}
     });
+  },
+  /* 首次同步未完成時，收件匣指令不會執行；這裡回報卡在哪一步，給通知頁與下拉同步顯示。 */
+  stuckReason(){
+    if(!this.user||this.decided)return '';
+    const sec=Math.round((Date.now()-(this.startedAt||Date.now()))/1000);
+    if(sec<12)return '';
+    const why=!this.firstM?(!this.dbgMonths?'尚未收到雲端月份資料（網路或連線受阻）':this.dbgMonths==='cache'?'只收到快取、尚未連上雲端伺服器':!this.dbgLegacy?'舊格式資料讀取逾時，已略過':this.dbgPending?'月份資料有尚未寫入雲端的本機變更':'月份資料整理中')
+      :!this.firstK?'尚未收到雲端設定資料'
+      :this.localReadError?'同步資料存到此裝置失敗，每 3 秒自動重試'+(this.localErrMsg?'（'+this.localErrMsg+'）':'')
+      :'正在合併本機與雲端資料（若有「雲端已有資料」視窗請先選擇）';
+    return '首次同步已等 '+sec+' 秒：'+why+'；完成前不會執行聊天記帳指令';
   },
   touch(snap){if(this.state==='error')return;if(this.firstM&&this.firstK&&this.decided)this.state='ok';if(!snap.metadata.fromCache)this.lastSync=Date.now();refreshCloudUI()},
   async maybeReconcile(){
@@ -4360,7 +4376,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
       if(!current())return;
     }catch(e){
       if(current()){
-        this.localReadError=true;this.firstIncoming=pending;this.reconcilingIncoming=null;refreshCloudUI();
+        this.localReadError=true;this.localErrMsg=String(e?.cause?.message||e?.message||e).slice(0,60);this.firstIncoming=pending;this.reconcilingIncoming=null;refreshCloudUI();
         clearTimeout(this.localReconcileTimer);
         this.localReconcileTimer=setTimeout(()=>{if(this.user===user&&this.q===queue)this.maybeReconcile()},3000);
       }
@@ -4662,6 +4678,7 @@ function inboxNotificationIssues(cloud){
   const out=[];
   // A rejected command is a per-request diagnostic, not a cloud outage.
   if(cloud.state==='error'||cloud.localReadError||(cloud.q?.size&&/上傳暫停/.test(cloud.err||'')))out.push('雲端同步：'+cloud.label());
+  const stuck=cloud.stuckReason?.();if(stuck)out.push(stuck);
   if(cloud.inboxReadDenied||cloud.inboxWriteDenied)out.push('收件匣權限不足，聊天記帳指令可能無法入帳。');
   if(cloud.inboxStorageBlocked)out.push('裝置儲存無法使用，尚未執行聊天記帳指令。');
   return out.join('\n');
@@ -4675,7 +4692,13 @@ function refreshInboxUI(){
   status.classList.toggle('alert',!!text);
 }
 
-let inboxBusy=Promise.resolve();
+let inboxBusy=Promise.resolve(),syncWatch=0;
+/* 首次同步卡住的看門狗：每 5 秒更新通知頁的原因；卡超過 45 秒自動重連一次（最多 3 次，之後等使用者處理）。 */
+setInterval(()=>{
+  if(!Cloud.user||Cloud.decided||Cloud.state==='error'||document.visibilityState!=='visible'){if(Cloud.decided)syncWatch=0;return}
+  refreshInboxUI();
+  if(Date.now()-(Cloud.startedAt||Date.now())>45000&&syncWatch<3){syncWatch++;Cloud.err='';Cloud.start()}
+},5000);
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&Cloud.user){Cloud.refreshRecent();Cloud.pollInbox()}
 });
@@ -7299,7 +7322,7 @@ document.addEventListener('touchcancel',daySwipeEnd,{passive:true});
   const t0=Date.now(),iv=setInterval(()=>{const st=Cloud.state,el=Date.now()-t0;
    if(el<900)return;
    if(st==='ok'||st==='error'||el>10000){clearInterval(iv);busy=false;
-    if(st==='ok')hint('已同步 '+hhmm(),0,1800);else if(st==='error')hint('同步失敗：'+(Cloud.err||'請稍後再試'),1,3500);else hint('同步逾時，仍在背景進行',1,2500)}},200)};
+    if(st==='ok')hint('已同步 '+hhmm(),0,1800);else if(st==='error')hint('同步失敗：'+(Cloud.err||'請稍後再試'),1,3500);else hint('同步逾時：'+(Cloud.stuckReason()||'仍在背景進行'),1,4500)}},200)};
  document.addEventListener('touchend',end,{passive:true});document.addEventListener('touchcancel',()=>{P=null},{passive:true})}
 
 
