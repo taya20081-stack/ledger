@@ -1992,6 +1992,33 @@ test('多類別 del／edit 以首頁顯示名稱對到整組，sp 保留送出�
   assert.ok(made.every(r => r.gn === '整張名稱'));
 });
 
+test('收件匣 del 可刪含折扣行的整組（gid／rid／dt+n），交易前後資產守恆', async () => {
+  const f = fixture();
+  f.S.cats.exp.push({n:'飲食',subs:['食材']});
+  const base = {a:'cash', dt:'2026-01-01', tm:'08:00', c:'飲食', s:'食材'};
+  const mk = k => [
+    {...base, t:'支出', id:k+'_0', g:'ib_'+k+'_split', n:'日用品', gn:'家樂福'+k, m:-6000},
+    {...base, t:'支出', id:k+'_1', g:'ib_'+k+'_split', n:'食品', gn:'家樂福'+k, m:-3160},
+    {...base, t:'折扣', id:k+'_2', g:'ib_'+k+'_split', n:'折扣', gn:'家樂福'+k, c:'折扣', s:'折扣', m:1566},
+  ];
+  await f.run('mutate('+JSON.stringify([...mk('A'),...mk('B'),...mk('C')])+')');
+  const total = () => [...f.rec.values()].filter(r => !r.x).reduce((t, r) => t + r.m, 0);
+  let b = total();
+  await process(f, command({kind:'del', gid:'ib_A_split'}, 'dgid'));
+  assert.ok(['A_0','A_1','A_2'].every(i => f.rec.get(i).x) && !f.rec.get('B_0').x);
+  assert.equal(total(), b + 7594);
+  b = total();
+  await process(f, command({kind:'del', rid:'B_2'}, 'drid'));
+  assert.ok(f.rec.get('B_2').x && !f.rec.get('B_0').x);
+  assert.equal(total(), b - 1566);
+  b = total();
+  const d = command({kind:'del', dt:'2026-01-01', n:'家樂福C'}, 'dname');
+  await process(f, d);
+  assert.equal(d.ref.deletes, 1);
+  assert.ok(['C_0','C_1','C_2'].every(i => f.rec.get(i).x));
+  assert.equal(total(), b + 7594);
+});
+
 test('收件匣 del／edit 以 rid／gid 指定：同內容兩組只刪指定那組，且交易前後資產守恆', async () => {
   const f = fixture();
   f.S.cats.exp.push({n:'飲食',subs:['早餐','午餐']});
