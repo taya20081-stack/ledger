@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.73';
+window.APP_VER='v5.0.75';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1938,6 +1938,8 @@ function buildRecords0(fs,sourceIds){
   }
   return[];
 }
+/* 支出金額欄填負數＝退款（帳戶增加）；提示避免與列表的 +金額 看起來矛盾 */
+function refundHint(kind,ev,cur,rf){return kind==='exp'&&isFinite(ev)&&(rf?ev>0:ev<0)?'退款（收入）：帳戶 +'+fmt(Math.abs(ev),cur):''}
 function recordToForm(r){
   const f=blankForm();let grp=[r];
   if(r.k&&D.pairs.get(r.k))grp=D.pairs.get(r.k);
@@ -1957,7 +1959,7 @@ function recordToForm(r){
       f._si=Math.max(0,grp.findIndex(x=>x.id===r.id));
       Object.assign(f,f.splits[f._si]);
       f.fee=grp[0].f?String(-grp[0].f):'';f.disc=grp[0].d?String(grp[0].d):'';
-    }else{f.c=r.c;f.s=r.s;f.amt=String(sign*r.m)}
+    }else if(r.t==='支出'&&r.m>0&&!r.cu){f.c=r.c;f.s=r.s;f.amt=String(r.m);f._rf=1}else{f.c=r.c;f.s=r.s;f.amt=String(sign*r.m)}
   }
   else if(r.t==='轉出'||r.t==='轉入'){f.kind='tr';const o=grp.find(x=>x.t==='轉出')||r;const i=grp.find(x=>x.t==='轉入');
     f.a=o.t==='轉出'?o.a:'';f.a2=i?i.a:'';f.amt=String(Math.abs(o.t==='轉出'?o.m:i.m));
@@ -3361,7 +3363,7 @@ function renderEditor(){
   const ev=evalAmt(f.amt);const showEv=/[+\-*/×÷]/.test(String(f.amt).slice(1))&&isFinite(ev);
   const curSel=ei?`<select class="cursel" id="f-cu" data-f="cu" data-rr="1" aria-label="幣別"><option value="">${cur}</option>${CURS.filter(c=>c!==cur).map(c=>`<option ${c===f.cu?'selected':''}>${c}</option>`).join('')}</select>`:`<span class="cur">${amtCur}</span>`;
   const amtBox=ei&&f.splits&&f._si===-1?`<div class="mcard"><div class="mrow"><b class="num mtot">${esc(splitDisplayAmount(f))}</b></div></div>`
-    :`<div class="amtwrap"><div class="mrow amt"><span class="curw">${curSel}</span><input id="f-amt" data-f="amt" data-calc inputmode="${CALC_IM}" autocomplete="off" placeholder="${ei?'0':amtLabel}" value="${esc(f.amt)}" aria-label="${amtLabel}"><span class="ev" id="f-ev">${showEv?'= '+fmt(ev,cur):''}</span></div>${ei&&f.cu&&f.cu!==cur?`<label class="field" style="margin-top:6px"><span>匯率：1 ${f.cu} = ? ${cur}</span><input class="in num" id="f-xr" data-f="xr" inputmode="decimal" value="${esc(f.xr)}" placeholder="${+(rateOf(f.cu)/rateOf(cur)).toPrecision(6)}"></label>`:''}</div>`;
+    :`<div class="amtwrap"><div class="mrow amt"><span class="curw">${curSel}</span><input id="f-amt" data-f="amt" data-calc inputmode="${CALC_IM}" autocomplete="off" placeholder="${ei?'0':amtLabel}" value="${esc(f.amt)}" aria-label="${amtLabel}"><span class="ev" id="f-ev">${refundHint(f.kind,ev,cur,f._rf)||(showEv?'= '+fmt(ev,cur):'')}</span></div>${ei&&f.cu&&f.cu!==cur?`<label class="field" style="margin-top:6px"><span>匯率：1 ${f.cu} = ? ${cur}</span><input class="in num" id="f-xr" data-f="xr" inputmode="decimal" value="${esc(f.xr)}" placeholder="${+(rateOf(f.cu)/rateOf(cur)).toPrecision(6)}"></label>`:''}</div>`;
   const saved=f._edit&&S.byId.get(f.splits?(f._si>=0?f.splits[f._si]?._rowId:f.ids[0]):f._rowId||f.ids[0]);
   const shares=saved&&(!f.splits||f._si>=0)?recordedBuyShares(saved,holdCodeOf(saved)):null;
   const shareLog=saved&&S.settings.hlog?.[saved.id];
@@ -3520,8 +3522,8 @@ async function saveEditorOnce(again){
     render(true);
     if(returnToList)restoreEditorOrigin(form);
   };
-  const f=form?.splits?spMerge(form):form;if(sheet?.quickEntry?.active!=null&&!String(f?.n||'').trim()&&!f?.splits)return toast('請輸入品項名稱');
-  const balanceTarget=isBalanceAdjustment(f);const err=validate(f,{balanceTarget});if(err)return toast(err);
+  const f=form?.splits?spMerge(form):form?._rf&&form.kind==='exp'&&String(form.amt).trim()?{...form,amt:'-('+form.amt+')'}:form;if(sheet?.quickEntry?.active!=null&&!String(f?.n||'').trim()&&!f?.splits)return toast('請輸入品項名稱');
+  const balanceTarget=isBalanceAdjustment(f);const err=validate(form?._rf&&!form.splits?form:f,{balanceTarget});if(err)return toast(err);
   let convIds=null;
   if(f._edit&&(f.mode==='rep'||f.mode==='inst')&&['exp','inc'].includes(f.kind)&&!efRule(f)&&!(f.ids||[]).some(id=>{const r=S.byId.get(id);return r&&r.g})){
     if(f.mode==='inst'){const t=evalAmt(f.amt),k=parseInt(f.ik||'3');if(!(t>0&&k>1&&k<=360))return toast('請輸入正確的分期總金額與期數（至少 2 期）')}
@@ -4075,7 +4077,7 @@ document.addEventListener('input',e=>{const t=e.target;
     if(t.dataset.f==='gn'){const label=$('#sp-group-name');if(label)label.textContent=t.value.trim()||'\u00a0'}
     if(t.dataset.f==='amt'&&EF.splits&&EF._si>=0){const a=$('#sp-v-'+EF._si);if(a)a.textContent=(splitIsDiscount(EF.splits[EF._si])?'−':'')+money(evalAmt(t.value)||0,EF.cu||D.acct.get(EF.a)?.cur);const b=$('#sp-tot');if(b)b.textContent=splitDisplayAmount(EF)}
     if(t.dataset.f==='amt'&&!EF.splits){const a=$('#sp-v-s');if(a)a.textContent='$'+fmt(evalAmt(t.value)||0)}
-    if(t.dataset.f==='amt'){const ev=evalAmt(t.value);const el=$('#f-ev');if(el)el.textContent=/[+\-−*/×÷]/.test(t.value.slice(1))&&isFinite(ev)?'= '+fmt(ev,D.acct.get(EF.a)?.cur||'TWD'):''}
+    if(t.dataset.f==='amt'){const ev=evalAmt(t.value);const el=$('#f-ev');if(el){const cu=D.acct.get(EF.a)?.cur||'TWD';el.textContent=refundHint(EF.kind,ev,cu,EF._rf)||(/[+\-−*/×÷]/.test(t.value.slice(1))&&isFinite(ev)?'= '+fmt(ev,cu):'')}}
     if(EF.os&&(t.dataset.f==='amt'||t.dataset.f==='xr')){const el=$('#f-osamt');if(el){const cur=D.acct.get(EF.a)?.cur||'TWD';const xr=EF.cu&&EF.cu!==cur?(evalAmt(EF.xr)>0?evalAmt(EF.xr):rateOf(EF.cu)/rateOf(cur)):1;const fe=osFeeOf((evalAmt(EF.amt)||0)*xr);el.textContent=fe>0?'：'+money(fe,cur):''}}
     if(EF.kind==='tr'&&(t.dataset.f==='amt'||t.dataset.f==='amt2')){
       const label=$('#f-transfer-estimate'),input=$('#f-amt2');
