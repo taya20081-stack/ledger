@@ -1883,6 +1883,15 @@ test('歷史驗證拒絕、領取競爭和暫時離線不再冒充同步故障',
   assert.match(issue({...base,inboxStorageBlocked:true}),/裝置儲存無法使用/);
 });
 
+test('首次同步卡住時，通知頁顯示原因；legacy 讀取有逾時保護；同步完成前的指令不處理', () => {
+  const issue=vm.runInNewContext(section('function inboxNotificationIssues(', 'function refreshInboxUI(')+';inboxNotificationIssues');
+  const out=issue({state:'syncing',stuckReason:()=> '首次同步已等 30 秒：尚未收到雲端月份資料（網路或連線受阻）；完成前不會執行聊天記帳指令'});
+  assert.match(out,/首次同步已等 30 秒.*不會執行聊天記帳指令/);
+  assert.equal(issue({state:'ok',stuckReason:()=> ''}),'');
+  assert.match(html,/months'\)\.get\(\{source:'server'\}\)[^]*?setTimeout\(\(\)=>r\('timeout'\),10000\)/);
+  assert.match(html,/stuckReason\(\)\{/);
+});
+
 function simulateReceive(f){
   f.context.refreshCloudUI=()=>{};
   let ready,release;
