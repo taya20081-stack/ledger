@@ -2151,3 +2151,36 @@ test('通知紅圈：看過後歸零，只有新出現的 AI 修改才再亮', a
   f.run("actSource=''");
   assert.equal(f.run('notifCount()'), 1, '新的修改再亮');
 });
+
+test('rename_all：不限日期改名，只改名稱，總資產（金額與手續費合計）守恆', async () => {
+  const f = fixture();
+  await f.run(`mutate([
+    {id:'a',t:'支出',a:'cash',m:-100,f:0,n:'跨國交易手續費',dt:'2022-03-05'},
+    {id:'b',t:'支出',a:'cash',m:-2,n:'跨國交易手續費',dt:'2026-09-01'},
+    {id:'c',t:'支出',a:'cash',m:-50,n:'便當',dt:'2026-09-02'},
+    {id:'d',t:'支出',a:'cash',m:-1,n:'海外交易手續費',dt:'2026-11-02'}])`);
+  f.S.rules = [{id:'r1',name:'跨國交易手續費',fs:{n:'跨國交易手續費',splits:[{n:'跨國交易手續費'},{n:'其他'}]}}];
+  const total = () => f.run('S.recs.reduce((s,r)=>s+r.m+(r.f||0),0)');
+  const before = await total();
+  const doc = command({kind:'rename_all', n:'跨國交易手續費', nn:'海外交易手續費'});
+  await process(f, doc);
+  assert.equal(doc.ref.deletes, 1);
+  assert.equal(await total(), before);
+  assert.equal(await f.run("S.recs.filter(r=>r.n==='跨國交易手續費').length"), 0);
+  assert.equal(await f.run("S.recs.filter(r=>r.n==='海外交易手續費').length"), 3);
+  assert.equal(f.S.byId.get('c').n, '便當');
+  assert.equal(f.S.byId.get('a').m, -100);
+  const fs = f.S.rules[0].fs;
+  assert.equal(fs.n, '海外交易手續費');
+  assert.equal(fs.splits[0].n, '海外交易手續費');
+  assert.equal(fs.splits[1].n, '其他');
+});
+
+test('rename_all：缺欄位或新舊相同會被拒絕保留', async () => {
+  const f = fixture();
+  for (const data of [{kind:'rename_all', n:'甲'}, {kind:'rename_all', n:'甲', nn:'甲'}]) {
+    const doc = command(data);
+    await process(f, doc);
+    assert.equal(doc.ref.deletes, 0);
+  }
+});
