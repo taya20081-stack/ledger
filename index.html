@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.75';
+window.APP_VER='v5.0.76';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1766,6 +1766,20 @@ async function renameSub(k,cn,old,nv){
     await saveKV('cats',cats);
   }
   return rows.length;
+}
+/* 全部記錄改名：不限日期，只改名稱（n）欄位，不動金額；同步週期規則與範本內的名稱 */
+async function renameAll(o,nv){
+  if(!o||!nv||o===nv)return {recs:0,rules:0};
+  const rows=D.live.filter(r=>r.n===o).map(r=>({...r,n:nv}));
+  if(rows.length)await mutate(rows);
+  const fix=f=>{let hit=false;if(!f)return hit;if(f.n===o){f.n=nv;hit=true}for(const x of f.splits||[]){if(x.n===o){x.n=nv;hit=true}}return hit};
+  let nr=0;
+  for(const key of ['rules','tpls']){
+    const items=structuredClone(S[key]);let c=0;
+    for(const it of items){if(fix(it.fs)){it.u=Date.now();c++}if(key==='rules'&&it.name===o){it.name=nv;it.u=Date.now();c++}}
+    if(c){await saveKV(key,items);if(key==='rules')nr=c}
+  }
+  return {recs:rows.length,rules:nr};
 }
 /* ================= record building ================= */
 function blankForm(kind='exp'){
@@ -4890,6 +4904,7 @@ function inboxInvalidReason(x){
       if(ids.length>1)return 'rid 與 gid 只能擇一';
       if(ids.length)return typeof x[ids[0]]==='string'&&x[ids[0]].trim()&&x[ids[0]].length<=200?'':'rid／gid 欄位錯誤';
       return x.n&&x.dt?'':'缺少記錄識別欄位'}
+    case 'rename_all':return String(x.n||'').trim()&&String(x.nn||'').trim()&&String(x.n).trim()!==String(x.nn).trim()&&String(x.nn).length<=100?'':'缺少名稱欄位';
     case 'rensub':return x.c&&x.s&&String(x.ns||'').trim()?'':'缺少子類別欄位';
     case 'renproj':case 'mvproj':return String(x.o||'').trim()&&String(x.nv||'').trim()?'':'缺少專案欄位';
     case 'updrule':if(x.amt!=null&&x.amt!==''&&!(Number.isFinite(+x.amt)&&+x.amt>0))return '週期金額無效';if(x.cnt!=null&&x.cnt!==''&&!(Number.isInteger(+x.cnt)&&+x.cnt>=1&&+x.cnt<=1200))return '週期總次數無效';if(x.ov!=null&&x.ov!==''&&!ovParse(x.ov))return '單期金額 ov 無效';return String(x.n||'').trim()?'':'缺少名稱';
@@ -5207,6 +5222,7 @@ async function executeInbox(docs){
         /* 各期記錄用固定 id（ib_<doc>_i<期>）：重試時已寫入的期數會略過、缺的補上，規則已存在就不重建 */
         insts.push({rule:S.rules.some(q=>q.id===id)?null:{id,fq:'I',name:nm,total:Math.abs(+x.tot)||amt*k,n:k,rate:parseFloat(x.rate)||0,start:x.dt,a:acct.id,off:sno-1,u:o},recs,nm})}
       dels.push(d.ref);continue}
+    if(x.kind==='rename_all'){const o=String(x.n||'').trim(),nv=String(x.nn||'').trim();const r=await renameAll(o,nv);toast('Claude 已把名稱「'+o+'」改為「'+nv+'」：'+r.recs+' 筆'+(r.rules?'、週期 '+r.rules+' 個':''));dels.push(d.ref);continue}
     if(x.kind==='rensub'){const k=x.k==='inc'?'inc':'exp';
       const cat=S.cats[k].find(q=>q.n===x.c);
       if(!cat||!cat.subs.some(v=>v===x.s||v===String(x.ns||'').trim())){reject('找不到子類別');continue}
