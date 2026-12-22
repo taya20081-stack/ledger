@@ -47,6 +47,9 @@ python3 -c "import re;s=open('index.html',encoding='utf-8').read();open('/tmp/ap
 
 Claude 修改帳務時，只能把「指令」寫成一份 Firestore 文件到收件匣（收件匣本身只寫不讀）；Claude Code 環境另可用唯讀查帳腳本讀**台灣時間當月 M 前 1 個月到後 3 個月（M-1 ~ M+3）**（見下方「機器人讀取範圍」），餘額仍讀不到；App 會在本機寫入完成且雲端同步確認後，嘗試刪除已處理的文件。欄位用 `stringValue`／`doubleValue`。
 
+### 處理順序
+App（v5.0.77 起）依指令文件的建立時間（Firestore `createTime`）處理，`mvproj` 固定最後。所以新增之後可以直接接著送 `edit`／`del`，不必等 App 開啟。查不到建立時間時，`edit`／`del`／`updrule`／`delrule`／轉帳時間更正排在其他指令之後。
+
 ### 共同欄位
 `kind` 決定指令種類；其餘欄位視 `kind` 而定，詳見下表。
 
