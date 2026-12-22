@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.76';
+window.APP_VER='v5.0.77';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4924,6 +4924,31 @@ function inboxInvalidReason(x){
 function inboxReceivePending(cloud){
   return cloud.localReceiveBusy||cloud.localReadError||!!cloud.localIncoming?.size;
 }
+/* 指令要照建立順序處理，「新增後緊接著修改／刪除」才找得到剛新增的那筆。
+   建立時間（createTime）由 Firestore 伺服器產生，Web SDK 讀不到，改用 REST batchGet；取不到回傳 null。 */
+async function inboxCreateTimes(docs){
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),8000);
+  try{
+    const root='projects/'+Cloud.cfg.projectId+'/databases/(default)/documents';
+    const res=await fetch('https://firestore.googleapis.com/v1/'+root+':batchGet',{method:'POST',signal:ctl.signal,
+      headers:{Authorization:'Bearer '+await Cloud.user.getIdToken(),'Content-Type':'application/json'},
+      body:JSON.stringify({documents:docs.map(d=>root+'/'+d.ref.path),mask:{fieldPaths:['kind']}})});
+    if(!res.ok)return null;
+    /* 小數位數不固定，補到 9 位才能直接比字串 */
+    return new Map((await res.json()).filter(x=>x.found).map(x=>[x.found.name.split('/').pop(),
+      x.found.createTime.replace(/(?:\.(\d+))?Z$/,(_,f='')=>'.'+f.padEnd(9,'0'))]));
+  }catch{return null}finally{clearTimeout(timer)}
+}
+/* mvproj 固定最後；其餘依建立時間。查不到時間時，修改／刪除類排在新增之後 */
+async function orderInbox(docs){
+  const pending=docs.filter(d=>!d.data()?._ledgerInbox);
+  const times=pending.length>1?await inboxCreateTimes(pending):null;
+  const late=x=>['edit','del','updrule','delrule'].includes(x?.kind)||(x?.kind==='transfer'&&x.ntm!==undefined);
+  const last=d=>d.data()?.kind==='mvproj';
+  return [...docs].sort((a,b)=>last(a)-last(b)||
+    (times?(times.get(a.id)||'').localeCompare(times.get(b.id)||''):late(a.data())-late(b.data())));
+}
+
 function processInbox(docs){
   const uid=Cloud.user?.uid;
   const db=Cloud.db;
@@ -4932,8 +4957,9 @@ function processInbox(docs){
   const current=()=>Cloud.user?.uid===uid&&Cloud.db===db&&Cloud.q===queue&&Cloud.decided&&!Cloud.deleting;
   if(!current())return;
   if(inboxReceivePending(Cloud)){Cloud.inboxWakeAfterReceive=true;return}
-  const ordered=[...docs].sort((a,b)=>(a.data()?.kind==='mvproj')-(b.data()?.kind==='mvproj'));
   inboxBusy=inboxBusy.then(async()=>{
+    if(!current())return;
+    const ordered=await orderInbox(docs);
     for(const doc of ordered){
       if(!current())return;
       if(inboxReceivePending(Cloud)){Cloud.inboxWakeAfterReceive=true;return}
