@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.79';
+window.APP_VER='v5.0.80';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1409,7 +1409,14 @@ function catColor(r){
 }
 let recordWrites=Promise.resolve();
 /* 超商名稱統一：整個商家名稱就是這家店（7-11／7－11／7-Eleven／711／Seven Eleven…，可帶「超商」或分店名）才改成 7-ELEVEN */
-const fixShop=s=>String(s??'').replace(/^\s*(?:[7７][\s\-‐-―－]*(?:11|１１|eleven)|seven[\s\-]*eleven)(?=\s*(?:超商|便利商店)?\s*$|\s+\S*(?:門市|店)\s*$)/iu,'7-ELEVEN');
+const fixSeven=s=>String(s??'').replace(/^\s*(?:[7７][\s\-‐-―－]*(?:11|１１|eleven)|seven[\s\-]*eleven)(?=\s*(?:超商|便利商店)?\s*$|\s+\S*(?:門市|店)\s*$)/iu,'7-ELEVEN');
+/* 商家欄統一寫法：7-ELEVEN 內建；其他改名（收件匣 rename_shop）存在 settings.shopAlias，整個商家名稱（可帶分店名）相符才改，之後新增的記錄也套用 */
+const fixShop=s=>{const v=fixSeven(s);
+  for(const [o,nv] of Object.entries(S.settings?.shopAlias||{})){
+    if(v===nv||v.startsWith(nv+' '))continue;
+    const next=v.replace(new RegExp('^\\s*'+o.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=\\s*$|\\s+\\S*(?:門市|店)\\s*$)','iu'),()=>nv);
+    if(next!==v)return next}
+  return v};
 function queueRecordWrite(work){
   const pending=recordWrites.then(work);
   recordWrites=pending.catch(()=>{});
@@ -1783,7 +1790,15 @@ async function renameAll(o,nv){
   }
   return {recs:rows.length,rules:nr};
 }
-/* 舊資料的超商名稱改成 7-ELEVEN：記錄、週期、範本與掃發票記住的店名；只改商家欄。雲端首次同步完成後執行，先覆蓋雲端備份，備份失敗就等下次開啟。 */
+/* 記住商家改名：舊名 → 新名。指向舊名的既有規則一併改指新名，新名本身的規則移除（可用反向改名復原）。 */
+async function setShopAlias(olds,nv){
+  const map={...(S.settings.shopAlias||{})},keys=olds.map(o=>o.trim().toLowerCase()).filter(Boolean);
+  delete map[nv.toLowerCase()];
+  for(const [k,v] of Object.entries(map))if(keys.includes(v.toLowerCase()))map[k]=nv;
+  for(const o of olds.map(o=>o.trim()).filter(Boolean))if(o!==nv)map[o.toLowerCase()]=nv;
+  S.settings.shopAlias=map;await saveKV('settings');
+}
+/* 舊資料的商家寫法照 fixShop 改：記錄、週期、範本與掃發票記住的店名；只改商家欄。雲端首次同步完成後執行，先覆蓋雲端備份，備份失敗就等下次開啟。 */
 async function unifyShops(){
   const bad=v=>!!v&&fixShop(v)!==v;
   const rows=D.live.filter(r=>bad(r.sh)).map(r=>({...r}));
@@ -1795,7 +1810,7 @@ async function unifyShops(){
   if(!await cloudBackup(false))return 0;
   if(rows.length){S.lastUndo=rows.map(r=>({...r}));await mutate(rows)}
   for(const [key,value] of kv){S[key]=value;await saveKV(key)}
-  if(rows.length){scheduleRender();toast('商家名稱已統一為 7-ELEVEN：'+rows.length+' 筆')}
+  if(rows.length){scheduleRender();toast('商家名稱已統一：'+rows.length+' 筆')}
   return rows.length;
 }
 /* ================= record building ================= */
@@ -4944,6 +4959,7 @@ function inboxInvalidReason(x){
       if(ids.length)return typeof x[ids[0]]==='string'&&x[ids[0]].trim()&&x[ids[0]].length<=200?'':'rid／gid 欄位錯誤';
       return x.n&&x.dt?'':'缺少記錄識別欄位'}
     case 'rename_all':return String(x.n||'').trim()&&String(x.nn||'').trim()&&String(x.n).trim()!==String(x.nn).trim()&&String(x.nn).length<=100?'':'缺少名稱欄位';
+    case 'rename_shop':{const nv=String(x.nn||'').trim(),olds=String(x.n||'').split(/[,、，]/).map(t=>t.trim()).filter(Boolean);return olds.length&&nv&&nv.length<=60&&!olds.includes(nv)?'':'缺少商家名稱欄位'}
     case 'rensub':return x.c&&x.s&&String(x.ns||'').trim()?'':'缺少子類別欄位';
     case 'renproj':case 'mvproj':return String(x.o||'').trim()&&String(x.nv||'').trim()?'':'缺少專案欄位';
     case 'updrule':if(x.amt!=null&&x.amt!==''&&!(Number.isFinite(+x.amt)&&+x.amt>0))return '週期金額無效';if(x.cnt!=null&&x.cnt!==''&&!(Number.isInteger(+x.cnt)&&+x.cnt>=1&&+x.cnt<=1200))return '週期總次數無效';if(x.ov!=null&&x.ov!==''&&!ovParse(x.ov))return '單期金額 ov 無效';return String(x.n||'').trim()?'':'缺少名稱';
@@ -5288,6 +5304,7 @@ async function executeInbox(docs){
         insts.push({rule:S.rules.some(q=>q.id===id)?null:{id,fq:'I',name:nm,total:Math.abs(+x.tot)||amt*k,n:k,rate:parseFloat(x.rate)||0,start:x.dt,a:acct.id,off:sno-1,u:o},recs,nm})}
       dels.push(d.ref);continue}
     if(x.kind==='rename_all'){const o=String(x.n||'').trim(),nv=String(x.nn||'').trim();const r=await renameAll(o,nv);toast('Claude 已把名稱「'+o+'」改為「'+nv+'」：'+r.recs+' 筆'+(r.rules?'、週期 '+r.rules+' 個':''));dels.push(d.ref);continue}
+    if(x.kind==='rename_shop'){const nv=String(x.nn||'').trim();await setShopAlias(String(x.n||'').split(/[,、，]/),nv);if(!await unifyShops())toast('Claude 已設定商家改名為「'+nv+'」');dels.push(d.ref);continue}
     if(x.kind==='rensub'){const k=x.k==='inc'?'inc':'exp';
       const cat=S.cats[k].find(q=>q.n===x.c);
       if(!cat||!cat.subs.some(v=>v===x.s||v===String(x.ns||'').trim())){reject('找不到子類別');continue}
