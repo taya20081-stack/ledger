@@ -1228,7 +1228,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.82';
+window.APP_VER='v5.0.83';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4237,9 +4237,20 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     }
   },
   /* 把版本、最後看收件匣的時間與尚未完成的指令寫進 kv/botinfo，讓機器人查得到指令有沒有處理；不含金額。 */
+  inboxStatusRow(d){
+    const x=d.data()||{},state=x._ledgerInbox?.state||'queued';
+    let n=String(x.n||'');
+    if(!n&&x.sp!=null)try{n=(typeof x.sp==='string'?JSON.parse(x.sp):x.sp).map(q=>q.n).filter(Boolean).join('、')}catch(e){}
+    const row={id:d.id,kind:String(x.kind||'exp'),state,dt:String(x.dt||''),tm:String(x.tm||''),n:n.slice(0,60),sh:String(x.sh||'').slice(0,40)};
+    if(state!=='invalid')return row;
+    let why=inboxInvalidReason(x)||inboxWhy()[d.id]||'';
+    /* 舊指令沒留原因：edit／del 用現在的帳本重算符合幾筆 */
+    if(!why&&(x.kind==='edit'||x.kind==='del'))try{const hit=x.rid!=null||x.gid!=null?inboxIdTargets(x):inboxEditTargets(x,String(x.n||'').trim(),String(x.dt||''));why='目前符合的記錄 '+hit.length+' 筆'}catch(e){}
+    row.why=why||'驗證未通過';return row;
+  },
   reportInbox(docs){
     try{
-      const pending=docs.slice(0,20).map(d=>{const x=d.data()||{},state=x._ledgerInbox?.state||'queued';return{id:d.id,kind:String(x.kind||'exp'),state,...(state==='invalid'?{why:inboxInvalidReason(x)||'驗證未通過'}:{})}});
+      const pending=docs.slice(0,40).map(d=>this.inboxStatusRow(d));
       const sig=JSON.stringify(pending),now=Date.now();
       if(sig===this.repSig&&now-this.repAt<60000)return;
       this.repSig=sig;this.repAt=now;
@@ -5017,6 +5028,9 @@ async function orderInbox(docs){
     (times?(times.get(a.id)||'').localeCompare(times.get(b.id)||''):late(a.data())-late(b.data())));
 }
 
+/* 指令被判無效的原因只留在本機（Firestore 規則不允許寫進指令文件），最多 50 筆 */
+function inboxWhy(){try{return JSON.parse(localStorage.getItem('inboxwhy'))||{}}catch(e){return{}}}
+function rememberInboxWhy(id,why){try{const m={...inboxWhy(),[id]:why==='invalid'?'':why};localStorage.setItem('inboxwhy',JSON.stringify(Object.fromEntries(Object.entries(m).slice(-50))))}catch(e){}}
 function processInbox(docs){
   const uid=Cloud.user?.uid;
   const db=Cloud.db;
@@ -5079,6 +5093,7 @@ function processInbox(docs){
           inboxAwaitingCloud.set(key,session);
           await finishInbox(db,uid,doc.ref,session);
         }else{
+          rememberInboxWhy(doc.id,result);
           await updateInboxClaim(db,doc.ref,token,'invalid');
           Cloud.inboxErr='收件匣指令資料有誤，已保留供核對';
         }
