@@ -1226,7 +1226,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.78';
+window.APP_VER='v5.0.79';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -1408,13 +1408,15 @@ function catColor(r){
   return null;
 }
 let recordWrites=Promise.resolve();
+/* 超商名稱統一：整個商家名稱就是這家店（7-11／7－11／7-Eleven／711／Seven Eleven…，可帶「超商」或分店名）才改成 7-ELEVEN */
+const fixShop=s=>String(s??'').replace(/^\s*(?:[7７][\s\-‐-―－]*(?:11|１１|eleven)|seven[\s\-]*eleven)(?=\s*(?:超商|便利商店)?\s*$|\s+\S*(?:門市|店)\s*$)/iu,'7-ELEVEN');
 function queueRecordWrite(work){
   const pending=recordWrites.then(work);
   recordWrites=pending.catch(()=>{});
   return pending;
 }
 function mutate(add=[],del=[],ruleUpdate,showReceipt=false){
-  const additions=add.map(r=>({...r,...(isOverseasFee(r.n)?{sh:''}:{})}));
+  const additions=add.map(r=>({...r,...(isOverseasFee(r.n)?{sh:''}:r.sh?{sh:fixShop(r.sh)}:{})}));
   const deletions=[...del];
   return queueRecordWrite(()=>{
     const out=new Map(),extra=[];
@@ -1780,6 +1782,21 @@ async function renameAll(o,nv){
     if(c){await saveKV(key,items);if(key==='rules')nr=c}
   }
   return {recs:rows.length,rules:nr};
+}
+/* 舊資料的超商名稱改成 7-ELEVEN：記錄、週期、範本與掃發票記住的店名；只改商家欄。雲端首次同步完成後執行，先覆蓋雲端備份，備份失敗就等下次開啟。 */
+async function unifyShops(){
+  const bad=v=>!!v&&fixShop(v)!==v;
+  const rows=D.live.filter(r=>bad(r.sh)).map(r=>({...r}));
+  const fix=f=>{let hit=false;for(const x of [f,...(f?.splits||[])])if(x&&bad(x.sh)){x.sh=fixShop(x.sh);hit=true}return hit};
+  const kv=[];
+  for(const key of ['rules','tpls']){const items=structuredClone(S[key]||[]);let c=0;for(const it of items)if(fix(it.fs)){it.u=Date.now();c++}if(c)kv.push([key,items])}
+  if(Object.values(S.sellers||{}).some(bad))kv.push(['sellers',Object.fromEntries(Object.entries(S.sellers).map(([k,v])=>[k,fixShop(v)]))]);
+  if(!rows.length&&!kv.length)return 0;
+  if(!await cloudBackup(false))return 0;
+  if(rows.length){S.lastUndo=rows.map(r=>({...r}));await mutate(rows)}
+  for(const [key,value] of kv){S[key]=value;await saveKV(key)}
+  if(rows.length){scheduleRender();toast('商家名稱已統一為 7-ELEVEN：'+rows.length+' 筆')}
+  return rows.length;
 }
 /* ================= record building ================= */
 function blankForm(kind='exp'){
@@ -4427,6 +4444,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     if(mode!=='cloud')for(const k of SYNC_KV){if((S.kvu[k]||0)>(this.remoteKV[k]||0)||!(k in this.remoteKV))this.pushKV(k)}
     if(mode!=='cloud')this.track([this.base().collection('kv').doc('botinfo').set(botInfo(),{merge:true})]);
     this.state='ok';recompute();render(true);bkAutoSoon();refreshCloudUI();this.backfillSum();
+    unifyShops().catch(onActionError);
     if(push.length&&mode!=='cloud')toast('已排入雲端上傳 '+push.length.toLocaleString()+' 筆');
     this.pollInbox();
   },
@@ -5304,7 +5322,7 @@ async function executeInbox(docs){
       if(acct){const ck=kind==='inc'?'inc':'exp';let c=x.c,s=x.s;const m=S.cats[ck].find(q=>q.n===c);
         if(!m||(s&&!m.subs.includes(s))){if(kind==='exp'){const g=suggestCat(x.n,x.sh);if(!m){c=g.c;s=g.s}else s=m.subs.includes(g.s)&&g.c===c?g.s:(m.subs[0]||'')}else{c=S.cats.inc[0]?.n||'收入';s=S.cats.inc[0]?.subs[0]||''}}
         const dt=/^\d{4}-\d{2}-\d{2}$/.test(x.dt||'')?x.dt:TODAY();const tm=/^\d{2}:\d{2}$/.test(x.tm||'')?x.tm:NOWTM();
-        const r={id,a:acct.id,t:kind==='inc'?'收入':'支出',c,s:s||'',m:kind==='inc'?amt:-amt,f:-(Math.abs(+x.fee)||0),d:0,n:String(x.n||'').slice(0,80),sh:String(x.sh||'').slice(0,60),dt,tm,p:String(x.p||'').slice(0,60),ds:'',tg:inboxCommandSource(d.id,x),w:'',k:'',g:'',o:Date.now()};
+        const r={id,a:acct.id,t:kind==='inc'?'收入':'支出',c,s:s||'',m:kind==='inc'?amt:-amt,f:-(Math.abs(+x.fee)||0),d:0,n:String(x.n||'').slice(0,80),sh:fixShop(x.sh).slice(0,60),dt,tm,p:String(x.p||'').slice(0,60),ds:'',tg:inboxCommandSource(d.id,x),w:'',k:'',g:'',o:Date.now()};
         if(x.kind==='stock_buy'){r.hsc=holdCodeOf(r);r.hsq=x.hsq;r.hsa=amt}
         if(x.cu&&x.cu!==acct.cur){r.cu=x.cu;r.xr=+(fxOn(x.cu,dt)/fxOn(acct.cur,dt)).toPrecision(6)}
         Object.assign(r,metaFields({inv:x.inv,ocr:x.ocr,so:typeof x.ocr==='string'&&x.ocr.trim()?'screenshot':x.so,rs:typeof x.ocr==='string'&&x.ocr.trim()?'pending':undefined}));
@@ -8582,8 +8600,8 @@ function quickFuzzy(query,entries,limit=3){
 }
 // 僅明確是餐飲的品牌可在只輸入商家＋金額時建議餐別，不套用到超商或賣場。
 const QUICK_MEAL_SHOPS=new Set(['繼光香香雞']);
-const QUICK_SHOPS=[...QUICK_MEAL_SHOPS,'J&G Fried Chicken','家樂福','全聯','全家便利商店','全家','7-Eleven','7-11','7 Eleven','Seven Eleven','好市多','Costco','星巴克','蝦皮'];
-const quickShopAlias=s=>/^7[\s-]?(?:eleven|11)$|^seven[\s-]?eleven$/iu.test(s)?'7-Eleven':/^全家(?:便利商店)?$/u.test(s)?'全家':/^J\s*&\s*G\s+Fried\s+Chicken$/iu.test(s)?'繼光香香雞':s;
+const QUICK_SHOPS=[...QUICK_MEAL_SHOPS,'J&G Fried Chicken','家樂福','全聯','全家便利商店','全家','7-ELEVEN','7-11','7 Eleven','Seven Eleven','好市多','Costco','星巴克','蝦皮'];
+const quickShopAlias=s=>/^7[\s-]?(?:eleven|11)$|^seven[\s-]?eleven$/iu.test(s)?'7-ELEVEN':/^全家(?:便利商店)?$/u.test(s)?'全家':/^J\s*&\s*G\s+Fried\s+Chicken$/iu.test(s)?'繼光香香雞':s;
 const QUICK_PLATE=/^[A-Z]{2,3}-\d{3,4}$/iu;
 const quickAccountKey=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/gu,'').replace(/卡{2,}$/u,'卡');
 const quickCardKey=s=>s.replace(/銀行(?=(?:信用卡|卡)$)/u,'').replace(/^國泰世華(?=(?:信用卡|卡)$)/u,'國泰');

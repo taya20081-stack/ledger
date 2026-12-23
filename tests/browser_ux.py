@@ -1157,9 +1157,9 @@ def quick_colloquial_payment(a):
     a.q('#quick-input').press('Enter')
     for key,value in [('n','水'),('amt','88'),('cat','飲食\x01飲料'),('a','a')]:
         expect(a.q(f'#quick-result [data-quick-review="{key}"]')).to_have_value(value)
-    expect(a.q('#quick-result')).to_contain_text('7-Eleven')
+    expect(a.q('#quick-result')).to_contain_text('7-ELEVEN')
     a.tap('[data-act="quick-apply"]')
-    assert a.page.evaluate('[EF.n,EF.amt,EF.a,EF.sh,EF.c,EF.s]')==['水','88','a','7-Eleven','飲食','飲料']
+    assert a.page.evaluate('[EF.n,EF.amt,EF.a,EF.sh,EF.c,EF.s]')==['水','88','a','7-ELEVEN','飲食','飲料']
     a.close()
     assert a.page.evaluate('S.recs.length')==before
     a.mark('付款帳戶、商家、品項與金額填到各自欄位，未儲存不入帳')

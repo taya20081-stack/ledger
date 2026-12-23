@@ -53,7 +53,7 @@ function fixture(local=[], choices={}) {
   const timers=[];
   const context={setTimeout:f=>{timers.push(f);return f},clearTimeout:f=>{const i=timers.indexOf(f);if(i>=0)timers.splice(i,1)},replaceFromCloud,navigator:{onLine:true},S,D,Date,Map,Set,Promise,TODAY:()=> '2026-12-03',SYNC_KV:[],applyRemoteRecs,refreshCloudUI(){},scheduleRender(){},
     $:()=>null,askSyncMode:(localN,cloudN)=>{options.push([localN,cloudN]);return choices.pick.promise},
-    recompute(){D.live=S.recs.filter(r=>!r.x)},render(){},bkAutoSoon(){},toast(){},botInfo(){return {}},
+    recompute(){D.live=S.recs.filter(r=>!r.x)},render(){},bkAutoSoon(){},async unifyShops(){},onActionError(){},toast(){},botInfo(){return {}},
     showBusy(){},hideBusy(){},defaultCats(){return {}}, DB:{clear:()=>choices.clear?.promise,putKV:async()=>{}}};
   const Cloud=vm.runInNewContext(appCode+';Cloud',context);
   Object.assign(Cloud,{base:()=>base,user:{uid:'fixture'},firstK:true,state:'syncing',pushRecs:r=>uploads.push(...r),track(){},backfillSum(){},pollInbox(){}});

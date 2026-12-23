@@ -53,7 +53,7 @@ test('口語價金的「的」、付款詞及名稱含數字的商家分開取�
   for(const [original,account,shop] of [
     ['今天去公園玩，買了88的水','',''],
     ['今天去公園玩，用測試信用卡買了88的水','fixture',''],
-    ['今天去公園玩，用測試信用卡買了88元7-eleven的水','fixture','7-Eleven']
+    ['今天去公園玩，用測試信用卡買了88元7-eleven的水','fixture','7-ELEVEN']
   ]){
     const r=story(original,c).rows[0];
     assert.deepEqual([r.n,r.amt,r.c,r.s,r.account,r.sh,r.dt],['水','88','飲食','飲料',account,shop,'2026-12-04']);
@@ -62,7 +62,7 @@ test('口語價金的「的」、付款詞及名稱含數字的商家分開取�
   assert.equal(ambiguous.account,'');
   assert.equal(ambiguous.accountText,'測試信用卡');
   assert.match(ambiguous.notices[0],/沒有唯一相符/);
-  assert.equal(ambiguous.sh,'7-Eleven');
+  assert.equal(ambiguous.sh,'7-ELEVEN');
   assert.equal(ambiguous.amt,'88');
 });
 
@@ -80,11 +80,11 @@ const independentCases=[
   ['打工薪水 7000 入帳',[['打工薪水','7000','','','','inc']]],
   ['昨天20點15分，在書店買了一本雜誌，花了我三百二十元。現金',[['一本雜誌','320','書店','cash','2026-12-03','exp']]],
   ['下午8點499元的牛排',[['牛排','499','','','','exp']]],
-  ['雞肉飯，75，7-11',[['雞肉飯','75','7-Eleven','','','exp']]],
-  ['在7－11買水 20',[['水','20','7-Eleven','','','exp']]],
+  ['雞肉飯，75，7-11',[['雞肉飯','75','7-ELEVEN','','','exp']]],
+  ['在7－11買水 20',[['水','20','7-ELEVEN','','','exp']]],
   ['全家',[['','','全家','','','exp']]],
   ['全家便利商店，水，22',[['水','22','全家','','','exp']]],
-  ['飯糰 39 7-eleven',[['飯糰','39','7-Eleven','','','exp']]],
+  ['飯糰 39 7-eleven',[['飯糰','39','7-ELEVEN','','','exp']]],
   ['用晨光信用卡在全家買水 20',[['水','20','全家','testcard','','exp']]]
 ];
 for(const [i,[sentence,want]] of independentCases.entries()){
