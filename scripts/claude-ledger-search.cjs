@@ -111,7 +111,8 @@ async function readLedger(args, env, request = globalThis.fetch, now = Date.now(
   const [catalog,...documents] = await Promise.all([get('/kv/botinfo'),...months.map(month=>get('/mon/'+month,true))]);
   if (catalogOnly) {
     const cats = JSON.parse(catalog.cats?.stringValue??'{}');
-    return {status:'found',verified:true,catalog:{
+    // app：App 最後一次看收件匣的版本、時間與尚未完成的指令（不在 pending 且 at 晚於送出時間＝已處理）。
+    return {status:'found',verified:true,app:JSON.parse(catalog.inbox?.stringValue??'null'),catalog:{
       expense:cats.exp??[],income:cats.inc??[],
       accounts:JSON.parse(catalog.accts?.stringValue??'[]'),
       projects:JSON.parse(catalog.projs?.stringValue??'[]'),

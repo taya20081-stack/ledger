@@ -144,6 +144,8 @@ Claude 與 ChatGPT 使用各自的 Firebase 機器人帳號，範圍如下（正
 查帳腳本 `scripts/claude-ledger-search.cjs` 一次最多查 5 個月，且只能在當月前 1 個月到後 3 個月（M-1 ~ M+3，台灣時間）內；超出範圍回 `date_out_of_window`（含 `allowed_months` 起迄），不會讀帳本。不需 App 授權。
 取分類清單：`echo '{"catalog":true}' | node scripts/claude-ledger-search.cjs`，回傳 `catalog.expense`／`catalog.income`（每個主分類含 `subs` 子類別）、`catalog.accounts` 與 `catalog.projects`（App 專案清單，`done` 為已結束；App v4.0.18 起同步，舊版 App 尚未同步前為空陣列），讀 `kv/botinfo`，不需日期、不受月份視窗限制。記帳前先取清單，分類與子類別只能從中選。
 
+同一個回應的 `app` 是指令處理狀態：`ver`（App 版本）、`at`（最後一次看收件匣，毫秒）、`pending`（尚未完成的指令 `id`／`kind`／`state`／`why`）。指令不在 `pending` 且 `at` 晚於送出時間＝已處理；`at` 早於送出時間＝App 還沒開；`app` 為 null＝App 尚未更新到 v5.0.82。
+
 ## 金額正規化（v4.0.24 起）
 
 - App 寫入任何記錄前（`mutate()` → `normAmounts()`），`m`／`f`／`d` 依記錄幣別（有 `cu` 用 `cu`，否則用帳戶幣別）四捨五入：台幣、日圓、韓元為整數，其他幣別最多 2 位，正負對稱。不是有限數字就整批拒寫。

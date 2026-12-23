@@ -1228,7 +1228,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.81';
+window.APP_VER='v5.0.82';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4236,8 +4236,19 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
       refreshInboxUI();
     }
   },
+  /* 把版本、最後看收件匣的時間與尚未完成的指令寫進 kv/botinfo，讓機器人查得到指令有沒有處理；不含金額。 */
+  reportInbox(docs){
+    try{
+      const pending=docs.slice(0,20).map(d=>{const x=d.data()||{},state=x._ledgerInbox?.state||'queued';return{id:d.id,kind:String(x.kind||'exp'),state,...(state==='invalid'?{why:inboxInvalidReason(x)||'驗證未通過'}:{})}});
+      const sig=JSON.stringify(pending),now=Date.now();
+      if(sig===this.repSig&&now-this.repAt<60000)return;
+      this.repSig=sig;this.repAt=now;
+      this.base().collection('kv').doc('botinfo').set({inbox:JSON.stringify({ver:window.APP_VER,at:now,pending})},{merge:true}).catch(()=>{this.repSig=null});
+    }catch(e){}
+  },
   observeInbox(snap){
     if(snap.metadata.fromCache)return;
+    this.reportInbox(snap.docs);
     this.inboxErr='';this.inboxOk=Date.now();this.inboxConnectionError=false;this.inboxReadDenied=false;
     if(this.inboxWriteDenied&&!snap.docs.some(doc=>doc.id===this.inboxWriteDenied&&!doc.metadata.hasPendingWrites&&doc.data()?._ledgerInbox?.state!=='completed'))this.inboxWriteDenied='';
     this.inboxInvalid=snap.docs.filter(doc=>!doc.metadata.hasPendingWrites&&doc.data()?._ledgerInbox?.state==='invalid')
