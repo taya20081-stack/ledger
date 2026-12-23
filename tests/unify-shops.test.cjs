@@ -53,3 +53,20 @@ test('rename_shop：舊新紀錄都改名、只比對整個店名、總資產守
   assert.equal(f.run("fixShop('Louisa')"), '路易莎');
   assert.equal(f.run("fixShop('路易莎')"), '路易莎');
 });
+
+test('收件匣狀態寫進 kv/botinfo：版本、時間、未完成指令，不含金額', () => {
+  const vm = require('node:vm');
+  const {section} = require('./inbox-fixture.cjs');
+  const writes = [];
+  const Cloud = vm.runInNewContext('({' + section('  reportInbox(docs){', '  observeInbox(snap){') + '})',
+    {window: {APP_VER: 'v0'}, inboxInvalidReason: () => '缺少欄位'});
+  Cloud.base = () => ({collection: () => ({doc: () => ({set: async v => {writes.push(v)}})})});
+  const doc = (id, data) => ({id, data: () => data});
+  Cloud.reportInbox([doc('a', {kind: 'rename_shop', amt: 999}), doc('b', {_ledgerInbox: {state: 'invalid'}})]);
+  const got = JSON.parse(writes[0].inbox);
+  assert.equal(got.ver, 'v0');
+  assert.deepEqual(got.pending, [{id: 'a', kind: 'rename_shop', state: 'queued'}, {id: 'b', kind: 'exp', state: 'invalid', why: '缺少欄位'}]);
+  assert.ok(!writes[0].inbox.includes('999'));
+  Cloud.reportInbox([]);
+  assert.deepEqual(JSON.parse(writes[1].inbox).pending, []);
+});
