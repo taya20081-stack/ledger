@@ -34,3 +34,22 @@ test('舊資料改名前後筆數與總資產守恆，備份失敗則不改', as
   assert.equal(await f.run('unifyShops()'), 0);
   assert.equal(backups, 1);
 });
+
+test('rename_shop：舊新紀錄都改名、只比對整個店名、總資產守恆', async () => {
+  const f = fixture();
+  f.context.cloudBackup = async () => true;
+  await f.run("mutate([{id:'a',m:-60,sh:'路易莎',dt:'2024-01-01'},{id:'b',m:-70,sh:'路易莎咖啡 中壢店',dt:'2026-01-01'},{id:'c',m:500,sh:'路易莎旁書店',dt:'2026-01-01'}])");
+  f.D.live = [...f.S.byId.values()];
+  const total = () => [...f.S.byId.values()].reduce((s, r) => s + r.m, 0);
+  const before = total();
+  await f.run("setShopAlias(['路易莎','路易莎咖啡','Louisa'],'LOUISA Coffee')");
+  assert.equal(await f.run('unifyShops()'), 2);
+  assert.equal(total(), before);
+  assert.deepEqual(['a','b','c'].map(id => f.S.byId.get(id).sh), ['LOUISA Coffee', 'LOUISA Coffee 中壢店', '路易莎旁書店']);
+  await f.run("mutate([{id:'d',m:-1,sh:'louisa',dt:'2026-01-02'}])");
+  assert.equal(f.S.byId.get('d').sh, 'LOUISA Coffee');
+  assert.equal(f.run("fixShop('LOUISA Coffee')"), 'LOUISA Coffee');
+  await f.run("setShopAlias(['LOUISA Coffee'],'路易莎')");
+  assert.equal(f.run("fixShop('Louisa')"), '路易莎');
+  assert.equal(f.run("fixShop('路易莎')"), '路易莎');
+});
