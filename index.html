@@ -1228,7 +1228,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.87';
+window.APP_VER='v5.0.88';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -8118,6 +8118,15 @@ const HOLD_FROM='2026-11-16';
 function holdCodeOf(r){if(!r||r.t!=='支出'||r.c!=='投資'||/股利|配息|出售|賣出|贖回|手續費|定存|期貨|虛擬|貴金屬/.test(r.s||''))return'';const n=String(r.n||'').trim();
   let x=/^(\d{4,6}[A-Z]?)(?![0-9])/.exec(n);if(x)return x[1];x=/^([A-Z]{1,5}(?:\.[A-Z])?)(?![A-Za-z])/.exec(n);return x?x[1]:''}
 let _hsT=0,_hsBusy=false,_holdPxAt=0;function holdSyncSoon(){clearTimeout(_hsT);_hsT=setTimeout(()=>holdSync().catch(()=>{}),1500)}
+/* 股票賣出自動扣股數：收入「股票出售」。名稱或備註寫「10股」就照股數扣，沒寫才用金額 ÷ 收盤價推估。
+   SELL_FROM 之前的賣出不回溯。log.sh 存實際扣掉的股數（負數，不扣到 0 以下），刪除／修改時照它加回。 */
+const SELL_FROM='2026-12-24';
+const isStockSale=r=>!!r&&r.t==='收入'&&/股票(出售|賣出)/.test(r.s||'');
+function sellCodeOf(r){if(!isStockSale(r))return'';const c=holdCodeOf({t:'支出',c:'投資',n:r.n});if(c)return c;
+  const L=S.settings.hlog?.[r.id];if(L?.sell&&!(S.settings.hold||[]).some(h=>h.code===L.code))return L.code;/* 持股整筆刪掉後不把它加回來 */
+  const n=String(r.n||'');const h=(S.settings.hold||[]).filter(h=>h.name&&n.includes(h.name)).sort((a,b)=>b.name.length-a.name.length)[0];return h?h.code:''}
+function sellShares(r,code){for(const t of[String(r.n||'').trim().replace(new RegExp('^'+code.replace('.','\\.')),''),String(r.ds||'')]){
+  const x=/(\d[\d,]*(?:\.\d+)?)\s*股(?![票息利])/.exec(t);if(x){const v=+x[1].replace(/,/g,'');if(validTradeShares(v))return v}}return null}
 function holdingQuoteOn(code,date,log){
   const publicQuote=PX?.p?.[code],privateQuote=S.settings.pxx?.p?.[code];
   if(publicQuote?.[1]>0&&(publicQuote[3]||PX.d)===date)return publicQuote;
@@ -8131,15 +8140,17 @@ async function holdSync(){if(_hsBusy||!S.ready)return;_hsBusy=true;try{
   const settings=S.settings;
   const log=settings.hlog||(settings.hlog={});const H=settings.hold||(settings.hold=[]);const msgs=[];let ch=false;
   const find=(c,pf)=>H.find(h=>h.code===c&&(!pf||(h.pf||'我的')===pf));
-  const want=new Map();const today=TODAY();for(const r of D.live){const c=holdCodeOf(r);if(!c||r.dt>today)continue;
-    const shares=recordedBuyShares(r,c);if(r.dt<HOLD_FROM&&shares===null)continue;
-    const entry=log[r.id],pf=entry?.code===c?entry.pf:(find(c)?.pf||'我的');
+  const want=new Map();const today=TODAY();for(const r of D.live){const sell=isStockSale(r),c=sell?sellCodeOf(r):holdCodeOf(r);if(!c||r.dt>today)continue;
+    const shares=sell?sellShares(r,c):recordedBuyShares(r,c);if(sell?r.dt<SELL_FROM:r.dt<HOLD_FROM&&shares===null)continue;
+    const entry=log[r.id];let pf=entry?.code===c?entry.pf:'';
+    if(!pf){const own=H.filter(h=>h.code===c);
+      pf=(sell&&(own.find(h=>r.p&&(h.pf||'我的')===r.p)||own.find(h=>h.sh>0))||own[0])?.pf||'我的'}
     const when=r.dt+'T'+(r.tm||'00:00'),asOf=find(c,pf)?.asOf;
     if(asOf&&when<=asOf)continue;
-    want.set(r.id,{r,c,shares,pf,when})}
-  const current=(L,r,c,shares)=>L&&L.code===c&&(shares===null?!L.exact&&Math.abs(L.amt-Math.abs(r.m))<=0.5:
-    L.exact&&L.sh===shares&&L.amt===Math.abs(r.m));
-  const needsClose=(r,shares)=>shares===null||Math.abs(r.m)!==r.hsa;
+    want.set(r.id,{r,c,shares,pf,when,sell})}
+  const current=(L,r,c,shares)=>L&&L.code===c&&!L.sell===!isStockSale(r)&&(shares===null?!L.exact&&Math.abs(L.amt-Math.abs(r.m))<=0.5:
+    L.exact&&(L.sell?L.req:L.sh)===shares&&L.amt===Math.abs(r.m));
+  const needsClose=(r,shares)=>shares===null||!isStockSale(r)&&Math.abs(r.m)!==r.hsa;
   const needPx=[...want.entries()].some(([id,{r,c,shares}])=>today>r.dt&&needsClose(r,shares)&&
     !current(log[id],r,c,shares)&&!holdingQuoteOn(c,r.dt,log[id]));
   if(needPx&&Date.now()-_holdPxAt>300000){_holdPxAt=Date.now();try{
@@ -8151,10 +8162,10 @@ async function holdSync(){if(_hsBusy||!S.ready)return;_hsBusy=true;try{
   for(const id of Object.keys(log)){if(!want.has(id)){
     const L=log[id],asOf=find(L.code,L.pf)?.asOf,record=S.byId?.get(id);
     const when=L.when||(record?record.dt+'T'+(record.tm||'00:00'):'');
-    if(!asOf||!when||when>asOf){add(L.code,L.pf,-L.sh);msgs.push(L.code+' −'+fmtSh(L.sh)+' 股')}
+    if(L.sh&&(!asOf||!when||when>asOf)){add(L.code,L.pf,-L.sh);msgs.push(L.code+(L.sh<0?' +':' −')+fmtSh(Math.abs(L.sh))+' 股')}
     delete log[id];ch=true;
   }}
-  for(const[id,{r,c,shares,pf,when}]of want){const amt=Math.abs(r.m),L=log[id];if(current(L,r,c,shares))continue;
+  for(const[id,{r,c,shares,pf,when,sell}]of[...want].sort((a,b)=>a[1].when.localeCompare(b[1].when))){const amt=Math.abs(r.m),L=log[id];if(current(L,r,c,shares))continue;
     const q=holdingQuoteOn(c,r.dt,L),exact=shares!==null;
     if(needsClose(r,shares)&&(today<=r.dt||!q))continue;
     const scu=q?.[2]||(/^[A-Z]/.test(c)?'USD':'TWD');
@@ -8165,6 +8176,15 @@ async function holdSync(){if(_hsBusy||!S.ready)return;_hsBusy=true;try{
     }
     const same=L?.code===c&&L.pf===pf;
     const oldAsOf=L&&find(L.code,L.pf)?.asOf;
+    if(sell){
+      const back=L&&(!oldAsOf||(L.when||when)>oldAsOf)?-L.sh:0;if(back)add(L.code,L.pf,back);
+      const h=find(c,pf),done=Math.min(sh,Math.max(0,+h?.sh||0));if(done)add(c,pf,-done);
+      const net=(same?back:0)-done;
+      if(net)msgs.push(c+(net>0?' +':' −')+fmtSh(Math.abs(net))+' 股'+(exact?'':'（推估）'));
+      else if(!done)msgs.push(c+' 庫存不足，未扣股');
+      log[id]={code:c,pf,sh:done?-done:0,req:sh,amt,when,sell:true,...(exact?{exact:true}:{}),...(q?{px:+q[1],d:r.dt,cu:scu}:{})};
+      ch=true;continue;
+    }
     if(L&&!same&&(!oldAsOf||(L.when||when)>oldAsOf))add(L.code,L.pf,-L.sh);
     const delta=sh-(same?L.sh:0);
     if(delta){const h=add(c,pf,delta,scu);if(!h.name||h.name===h.code)h.name=q?.[0]||h.name;
