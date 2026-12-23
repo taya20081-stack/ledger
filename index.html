@@ -255,6 +255,8 @@ button.note.act-jump:active{background:var(--rule)}
 .merchant-month-nav{display:flex;gap:6px;align-items:center}
 .merchant-month-nav .ibtn{flex:0 0 44px;width:44px;height:44px}
 #merchant-month{flex:1;min-width:0;min-height:44px;border:0;background:transparent;color:inherit;text-align:center;white-space:nowrap;font:inherit;font-weight:600;cursor:pointer}
+.merchant-title{display:block;width:100%;min-height:44px;border:0;padding:0;background:transparent;color:inherit;font:inherit;text-align:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.merchant-title:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 #merchant-month:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .merchant-picker-year{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .merchant-picker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -1226,7 +1228,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.80';
+window.APP_VER='v5.0.81';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -8543,7 +8545,7 @@ function pageMerchants(){
     list=choices.length?`<div class="grp"><div class="list">${choices.map(([name,keys])=>`<button class="li" type="button" data-act="merchant-open" data-shop="${esc(name)}"><div class="grow" style="min-width:0;overflow-wrap:anywhere"><div>${esc(name||'無商家')}</div><small>${keys.size} 筆紀錄</small></div><span class="chev">${IC.chev}</span></button>`).join('')}</div></div>`:'';
   }else if(rows.length)list=dayGroups(rows,'merchant');
 
-  return{back:1,head:`<h1>${esc(title)}</h1>`,body:`<div class="card stack" style="margin-top:0">
+  return{back:1,head:`<h1><button type="button" class="merchant-title" data-act="merchant-month-today" title="回到當月">${esc(title)}</button></h1>`,body:`<div class="card stack" style="margin-top:0">
     <div class="merchant-month-nav">
       <button type="button" class="ibtn" data-act="merchant-month-step" data-d="-1" aria-label="上個月">${IC.l}</button>
       <button type="button" id="merchant-month" class="num" data-act="merchant-month-today" aria-label="${Number(q.month.slice(0,4))} 年 ${Number(q.month.slice(5))} 月，回到當月">${Number(q.month.slice(0,4))} 年 ${Number(q.month.slice(5))} 月</button>
