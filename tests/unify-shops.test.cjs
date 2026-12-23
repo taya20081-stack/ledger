@@ -72,3 +72,29 @@ test('收件匣狀態寫進 kv/botinfo：版本、時間、未完成指令，不
   Cloud.reportInbox([]);
   assert.deepEqual(JSON.parse(writes[1].inbox).pending, []);
 });
+
+test('指令回條寫進 inboxDone 固定欄位；舊的無效指令不擠掉新指令', async () => {
+  const f = fixture();
+  const writes = [];
+  f.context.window.APP_VER = 'v0';
+  f.Cloud.base = () => ({collection: () => ({doc: () => ({set: async v => {writes.push(v)}})})});
+  f.run("rememberInboxDone(inboxDoneInfo({id:'abc',data:()=>({dt:'2026-01-02',tm:'21:27',n:'95汽油',amt:100})}))");
+  const [[slot, raw]] = Object.entries(writes[0].inboxDone);
+  assert.match(slot, /^k\d{1,3}$/);
+  const row = JSON.parse(raw);
+  assert.deepEqual([row.id, row.kind, row.dt, row.tm, row.n, row.ver], ['abc', 'exp', '2026-01-02', '21:27', '95汽油', 'v0']);
+  assert.ok(!raw.includes('100'));
+
+  const vm = require('node:vm');
+  const {section} = require('./inbox-fixture.cjs');
+  const out = [];
+  const Cloud = vm.runInNewContext('({' + section('  inboxStatusRow(d){', '  observeInbox(snap){') + '})',
+    {window: {APP_VER: 'v0'}, inboxInvalidReason: () => 'x', inboxWhy: () => ({})});
+  Cloud.base = () => ({collection: () => ({doc: () => ({set: async v => {out.push(v)}})})});
+  const old = Array.from({length: 45}, (_, i) => ({id: 'old' + i, data: () => ({_ledgerInbox: {state: 'invalid'}})}));
+  Cloud.reportInbox([...old, {id: 'new', data: () => ({})}]);
+  const got = JSON.parse(out[0].inbox);
+  assert.equal(got.total, 46);
+  assert.equal(got.pending.length, 40);
+  assert.equal(got.pending[0].id, 'new');
+});
