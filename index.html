@@ -1228,7 +1228,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.85';
+window.APP_VER='v5.0.86';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4252,7 +4252,8 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     try{
       /* 未處理的排前面，舊的無效指令才不會把新指令擠出 40 筆上限；total 是截斷前筆數 */
       const open=docs.filter(d=>d.data()?._ledgerInbox?.state!=='completed'),bad=d=>d.data()?._ledgerInbox?.state==='invalid';
-      const pending=[...open].sort((a,b)=>bad(a)-bad(b)).slice(0,40).map(d=>this.inboxStatusRow(d));
+      const day=d=>String(d.data()?.dt||'');
+      const pending=[...open].sort((a,b)=>bad(a)-bad(b)||day(b).localeCompare(day(a))).slice(0,40).map(d=>this.inboxStatusRow(d));
       const sig=JSON.stringify(pending),now=Date.now();
       if(sig===this.repSig&&now-this.repAt<60000)return;
       this.repSig=sig;this.repAt=now;
