@@ -93,3 +93,19 @@ test('轉帳與時間更正順序顛倒：兩側都更正，總資產守恆', as
   assert.ok(f.D.live.every(r => r.tm === '13:00'));
   assert.equal(total(f), 0);
 });
+
+test('回條附上耗時（同步、開始、處理），不含金額，總資產照指令變動', async () => {
+  const f = fixture();
+  const writes = [];
+  f.context.window.APP_VER = 'v0';
+  f.Cloud.base = () => ({collection: () => ({doc: () => ({set: async v => {writes.push(v)}})})});
+  f.Cloud.decidedAt = 5;
+  await run(f, [['a', add]], {});
+  assert.equal(total(f), -100);
+  const row = JSON.parse(Object.values(writes[0].inboxDone)[0]);
+  assert.deepEqual(Object.keys(row.t), ['cold', 'sync', 'start', 'run']);
+  assert.equal(row.t.sync, 5);
+  assert.ok(row.t.start >= 0 && row.t.run >= 0);
+  assert.equal(row.from, undefined);
+  assert.equal(row.amt, undefined);
+});

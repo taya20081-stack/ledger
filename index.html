@@ -1228,7 +1228,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.86';
+window.APP_VER='v5.0.87';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4479,7 +4479,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
       return;
     }finally{if(busy&&this.user===user&&this.q===queue)hideBusy()}
     this.localReadError=false;this.localReconcileMode=null;
-    this.reconcilingIncoming=null;this.decided=true;
+    this.reconcilingIncoming=null;this.decided=true;this.decidedAt=typeof performance==='object'?Math.round(performance.now()):0;
     // push what the cloud lacks or has older
     const push=S.recs.filter(r=>(this.cloudU.get(r.id)||0)<(r.u||0)||!this.cloudU.has(r.id));
     if(mode!=='cloud'&&push.length)this.pushRecs(push);
@@ -4800,6 +4800,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&Cloud.user){Cloud.refreshRecent();Cloud.pollInbox()}
 });
 addEventListener('pageshow',e=>{if(e.persisted&&Cloud.user)Cloud.refreshRecent()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){inboxClock.at=clockNow();inboxClock.cold=false}});
 const inboxAwaitingCloud=new Map();
 // ChatGPT spv=1：大項 n 可留白，sp 為各品項已分攤實付的 JSON 陣列，inv 是發票號碼。保留完成文件去重；split_probe 只驗證。
 function receiptInboxDetails(x){
@@ -5036,10 +5037,15 @@ function inboxWhy(){try{return JSON.parse(localStorage.getItem('inboxwhy'))||{}}
 function rememberInboxWhy(id,why){try{const m={...inboxWhy(),[id]:why==='invalid'?'':why};localStorage.setItem('inboxwhy',JSON.stringify(Object.fromEntries(Object.entries(m).slice(-50))))}catch(e){}}
 /* 已寫入雲端的指令回條：kv/botinfo 的 inboxDone，200 個固定欄位（不會無限長大），多台裝置累加；不含金額。
    機器人以此確認「已處理」；pending 與回條都沒有，代表 App 還沒看到那筆指令。 */
-function inboxDoneInfo(doc){const x=doc.data()||{};return{id:doc.id,kind:String(x.kind||'exp'),dt:String(x.dt||''),tm:String(x.tm||''),n:String(x.n||'').slice(0,60)}}
+/* 收件匣耗時（毫秒）：從開啟 App 或回到前景起算，只隨回條寫給機器人查，畫面不顯示。
+   sync＝首次同步完成（回前景免重新同步時為 0）、start＝開始處理這筆、run＝處理到雲端確認。 */
+var inboxClock={at:0,cold:true};
+function clockNow(){return typeof performance==='object'?Math.round(performance.now()):0}
+function inboxTiming(start){return{cold:inboxClock.cold?1:0,sync:Math.max(0,(Cloud.decidedAt||0)-inboxClock.at),start:Math.max(0,start-inboxClock.at),run:Math.max(0,clockNow()-start)}}
+function inboxDoneInfo(doc){const x=doc.data()||{};return{from:clockNow(),id:doc.id,kind:String(x.kind||'exp'),dt:String(x.dt||''),tm:String(x.tm||''),n:String(x.n||'').slice(0,60)}}
 function rememberInboxDone(info){
-  try{const slot=[...info.id].reduce((h,c)=>(h*31+c.charCodeAt(0))%200,0);
-    Cloud.base().collection('kv').doc('botinfo').set({inboxDone:{['k'+slot]:JSON.stringify({...info,at:Date.now(),ver:window.APP_VER})}},{merge:true}).catch(()=>{});
+  try{const{from,...row}=info;const slot=[...info.id].reduce((h,c)=>(h*31+c.charCodeAt(0))%200,0);
+    Cloud.base().collection('kv').doc('botinfo').set({inboxDone:{['k'+slot]:JSON.stringify({...row,at:Date.now(),ver:window.APP_VER,t:inboxTiming(from)})}},{merge:true}).catch(()=>{});
   }catch(e){}
 }
 function processInbox(docs){
