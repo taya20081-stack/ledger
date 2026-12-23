@@ -144,7 +144,7 @@ Claude 與 ChatGPT 使用各自的 Firebase 機器人帳號，範圍如下（正
 查帳腳本 `scripts/claude-ledger-search.cjs` 一次最多查 5 個月，且只能在當月前 1 個月到後 3 個月（M-1 ~ M+3，台灣時間）內；超出範圍回 `date_out_of_window`（含 `allowed_months` 起迄），不會讀帳本。不需 App 授權。
 取分類清單：`echo '{"catalog":true}' | node scripts/claude-ledger-search.cjs`，回傳 `catalog.expense`／`catalog.income`（每個主分類含 `subs` 子類別）、`catalog.accounts` 與 `catalog.projects`（App 專案清單，`done` 為已結束；App v4.0.18 起同步，舊版 App 尚未同步前為空陣列），讀 `kv/botinfo`，不需日期、不受月份視窗限制。記帳前先取清單，分類與子類別只能從中選。
 
-同一個回應的 `app` 是指令處理狀態：`ver`（App 版本）、`at`（最後一次看收件匣，毫秒）、`pending`（尚未完成的指令 `id`／`kind`／`state`／`why`）。`done` 是已寫入雲端的回條（`id`／`kind`／`dt`／`tm`／`n`／`at`，最多約 200 筆）。判斷順序：在 `done`＝已處理；在 `pending`＝等待中或無效；兩邊都沒有＝尚未確認（App 可能還沒看到，**不要重送**，稍後再查）。`total` 大於 `pending` 筆數表示清單被截斷。`at` 早於送出時間＝App 還沒開；`app` 為 null＝App 尚未更新到 v5.0.82。
+同一個回應的 `app` 是指令處理狀態：`ver`（App 版本）、`at`（最後一次看收件匣，毫秒）、`pending`（尚未完成的指令 `id`／`kind`／`state`／`why`）。`done` 是已寫入雲端的回條（`id`／`kind`／`dt`／`tm`／`n`／`at`，最多約 200 筆）。v5.0.87 起回條多了 `t`（毫秒，從開啟 App 或回到前景起算）：`cold`（1＝重新載入）、`sync`（首次同步完成，不需重新同步為 0）、`start`（開始處理這筆；App 開著時收到的指令這個值會很大）、`run`（處理到雲端確認）。判斷順序：在 `done`＝已處理；在 `pending`＝等待中或無效；兩邊都沒有＝尚未確認（App 可能還沒看到，**不要重送**，稍後再查）。`total` 大於 `pending` 筆數表示清單被截斷。`at` 早於送出時間＝App 還沒開；`app` 為 null＝App 尚未更新到 v5.0.82。
 
 ## 金額正規化（v4.0.24 起）
 
