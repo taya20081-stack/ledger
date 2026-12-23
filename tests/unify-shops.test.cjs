@@ -62,7 +62,7 @@ test('收件匣狀態寫進 kv/botinfo：版本、時間、未完成指令，不
     {window: {APP_VER: 'v0'}, inboxInvalidReason: () => '', inboxWhy: () => ({c: '週期修改未套用'}), inboxEditTargets: () => [], inboxIdTargets: () => []});
   Cloud.base = () => ({collection: () => ({doc: () => ({set: async v => {writes.push(v)}})})});
   const doc = (id, data) => ({id, data: () => data});
-  Cloud.reportInbox([doc('a', {kind: 'rename_shop', amt: 999}), doc('b', {kind: 'del', dt: '2026-01-02', n: '高鐵', _ledgerInbox: {state: 'invalid'}}),
+  Cloud.reportInbox([doc('z', {_ledgerInbox: {state: 'completed'}}), doc('a', {kind: 'rename_shop', amt: 999}), doc('b', {kind: 'del', dt: '2026-01-02', n: '高鐵', _ledgerInbox: {state: 'invalid'}}),
     doc('c', {kind: 'updrule', sp: '[{"n":"本薪","amt":1}]', _ledgerInbox: {state: 'invalid'}})]);
   const got = JSON.parse(writes[0].inbox);
   assert.equal(got.ver, 'v0');
