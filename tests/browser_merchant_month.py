@@ -32,6 +32,11 @@ def run(page):
     expect(page.locator('#main [data-shop=""]')).to_contain_text('2 筆紀錄')
     if os.getenv('LEDGER_MERCHANT_PREVIEW'):
         page.screenshot(path=str(Path(os.environ['LEDGER_MERCHANT_PREVIEW'])/'商家按月查看.png'),animations='disabled')
+    ui.tap('[data-act="merchant-month-step"][data-d="-1"]')
+    ui.tap('#main h1 .merchant-title')
+    expect(page.locator('#merchant-month')).to_contain_text(page.evaluate("Number(TODAY().slice(5,7))+' 月'"))
+    expect(page.locator('#main [data-act="merchant-open"]')).to_have_count(3)
+    assert page.locator('#main h1 .merchant-title').bounding_box()['height']>=44
     ui.tap('#main [data-shop=""]')
     expect(page.locator('#main h1')).to_have_text('無商家')
     expect(page.locator('#main [data-id="n1"]')).to_be_visible()
@@ -59,6 +64,10 @@ def run(page):
     ui.tap('[data-d="1"][data-act="merchant-month-step"]')
     expect(page.locator('#main [data-id="f1"]')).to_be_visible()
     ui.tap('#merchant-month')
+    expect(page.locator('#main [data-id="a2"]')).to_be_visible()
+    ui.tap('[data-d="-1"][data-act="merchant-month-step"]')
+    expect(page.locator('#main [data-id="p1"]')).to_be_visible()
+    ui.tap('#main h1 .merchant-title')
     expect(page.locator('#main [data-id="a2"]')).to_be_visible()
     ui.tap(cal)
     expect(page.get_by_role('dialog',name='選擇月份')).to_be_visible()
