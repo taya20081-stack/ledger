@@ -58,14 +58,16 @@ test('收件匣狀態寫進 kv/botinfo：版本、時間、未完成指令，不
   const vm = require('node:vm');
   const {section} = require('./inbox-fixture.cjs');
   const writes = [];
-  const Cloud = vm.runInNewContext('({' + section('  reportInbox(docs){', '  observeInbox(snap){') + '})',
-    {window: {APP_VER: 'v0'}, inboxInvalidReason: () => '缺少欄位'});
+  const Cloud = vm.runInNewContext('({' + section('  inboxStatusRow(d){', '  observeInbox(snap){') + '})',
+    {window: {APP_VER: 'v0'}, inboxInvalidReason: () => '', inboxWhy: () => ({c: '週期修改未套用'}), inboxEditTargets: () => [], inboxIdTargets: () => []});
   Cloud.base = () => ({collection: () => ({doc: () => ({set: async v => {writes.push(v)}})})});
   const doc = (id, data) => ({id, data: () => data});
-  Cloud.reportInbox([doc('a', {kind: 'rename_shop', amt: 999}), doc('b', {_ledgerInbox: {state: 'invalid'}})]);
+  Cloud.reportInbox([doc('a', {kind: 'rename_shop', amt: 999}), doc('b', {kind: 'del', dt: '2026-01-02', n: '高鐵', _ledgerInbox: {state: 'invalid'}}),
+    doc('c', {kind: 'updrule', sp: '[{"n":"本薪","amt":1}]', _ledgerInbox: {state: 'invalid'}})]);
   const got = JSON.parse(writes[0].inbox);
   assert.equal(got.ver, 'v0');
-  assert.deepEqual(got.pending, [{id: 'a', kind: 'rename_shop', state: 'queued'}, {id: 'b', kind: 'exp', state: 'invalid', why: '缺少欄位'}]);
+  assert.deepEqual(got.pending.map(p => [p.id, p.kind, p.state, p.dt, p.n, p.why]), [
+    ['a', 'rename_shop', 'queued', '', '', undefined], ['b', 'del', 'invalid', '2026-01-02', '高鐵', '目前符合的記錄 0 筆'], ['c', 'updrule', 'invalid', '', '本薪', '週期修改未套用']]);
   assert.ok(!writes[0].inbox.includes('999'));
   Cloud.reportInbox([]);
   assert.deepEqual(JSON.parse(writes[1].inbox).pending, []);
