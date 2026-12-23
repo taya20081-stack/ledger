@@ -28,7 +28,8 @@ def test_sections(page):
     section = modal + ' [data-notif-section]'
     a.tap(open_button)
     expect(a.q(tab)).to_have_text(['同步','信用卡帳單','借還款追蹤','即將到來'])
-    expect(a.q(tab+'[aria-pressed="true"]')).to_have_text('即將到來')
+    # v5.0.69 起：預設開啟第一個有未讀的分頁（測試資料為「同步」）
+    expect(a.q(tab+'[aria-pressed="true"]')).to_have_text('同步')
     expect(a.q(section+':visible')).to_have_count(1)
     assert page.evaluate("""()=>{
       const bs=[...document.querySelectorAll('.notif-filters button')];

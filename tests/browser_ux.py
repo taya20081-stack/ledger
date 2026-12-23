@@ -1371,7 +1371,7 @@ def flow_position_and_reading(a):
     expect(meta).to_have_count(4)
     assert '很長的測試商家名稱' in meta.nth(2).inner_text()
     pos=[n['y'] for n in (meta.nth(i).bounding_box() for i in range(4))]
-    assert pos[0]==pos[1] and pos[2]==pos[3] and pos[2]>pos[0],pos
+    assert pos[0]==pos[1] and pos==sorted(pos),pos  # v5.0.58 起附加欄位依寬度自動換行
     a.tap('#main header [data-act="back"]')
     assert abs(listbox.evaluate('e=>e.scrollTop')-home_y)<=3
     row_top=row.bounding_box()['y']
@@ -1392,7 +1392,7 @@ def flow_position_and_reading(a):
     expect(row).to_have_class(re.compile('record-returned'))
     assert abs(row.bounding_box()['y']-row_top)<=5,(row_top,row.bounding_box()['y'])
     assert a.page.evaluate("D.live.some(r=>r.id!=='flow-15'&&r.n==='副本 確認測試')")
-    a.mark('首頁內層捲動：搜尋返回、編輯、儲存副本均保留；附加欄位每行兩項')
+    a.mark('首頁內層捲動：搜尋返回、編輯、儲存副本均保留；附加欄位依序換行')
 
     a.view('stats')
     a.q('#st-sh').select_option('很長的測試商家名稱')
