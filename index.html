@@ -1228,7 +1228,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.84';
+window.APP_VER='v5.0.85';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4250,11 +4250,13 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
   },
   reportInbox(docs){
     try{
-      const pending=docs.filter(d=>d.data()?._ledgerInbox?.state!=='completed').slice(0,40).map(d=>this.inboxStatusRow(d));
+      /* 未處理的排前面，舊的無效指令才不會把新指令擠出 40 筆上限；total 是截斷前筆數 */
+      const open=docs.filter(d=>d.data()?._ledgerInbox?.state!=='completed'),bad=d=>d.data()?._ledgerInbox?.state==='invalid';
+      const pending=[...open].sort((a,b)=>bad(a)-bad(b)).slice(0,40).map(d=>this.inboxStatusRow(d));
       const sig=JSON.stringify(pending),now=Date.now();
       if(sig===this.repSig&&now-this.repAt<60000)return;
       this.repSig=sig;this.repAt=now;
-      this.base().collection('kv').doc('botinfo').set({inbox:JSON.stringify({ver:window.APP_VER,at:now,pending})},{merge:true}).catch(()=>{this.repSig=null});
+      this.base().collection('kv').doc('botinfo').set({inbox:JSON.stringify({ver:window.APP_VER,at:now,total:open.length,pending})},{merge:true}).catch(()=>{this.repSig=null});
     }catch(e){}
   },
   observeInbox(snap){
@@ -5031,6 +5033,14 @@ async function orderInbox(docs){
 /* 指令被判無效的原因只留在本機（Firestore 規則不允許寫進指令文件），最多 50 筆 */
 function inboxWhy(){try{return JSON.parse(localStorage.getItem('inboxwhy'))||{}}catch(e){return{}}}
 function rememberInboxWhy(id,why){try{const m={...inboxWhy(),[id]:why==='invalid'?'':why};localStorage.setItem('inboxwhy',JSON.stringify(Object.fromEntries(Object.entries(m).slice(-50))))}catch(e){}}
+/* 已寫入雲端的指令回條：kv/botinfo 的 inboxDone，200 個固定欄位（不會無限長大），多台裝置累加；不含金額。
+   機器人以此確認「已處理」；pending 與回條都沒有，代表 App 還沒看到那筆指令。 */
+function inboxDoneInfo(doc){const x=doc.data()||{};return{id:doc.id,kind:String(x.kind||'exp'),dt:String(x.dt||''),tm:String(x.tm||''),n:String(x.n||'').slice(0,60)}}
+function rememberInboxDone(info){
+  try{const slot=[...info.id].reduce((h,c)=>(h*31+c.charCodeAt(0))%200,0);
+    Cloud.base().collection('kv').doc('botinfo').set({inboxDone:{['k'+slot]:JSON.stringify({...info,at:Date.now(),ver:window.APP_VER})}},{merge:true}).catch(()=>{});
+  }catch(e){}
+}
 function processInbox(docs){
   const uid=Cloud.user?.uid;
   const db=Cloud.db;
@@ -5085,7 +5095,7 @@ function processInbox(docs){
           try{await applyExactInboxRevision(db,uid,claim.doc,token)}finally{actSource=''}
           continue;
         }
-        const session={db,token,queue:Cloud.q,retain:isRetainedInbox(claim.doc)};
+        const session={db,token,queue:Cloud.q,retain:isRetainedInbox(claim.doc),info:inboxDoneInfo(claim.doc)};
         actSource=inboxCommandSource(doc.id,claim.doc.data()||{});
         let result;
         try{result=await executeInbox([claim.doc])}finally{actSource=''}
@@ -5787,7 +5797,7 @@ async function updateInboxInstallment(rule,{count=rule.n,rate=rule.rate??0}){
   return '';
 }
 
-async function finishInbox(db,uid,ref,{token,queue,retain}){
+async function finishInbox(db,uid,ref,{token,queue,retain,info}){
   if(Cloud.q!==queue){
     inboxAwaitingCloud.delete(ref.path);
     Cloud.inboxErr='雲端連線已重啟，已保留指令供核對';
@@ -5799,6 +5809,7 @@ async function finishInbox(db,uid,ref,{token,queue,retain}){
   }
   if(Cloud.user?.uid!==uid||Cloud.db!==db||Cloud.q!==queue)return;
   const state=await updateInboxClaim(db,ref,token,'completed');
+  if(state==='completed')rememberInboxDone(info);
   if(state==='completed'&&!retain)await deleteInboxDoc(ref);
   inboxAwaitingCloud.delete(ref.path);
 }

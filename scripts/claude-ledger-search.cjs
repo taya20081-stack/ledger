@@ -112,7 +112,8 @@ async function readLedger(args, env, request = globalThis.fetch, now = Date.now(
   if (catalogOnly) {
     const cats = JSON.parse(catalog.cats?.stringValue??'{}');
     // app：App 最後一次看收件匣的版本、時間與尚未完成的指令（不在 pending 且 at 晚於送出時間＝已處理）。
-    return {status:'found',verified:true,app:JSON.parse(catalog.inbox?.stringValue??'null'),catalog:{
+    return {status:'found',verified:true,app:JSON.parse(catalog.inbox?.stringValue??'null'),
+      done:Object.values(catalog.inboxDone?.mapValue?.fields??{}).map(v=>JSON.parse(v.stringValue)).sort((a,b)=>b.at-a.at),catalog:{
       expense:cats.exp??[],income:cats.inc??[],
       accounts:JSON.parse(catalog.accts?.stringValue??'[]'),
       projects:JSON.parse(catalog.projs?.stringValue??'[]'),
