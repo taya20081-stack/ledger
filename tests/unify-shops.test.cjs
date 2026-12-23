@@ -92,9 +92,9 @@ test('指令回條寫進 inboxDone 固定欄位；舊的無效指令不擠掉新
     {window: {APP_VER: 'v0'}, inboxInvalidReason: () => 'x', inboxWhy: () => ({})});
   Cloud.base = () => ({collection: () => ({doc: () => ({set: async v => {out.push(v)}})})});
   const old = Array.from({length: 45}, (_, i) => ({id: 'old' + i, data: () => ({_ledgerInbox: {state: 'invalid'}})}));
-  Cloud.reportInbox([...old, {id: 'new', data: () => ({})}]);
+  Cloud.reportInbox([...old, {id: 'today', data: () => ({dt: '2026-12-23', _ledgerInbox: {state: 'invalid'}})}, {id: 'new', data: () => ({})}]);
   const got = JSON.parse(out[0].inbox);
-  assert.equal(got.total, 46);
+  assert.equal(got.total, 47);
   assert.equal(got.pending.length, 40);
-  assert.equal(got.pending[0].id, 'new');
+  assert.deepEqual(got.pending.slice(0, 2).map(p => p.id), ['new', 'today']);
 });
