@@ -64,6 +64,19 @@ python3 -c "import re;s=open('index.html',encoding='utf-8').read();open('/tmp/ap
 - 仍走收件匣（App 打開才生效）：週期、餘額調整、持股指令、改名／分類等設定。
 - 月度彙總 `sum/` 由 App 下次變動該月時重算，直寫當下不更新。
 
+### 週期、餘額、持股、改名、舊紀錄（`operation:"app"`）
+
+```json
+{"operation":"app","reference":"claude_<36 個十六進位字元>","command":{"kind":"bal","a":"<帳戶 id>","amt":8000,"dt":"2026-12-24","tm":"12:00"}}
+```
+
+- `command` 就是原本的收件匣指令（欄位見上方指令表）。支援 `exp`／`inc`（含 `rep` 週期）、`updrule`、`delrule`、`bal`、`hold`、`gold`、`rensub`、`rename_all`、`rename_shop`、`renproj`、`mvproj`、`clrshop`、`osshop`、`edit`、`del`（任何月份）。
+- 做法：讀整本帳本，在背景 Chrome 執行 App 本身的邏輯（需要 `/usr/bin/google-chrome` 或 `LEDGER_CHROMIUM`，Node 22），一次提交並回讀。讀過的文件被改過就整批重算。
+- 寫入前把會覆蓋的原值存到 `LEDGER_BACKUP_DIR`（預設 `/mnt/project-files/ledger-backup/`）。
+- 回 `rejected`（看 `reason`、`messages`）、`no_change`、`needs_app` 代表什麼都沒寫。`committed_unverified`／`unconfirmed` 只能同一 `reference` 重跑。
+- 設定資料是整份覆寫：App 同時離線修改同一份設定時，時間較晚者覆蓋另一方。分類清單（`catalog`）要 App 開啟後才更新。
+- 需要 2026-12-24c 版雲端規則（兩個機器人可讀寫全部月份與週期、分類、範本、偏好設定；帳戶只讀）；該版也取代下文的 5 個月視窗。
+
 ## Claude 收件匣（`users/{uid}/inbox/{id}`）
 
 Claude 修改帳務時，只能把「指令」寫成一份 Firestore 文件到收件匣（收件匣本身只寫不讀）；Claude Code 環境另可用唯讀查帳腳本讀**台灣時間當月 M 前 1 個月到後 3 個月（M-1 ~ M+3）**（見下方「機器人讀取範圍」），餘額仍讀不到；App 會在本機寫入完成且雲端同步確認後，嘗試刪除已處理的文件。欄位用 `stringValue`／`doubleValue`。
