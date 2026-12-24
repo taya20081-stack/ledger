@@ -38,6 +38,10 @@ AI 寫入時：
 沿用原交易的 `record_id` 和 `record_version`，由 `changes.amount` 傳入新的正值金額。週期交易只改指定發生項目。已知原成交基準的股票買入以原成交單價重新換算股數。只有正式帳目回讀吻合並回傳 `applied` 與 `verified: true`，才可回報完成。
 
 
+## Claude 直寫（規則發布後才可用）
+
+能直寫的項目（見 README「Claude 直寫帳本」）先用 `scripts/claude-ledger-write.cjs`。只有回 `permission_denied`、`unsupported`、`invalid_request` 或登入失敗（什麼都沒寫）才改走收件匣；`unconfirmed`、`committed_unverified` 只能用同一 `reference` 重跑，避免重複記帳。
+
 ## 收件匣失敗回饋
 
 `{"catalog":true}` 回應的 `rejected` 列出最近被拒的指令與原因。多類別只改其中一項金額時用 `edit` 帶該分項的 `rid`，`gid` 帶 `amt`／`c`／`s` 會被拒。
