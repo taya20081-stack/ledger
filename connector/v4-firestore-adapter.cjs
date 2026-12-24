@@ -100,7 +100,7 @@ function createRestStore({owner, idToken, fetch: request = globalThis.fetch}) {
         async month(month) {
           return records(await read(monthPath(month),'read_month'));
         },
-        async write(rows, receipt) {
+        async write(rows, receipt, command) {
           if (stagedWrites) throw new Error('Transaction already staged');
           const byMonth = new Map();
           for (const {month,row} of rows) {
@@ -116,6 +116,14 @@ function createRestStore({owner, idToken, fetch: request = globalThis.fetch}) {
             updateMask:{fieldPaths:Object.keys(fields).map(id=>'r.`'+id+'`')},
             currentDocument:precondition(path),
           }));
+          if (command) {
+            // 收件匣指令和記錄同一次提交；已存在就整批失敗。
+            const value=v=>typeof v==='string'?{stringValue:v}:Number.isInteger(v)?{integerValue:String(v)}:{doubleValue:v};
+            stagedWrites.push({
+              update:{name:name(referencePath('inbox',command.id)),fields:Object.fromEntries(Object.entries(command.data).map(([k,v])=>[k,value(v)]))},
+              currentDocument:{exists:false},
+            });
+          }
           const receiptPath=referencePath('direct_receipts',receipt.reference);
           if (!reads.has(receiptPath) || reads.get(receiptPath)) throw new Error('Receipt already exists or was unread');
           stagedWrites.push({

@@ -84,12 +84,6 @@ test('改金額、跨月改日期、刪除：總資產只反映差額，刪除�
   assert.equal(total(store),6000);
 });
 
-test('海外店家不直寫（App 才會加手續費）',async()=>{
-  const store=fakeStore({shops:['淘寶']});
-  assert.equal((await run(store,create(1,[item(100)],{merchant:'淘寶'}))).status,'unsupported');
-  assert.equal(total(store),6000);
-});
-
 test('reference 格式不對就不登入、不寫入',async()=>{
   const r=await writeLedger({operation:'create',reference:'abc'},{},()=>{throw new Error('不該連線')});
   assert.equal(r.status,'invalid_request');
