@@ -42,6 +42,8 @@ AI 寫入時：
 
 能直寫的項目（見 README「Claude 直寫帳本」）先用 `scripts/claude-ledger-write.cjs`。只有回 `permission_denied`、`unsupported`、`invalid_request` 或登入失敗（什麼都沒寫）才改走收件匣；`unconfirmed`、`committed_unverified` 只能用同一 `reference` 重跑，避免重複記帳。
 
+週期、餘額調整、持股、黃金、改名、搬移專案、任何月份的 `edit`／`del`，用 `{"operation":"app","reference":…,"command":{收件匣指令}}` 直寫（同樣見 README），不必開 App。回 `applied` 才算完成。
+
 ## 收件匣失敗回饋
 
 `{"catalog":true}` 回應的 `rejected` 列出最近被拒的指令與原因。多類別只改其中一項金額時用 `edit` 帶該分項的 `rid`，`gid` 帶 `amt`／`c`／`s` 會被拒。
