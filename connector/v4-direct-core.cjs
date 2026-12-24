@@ -10,7 +10,7 @@ const day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite
 const time=v=>typeof v==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
 const str=(v,n)=>typeof v==='string'&&v.length<=n;
 const fail=(status,reason)=>({status,reason,verified:false});
-function createPlan(req,accounts,cats,now){
+function createPlan(req,accounts,cats,now,source='chatgpt'){
  const {kind,date,time:tm,reference,currency,items}=req;
  if(!['exp','inc'].includes(kind)||!day(date)||!time(tm)||!validId(reference)||!Array.isArray(items)||!items.length||items.length>150)return fail('invalid_entry','Invalid header');
  const scale=currency==='TWD'?1:100;
@@ -25,12 +25,12 @@ function createPlan(req,accounts,cats,now){
   if(!account||account.arch||account.cur!==currency||u===null||!str(q.name,80)||!q.name.trim()||!str(q.merchant??req.merchant??'',60)||!str(q.project??req.project??'',60)||!cats?.[kind]?.some(c=>c.n===q.category&&Array.isArray(c.subs)&&(c.subs.length?c.subs.includes(q.subcategory):q.subcategory==='')))return fail('invalid_entry','Invalid item or unsupported currency');
   if(kind==='exp'&&q.category==='投資')return fail('unsupported','Investment records require existing stock logic');
   sum+=u;
-  rows.push({id:split?id+'_'+i:id,a:account.id,t:kind==='exp'?'支出':'收入',c:q.category,s:q.subcategory,m:(kind==='exp'?-1:1)*u/scale,f:0,d:0,n:q.name,sh:q.merchant??req.merchant??'',dt:date,tm,p:q.project??req.project??'',ds:'',tg:'chatgpt',w:'',k:'',g:split?id+'_split':'',o:now+i,u:now,...(split?{rv:1,inv:req.invoice||''}:{})});
+  rows.push({id:split?id+'_'+i:id,a:account.id,t:kind==='exp'?'支出':'收入',c:q.category,s:q.subcategory,m:(kind==='exp'?-1:1)*u/scale,f:0,d:0,n:q.name,sh:q.merchant??req.merchant??'',dt:date,tm,p:q.project??req.project??'',ds:'',tg:source,w:'',k:'',g:split?id+'_split':'',o:now+i,u:now,...(split?{rv:1,inv:req.invoice||''}:{})});
  }
  if(sum!==total)return fail('invalid_entry','Item total mismatch');
  return {status:'planned',rows,month:date.slice(0,7)};
 }
-async function execute(store,owner,req,{attempts=3,now=Date.now()}={}){
+async function execute(store,owner,req,{attempts=3,now=Date.now(),source='chatgpt'}={}){
  if(!validId(owner)||!validId(req?.reference)||!['create','edit','delete'].includes(req.operation))return fail('invalid_request','Invalid request');
  const hash=digest(req);
  let receipt;
@@ -43,26 +43,32 @@ async function execute(store,owner,req,{attempts=3,now=Date.now()}={}){
     const accounts=await tx.accounts();
     let plan,writes;
     if(req.operation==='create'){
-     plan=createPlan(req,accounts,await tx.categories(),now);
+     plan=createPlan(req,accounts,await tx.categories(),now,source);
      if(plan.status!=='planned')return plan;
+     // 海外店家的手續費由 App 處理收件匣時加上；直寫不會加，所以 Claude 的直寫要擋下改走收件匣。
+     if(source==='claude'&&req.kind==='exp'){
+      const shops=new Set((await tx.overseasShops()||[]).map(s=>String(s).trim().toLowerCase()));
+      if(plan.rows.some(r=>shops.has(r.sh.trim().toLowerCase())))return fail('unsupported','Overseas merchant: use the inbox so the app adds the fee');
+     }
      const month=await tx.month(plan.month);
      if(plan.rows.some(r=>Object.hasOwn(month,r.id)))return fail('conflict','Record ID already exists');
      writes=plan.rows.map(row=>({month:plan.month,row}));
     }else if(req.operation==='delete'){
      if(!day(req.target?.dt))return fail('invalid_edit','Invalid date');
-     const source=await tx.month(req.target.dt.slice(0,7));
-     plan=planDelete(req,source,new Set(accounts.keys()),now);
+     const before=await tx.month(req.target.dt.slice(0,7));
+     plan=planDelete(req,before,new Set(accounts.keys()),now);
      if(plan.status!=='planned')return plan;
      writes=[{month:plan.month,row:plan.row}];
     }else{
      if(!day(req.target?.dt))return fail('invalid_edit','Invalid date');
-     const source=await tx.month(req.target.dt.slice(0,7));
-     plan=planEdit(req,source,new Set(accounts.keys()),now);
+     const before=await tx.month(req.target.dt.slice(0,7));
+     plan=planEdit(req,before,new Set(accounts.keys()),now);
      if(plan.status!=='planned')return plan;
      if(plan.tombstone){
       const dest=await tx.month(plan.newMonth);
       if(Object.hasOwn(dest,plan.recordId))return fail('conflict','Destination ID exists');
      }
+     if(source==='claude')plan.updated.ae=source;
      writes=[...(plan.tombstone?[{month:plan.oldMonth,row:plan.tombstone}]:[]),{month:plan.newMonth,row:plan.updated}];
     }
     const result={status:'committed',hash,reference:req.reference,writes};

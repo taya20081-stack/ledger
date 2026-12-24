@@ -47,6 +47,32 @@ function readableMonths(now) {
 // App 寫在 kv/botinfo 的回條欄位（inboxDone／inboxRejected），新的在前。
 const receipts = field => Object.values(field?.mapValue?.fields??{}).map(v=>JSON.parse(v.stringValue)).sort((a,b)=>b.at-a.at);
 
+// 用環境變數裡的既有機器人身分登入；寫帳本工具（claude-ledger-write.cjs）共用。
+async function signIn(env, request = globalThis.fetch) {
+  const {LEDGER_OWNER_UID:owner,FIREBASE_BOT_UID:bot} = env;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(owner??'') || !bot || bot===owner) return {status:'missing_bot_configuration'};
+  let idToken = env.FIREBASE_ID_TOKEN;
+  if (!idToken) {
+    const {FIREBASE_API_KEY:key,FIREBASE_EMAIL:email,FIREBASE_PASSWORD:password} = env;
+    if (!key || !email || !password) return {status:'missing_bot_configuration'};
+    const response = await request('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(key),{
+      method:'POST',
+      headers:{'content-type':'application/json',referer:'https://taya20081-stack.github.io/ledger/'},
+      body:JSON.stringify({email,password,returnSecureToken:true}),
+      signal:AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return {status:'firebase_auth_failed'};
+    const identity = await response.json();
+    if (identity.localId!==bot) return {status:'unexpected_firebase_identity'};
+    idToken = identity.idToken;
+  }
+  if (typeof idToken !== 'string' || !idToken) return {status:'firebase_auth_failed'};
+  const claims = JSON.parse(Buffer.from(idToken.split('.')[1],'base64url').toString());
+  // Firestore validates the signature. Enforce the configured bot UID before submitting any read.
+  if (claims.sub!==bot || claims.aud!==project) return {status:'unexpected_firebase_identity'};
+  return {owner,idToken};
+}
+
 async function readLedger(args, env, request = globalThis.fetch, now = Date.now()) {
   // 分類清單模式：{"catalog":true}。讀 kv/botinfo（App 同步的支出／收入分類與子類別、帳戶），不需日期、不受月份視窗限制。
   const catalogOnly = args && typeof args === 'object' && !Array.isArray(args) && args.catalog === true &&
@@ -80,27 +106,9 @@ async function readLedger(args, env, request = globalThis.fetch, now = Date.now(
   }
   const allowed = readableMonths(now);
   if (months.some(month => !allowed.includes(month))) return {status:'date_out_of_window',allowed_months:[allowed[0],allowed[4]]};
-  const {LEDGER_OWNER_UID:owner,FIREBASE_BOT_UID:bot} = env;
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(owner??'') || !bot || bot===owner) return {status:'missing_bot_configuration'};
-  let idToken = env.FIREBASE_ID_TOKEN;
-  if (!idToken) {
-    const {FIREBASE_API_KEY:key,FIREBASE_EMAIL:email,FIREBASE_PASSWORD:password} = env;
-    if (!key || !email || !password) return {status:'missing_bot_configuration'};
-    const response = await request('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(key),{
-      method:'POST',
-      headers:{'content-type':'application/json',referer:'https://taya20081-stack.github.io/ledger/'},
-      body:JSON.stringify({email,password,returnSecureToken:true}),
-      signal:AbortSignal.timeout(8000),
-    });
-    if (!response.ok) return {status:'firebase_auth_failed'};
-    const identity = await response.json();
-    if (identity.localId!==bot) return {status:'unexpected_firebase_identity'};
-    idToken = identity.idToken;
-  }
-  if (typeof idToken !== 'string' || !idToken) return {status:'firebase_auth_failed'};
-  const claims = JSON.parse(Buffer.from(idToken.split('.')[1],'base64url').toString());
-  // Firestore validates the signature. Enforce the configured bot UID before submitting any read.
-  if (claims.sub!==bot || claims.aud!==project) return {status:'unexpected_firebase_identity'};
+  const session = await signIn(env,request);
+  if (session.status) return session;
+  const {owner,idToken} = session;
   const root = 'https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents/users/'+owner;
   async function get(path, allowMissing=false) {
     const response = await request(root+path,{
@@ -142,4 +150,4 @@ if (require.main===module)main().catch(error=>{
   process.exitCode=1;
 });
 
-module.exports={readLedger};
+module.exports={readLedger,signIn};

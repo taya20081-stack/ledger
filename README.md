@@ -43,6 +43,21 @@ python3 -c "import re;s=open('index.html',encoding='utf-8').read();open('/tmp/ap
 - `rates.yml`：臺銀匯率，平日 16:35，另每天 00:05 補抓一次（週日 00:05 無新資料，略過）。
 - `scripts/skip_today.sh` 判斷是否略過：台灣國定假日（`scripts/tw-holidays.txt`，需每年補上）一律略過；週六、週日只執行上述補抓排程，其餘略過。手動觸發（`workflow_dispatch`）的台灣收盤價需勾選 `refresh_taiwan`。
 
+## Claude 直寫帳本（不必開 App）
+
+`node scripts/claude-ledger-write.cjs` 從標準輸入讀 JSON，直接寫入月份文件並回讀確認，只有回 `applied` 才算寫入。需先在 Firebase 發布 Claude 寫入規則；未發布時回 `permission_denied`，什麼都不會寫，改走下方收件匣。
+
+```json
+{"operation":"create","kind":"exp","date":"2026-12-24","time":"12:30","reference":"claude_<36 個十六進位字元>","currency":"TWD","account":"<帳戶 id>","amount":110,
+ "merchant":"商家","project":"","items":[{"account":"<帳戶 id>","amount":110,"name":"午餐","category":"飲食","subcategory":"午餐"}]}
+```
+
+- `reference` 用 `claude_$(openssl rand -hex 18)` 產生；結果不明（`unconfirmed`、`committed_unverified`）時只能用同一個 `reference` 重跑，不可另送收件匣。
+- `edit`／`delete`：`{"operation":"edit","reference":…,"target":{"dt","tm","a","amount","id","t","c","s","n"},"changes":{"m":269}}`。
+- 支援：支出／收入的單筆與多分類新增（帳戶幣別）、單筆修改與刪除，限台灣時間當月前 1 個月到後 3 個月。
+- 仍走收件匣：轉帳、週期、分期、投資、海外店家（手續費由 App 加）、換匯、餘額調整。
+- 月度彙總 `sum/` 由 App 下次變動該月時重算，直寫當下不更新。
+
 ## Claude 收件匣（`users/{uid}/inbox/{id}`）
 
 Claude 修改帳務時，只能把「指令」寫成一份 Firestore 文件到收件匣（收件匣本身只寫不讀）；Claude Code 環境另可用唯讀查帳腳本讀**台灣時間當月 M 前 1 個月到後 3 個月（M-1 ~ M+3）**（見下方「機器人讀取範圍」），餘額仍讀不到；App 會在本機寫入完成且雲端同步確認後，嘗試刪除已處理的文件。欄位用 `stringValue`／`doubleValue`。
