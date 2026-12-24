@@ -23,7 +23,7 @@ function createPlan(req,accounts,cats,now,source='chatgpt'){
   if(!q||typeof q!=='object')return fail('invalid_entry','Invalid item');
   const account=accounts.get(q.account||req.account),u=units(q.amount);
   if(!account||account.arch||account.cur!==currency||u===null||!str(q.name,80)||!q.name.trim()||!str(q.merchant??req.merchant??'',60)||!str(q.project??req.project??'',60)||!cats?.[kind]?.some(c=>c.n===q.category&&Array.isArray(c.subs)&&(c.subs.length?c.subs.includes(q.subcategory):q.subcategory==='')))return fail('invalid_entry','Invalid item or unsupported currency');
-  if(kind==='exp'&&q.category==='投資')return fail('unsupported','Investment records require existing stock logic');
+  if(kind==='exp'&&q.category==='投資'&&source!=='claude')return fail('unsupported','Investment records require existing stock logic');
   sum+=u;
   rows.push({id:split?id+'_'+i:id,a:account.id,t:kind==='exp'?'支出':'收入',c:q.category,s:q.subcategory,m:(kind==='exp'?-1:1)*u/scale,f:0,d:0,n:q.name,sh:q.merchant??req.merchant??'',dt:date,tm,p:q.project??req.project??'',ds:'',tg:source,w:'',k:'',g:split?id+'_split':'',o:now+i,u:now,...(split?{rv:1,inv:req.invoice||''}:{})});
  }
@@ -41,15 +41,15 @@ async function execute(store,owner,req,{attempts=3,now=Date.now(),source='chatgp
     if(previous)return previous.hash===hash?previous:fail('conflict','Reference payload changed');
     if(await tx.legacyExists(req.reference))return fail('conflict','Legacy command exists; reconcile first');
     const accounts=await tx.accounts();
-    let plan,writes;
-    if(req.operation==='create'){
+    let plan,writes,command;
+    // Claude 的轉帳、分期、投資、海外手續費、成組刪除另行規劃（claude-direct-plans.cjs）。
+    const own=source==='claude'?await require('./claude-direct-plans.cjs').planClaude(req,tx,accounts,now):null;
+    if(own){
+     if(own.status!=='planned')return own;
+     ({writes,command}=own);
+    }else if(req.operation==='create'){
      plan=createPlan(req,accounts,await tx.categories(),now,source);
      if(plan.status!=='planned')return plan;
-     // 海外店家的手續費由 App 處理收件匣時加上；直寫不會加，所以 Claude 的直寫要擋下改走收件匣。
-     if(source==='claude'&&req.kind==='exp'){
-      const shops=new Set((await tx.overseasShops()||[]).map(s=>String(s).trim().toLowerCase()));
-      if(plan.rows.some(r=>shops.has(r.sh.trim().toLowerCase())))return fail('unsupported','Overseas merchant: use the inbox so the app adds the fee');
-     }
      const month=await tx.month(plan.month);
      if(plan.rows.some(r=>Object.hasOwn(month,r.id)))return fail('conflict','Record ID already exists');
      writes=plan.rows.map(row=>({month:plan.month,row}));
@@ -71,8 +71,8 @@ async function execute(store,owner,req,{attempts=3,now=Date.now(),source='chatgp
      if(source==='claude')plan.updated.ae=source;
      writes=[...(plan.tombstone?[{month:plan.oldMonth,row:plan.tombstone}]:[]),{month:plan.newMonth,row:plan.updated}];
     }
-    const result={status:'committed',hash,reference:req.reference,writes};
-    await tx.write(writes,result);
+    const result={status:'committed',hash,reference:req.reference,writes,...(command?{command:command.id}:{})};
+    await tx.write(writes,result,command);
     return result;
    });
    break;

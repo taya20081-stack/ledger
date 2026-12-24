@@ -1,7 +1,7 @@
 'use strict';
 // Claude 直接寫帳本：不必開 App。從標準輸入讀一份 JSON 請求，寫完回讀確認後才回 applied。
-// 只支援：單筆／多分類的支出與收入新增（帳戶幣別）、單筆修改與刪除。
-// 轉帳、週期、分期、投資、海外店家與換匯仍走收件匣。
+// 支援：支出／收入（含投資股數、海外手續費）、轉帳與換匯、分期、單筆／成組刪除、單筆與轉帳修改。
+// 週期、餘額調整、持股與設定類指令仍走收件匣。
 // reference 由呼叫端產生（claude_ 加 36 個十六進位字元）；結果不明時用同一個 reference 重跑，不會重複記帳。
 const {execute} = require('../connector/v4-direct-core.cjs');
 const {createRestStore} = require('../connector/v4-firestore-adapter.cjs');

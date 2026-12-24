@@ -54,8 +54,13 @@ python3 -c "import re;s=open('index.html',encoding='utf-8').read();open('/tmp/ap
 
 - `reference` 用 `claude_$(openssl rand -hex 18)` 產生；結果不明（`unconfirmed`、`committed_unverified`）時只能用同一個 `reference` 重跑，不可另送收件匣。
 - `edit`／`delete`：`{"operation":"edit","reference":…,"target":{"dt","tm","a","amount","id","t","c","s","n"},"changes":{"m":269}}`。
-- 支援：支出／收入的單筆與多分類新增（帳戶幣別）、單筆修改與刪除，限台灣時間當月前 1 個月到後 3 個月。
-- 仍走收件匣：轉帳、週期、分期、投資、海外店家（手續費由 App 加）、換匯、餘額調整。
+- 支出／收入：單筆與多分類新增（帳戶幣別）。投資買入在品項加 `"shares":股數`；股票賣出照收入記，名稱寫「代號 名稱 10股」。
+- 海外手續費：信用卡在海外店家清單消費自動加 1.5%；`"overseas":true` 強制加、`false` 不加。
+- 轉帳／換匯：`{"operation":"create","kind":"transfer","reference":…,"date","time","from":"<帳戶 id>","to":"<帳戶 id>","amount":3000,"fee":15}`；不同幣別加 `"toAmount"`。
+- 分期：`{"operation":"create","kind":"installment","reference":…,"date":"本次第一期日期","account","amount":每期金額,"count":總期數,"start":本次期數,"total":總額,"name","category","subcategory","merchant","project"}`。可寫範圍內的期數立即入帳，同時放一份收件匣指令；App 打開時補齊其餘期數並建立分期，不會重複。
+- 修改：單筆（同上）與轉帳（兩側一起改金額、日期、時間、名稱）。刪除：單筆、轉帳兩側、同一天的整組多分類。
+- 限台灣時間當月前 1 個月到後 3 個月。
+- 仍走收件匣（App 打開才生效）：週期、餘額調整、持股指令、改名／分類等設定。
 - 月度彙總 `sum/` 由 App 下次變動該月時重算，直寫當下不更新。
 
 ## Claude 收件匣（`users/{uid}/inbox/{id}`）
