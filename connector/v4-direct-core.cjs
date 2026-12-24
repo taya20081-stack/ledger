@@ -10,7 +10,7 @@ const day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite
 const time=v=>typeof v==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
 const str=(v,n)=>typeof v==='string'&&v.length<=n;
 const fail=(status,reason)=>({status,reason,verified:false});
-function createPlan(req,accounts,cats,now,source='chatgpt'){
+function createPlan(req,accounts,cats,now,source='chatgpt',extended=source==='claude'){
  const {kind,date,time:tm,reference,currency,items}=req;
  if(!['exp','inc'].includes(kind)||!day(date)||!time(tm)||!validId(reference)||!Array.isArray(items)||!items.length||items.length>150)return fail('invalid_entry','Invalid header');
  const scale=currency==='TWD'?1:100;
@@ -23,14 +23,16 @@ function createPlan(req,accounts,cats,now,source='chatgpt'){
   if(!q||typeof q!=='object')return fail('invalid_entry','Invalid item');
   const account=accounts.get(q.account||req.account),u=units(q.amount);
   if(!account||account.arch||account.cur!==currency||u===null||!str(q.name,80)||!q.name.trim()||!str(q.merchant??req.merchant??'',60)||!str(q.project??req.project??'',60)||!cats?.[kind]?.some(c=>c.n===q.category&&Array.isArray(c.subs)&&(c.subs.length?c.subs.includes(q.subcategory):q.subcategory==='')))return fail('invalid_entry','Invalid item or unsupported currency');
-  if(kind==='exp'&&q.category==='投資'&&source!=='claude')return fail('unsupported','Investment records require existing stock logic');
+  if(kind==='exp'&&q.category==='投資'&&!extended)return fail('unsupported','Investment records require existing stock logic');
   sum+=u;
   rows.push({id:split?id+'_'+i:id,a:account.id,t:kind==='exp'?'支出':'收入',c:q.category,s:q.subcategory,m:(kind==='exp'?-1:1)*u/scale,f:0,d:0,n:q.name,sh:q.merchant??req.merchant??'',dt:date,tm,p:q.project??req.project??'',ds:'',tg:source,w:'',k:'',g:split?id+'_split':'',o:now+i,u:now,...(split?{rv:1,inv:req.invoice||''}:{})});
  }
  if(sum!==total)return fail('invalid_entry','Item total mismatch');
  return {status:'planned',rows,month:date.slice(0,7)};
 }
-async function execute(store,owner,req,{attempts=3,now=Date.now(),source='chatgpt'}={}){
+// extended：轉帳、分期、投資、外幣、折扣等完整記帳能力（claude-direct-plans.cjs）。
+// Claude 預設開啟；ChatGPT 後端要傳 extended:true 才啟用，沒傳就維持原行為。
+async function execute(store,owner,req,{attempts=3,now=Date.now(),source='chatgpt',extended=source==='claude'}={}){
  if(!validId(owner)||!validId(req?.reference)||!['create','edit','delete'].includes(req.operation))return fail('invalid_request','Invalid request');
  const hash=digest(req);
  let receipt;
@@ -43,7 +45,7 @@ async function execute(store,owner,req,{attempts=3,now=Date.now(),source='chatgp
     const accounts=await tx.accounts();
     let plan,writes,command;
     // Claude 的轉帳、分期、投資、海外手續費、成組刪除另行規劃（claude-direct-plans.cjs）。
-    const own=source==='claude'?await require('./claude-direct-plans.cjs').planClaude(req,tx,accounts,now):null;
+    const own=extended?await require('./claude-direct-plans.cjs').planClaude(req,tx,accounts,now,source):null;
     if(own){
      if(own.status!=='planned')return own;
      ({writes,command}=own);
@@ -68,7 +70,7 @@ async function execute(store,owner,req,{attempts=3,now=Date.now(),source='chatgp
       const dest=await tx.month(plan.newMonth);
       if(Object.hasOwn(dest,plan.recordId))return fail('conflict','Destination ID exists');
      }
-     if(source==='claude')plan.updated.ae=source;
+     if(extended)plan.updated.ae=source;
      writes=[...(plan.tombstone?[{month:plan.oldMonth,row:plan.tombstone}]:[]),{month:plan.newMonth,row:plan.updated}];
     }
     const result={status:'committed',hash,reference:req.reference,writes,...(command?{command:command.id}:{})};

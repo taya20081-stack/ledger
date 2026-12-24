@@ -108,3 +108,44 @@ test('海外手續費：信用卡海外店家自動加 1.5%，整組刪除後回
   await run(s,entry(4,item(1000),{merchant:'淘寶',overseas:false}));
   assert.equal(twd(s),148000);
 });
+
+const worth=(s,id)=>live(s).filter(r=>r.a===id).reduce((t,r)=>t+(r.m+(r.f||0))*(r.xr||1),init[id]);
+
+test('外幣消費：帳戶只減原幣×匯率（含 1.5% 手續費）；缺匯率不寫',async()=>{
+  const s=fakeStore();
+  const req=entry(1,item(10000),{currency:'JPY',fxRate:0.2,merchant:'淘寶'});
+  assert.equal((await run(s,entry(2,item(10000),{currency:'JPY'}))).status,'invalid_entry');
+  assert.equal(live(s).length,0);
+  assert.equal((await run(s,req)).status,'applied');
+  assert.equal(Math.round(worth(s,'card')),-2030);
+});
+
+test('折扣明細：帳戶只減折後實付；整組刪除回到原值；合計不符不寫',async()=>{
+  const s=fakeStore();
+  const req={operation:'create',kind:'exp',reference:ref(1),date:'2026-12-24',time:'12:00',currency:'TWD',account:'cash',amount:80,
+    items:[item(100,{account:'cash'}),{account:'cash',amount:20,name:'折價券',discount:true}]};
+  assert.equal((await run(s,{...req,amount:90})).status,'invalid_entry');
+  assert.equal((await run(s,req)).status,'applied');
+  assert.equal(balance(s,'cash'),99920);
+  assert.equal(new Set(live(s).map(r=>r.g)).size,1);
+  assert.equal((await run(s,{operation:'delete',reference:ref(2),target:target(live(s)[0])},NOW+10)).status,'applied');
+  assert.equal(balance(s,'cash'),100000);
+});
+
+test('改分類與帳戶：總資產不變，金額只換帳戶；跨幣別帳戶拒絕',async()=>{
+  const s=fakeStore();
+  await run(s,entry(1,item(300,{account:'cash'})));
+  const change=(n,changes)=>run(s,{operation:'edit',reference:ref(n),target:target(live(s)[0]),changes},NOW+n);
+  assert.equal((await change(2,{a:'bank',c:'個人支出',s:'手續費'})).status,'applied');
+  assert.equal(balance(s,'cash'),100000);assert.equal(balance(s,'bank'),49700);assert.equal(twd(s),149700);
+  assert.equal((await change(3,{a:'usd'})).status,'unsupported');
+  assert.equal((await change(4,{c:'沒有'})).status,'invalid_edit');
+  assert.equal(twd(s),149700);
+});
+
+test('ChatGPT 預設行為不變，extended 才能轉帳',async()=>{
+  const s=fakeStore(),go=extended=>execute(s,'owner',transfer(1),{now:NOW,source:'chatgpt',extended});
+  assert.equal((await go(false)).status,'invalid_entry');
+  assert.equal((await go(true)).status,'applied');
+  assert.ok(live(s).every(r=>r.tg==='chatgpt'));
+});
