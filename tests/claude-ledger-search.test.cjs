@@ -60,10 +60,12 @@ test('Claude reads the category catalog without a date and only touches kv/botin
       cats:{stringValue:JSON.stringify({exp:[{n:'飲食',subs:['早餐','午餐']}],inc:[{n:'薪資',subs:['本薪']}]})},
       accts:{stringValue:JSON.stringify([{id:'a1',name:'現金',cur:'TWD',grp:'cash'}])},
       projs:{stringValue:JSON.stringify([{n:'BMB-0830',done:false}])},
+      inboxRejected:{mapValue:{fields:{k1:{stringValue:'{"id":"old","at":1}'},k2:{stringValue:'{"id":"new","at":2}'}}}},
     }});
   });
   assert.deepEqual(paths,['/kv/botinfo']);
   assert.deepEqual(result.catalog.projects,[{n:'BMB-0830',done:false}]);
+  assert.deepEqual(result.rejected.map(r=>r.id),['new','old']);
   assert.equal(result.status,'found');
   assert.deepEqual(result.catalog.expense,[{n:'飲食',subs:['早餐','午餐']}]);
   assert.deepEqual(result.catalog.income,[{n:'薪資',subs:['本薪']}]);
