@@ -2112,3 +2112,26 @@ test('rename_all：缺欄位或新舊相同會被拒絕保留', async () => {
     assert.equal(doc.ref.deletes, 0);
   }
 });
+
+test('被拒指令寫進 inboxRejected（含原因、不含金額），帳本總資產不變',async()=>{
+  const f=fixture();
+  const rows=[
+    {id:'G_0',g:'G_g',n:'ETF',m:-207,a:'cash',t:'支出',dt:'2026-12-24',tm:'13:30',o:1},
+    {id:'G_1',g:'G_g',n:'',m:-1,a:'cash',t:'支出',dt:'2026-12-24',tm:'13:30',o:2}];
+  f.S.recs.push(...rows);rows.forEach(r=>f.S.byId.set(r.id,r));f.D.live=[...rows];
+  const writes=[];
+  f.context.window.APP_VER='v0';
+  f.Cloud.base=()=>({collection:()=>({doc:()=>({set:async v=>{writes.push(v)}})})});
+  const total=()=>f.S.recs.filter(r=>!r.x).reduce((t,r)=>t+r.m,0);
+  const before=total();
+  const bad=command({kind:'edit',gid:'G_g',amt:712},'edit-gid-amt');
+  await process(f,bad);
+  assert.equal(bad.data()._ledgerInbox.state,'invalid');
+  const sent=writes.filter(w=>w.inboxRejected);
+  assert.equal(sent.length,1);
+  const [raw]=Object.values(sent[0].inboxRejected);
+  const row=JSON.parse(raw);
+  assert.deepEqual([row.id,row.kind,row.gid,row.why,row.ver],['edit-gid-amt','edit','G_g','多類別整筆不能直接改金額或類別','v0']);
+  assert.ok(!raw.includes('712'));
+  assert.equal(total(),before);
+});

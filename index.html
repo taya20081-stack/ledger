@@ -1228,7 +1228,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.88';
+window.APP_VER='v5.0.89';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -5111,7 +5111,7 @@ function processInbox(docs){
           await finishInbox(db,uid,doc.ref,session);
         }else{
           rememberInboxWhy(doc.id,result);
-          await updateInboxClaim(db,doc.ref,token,'invalid');
+          if(await updateInboxClaim(db,doc.ref,token,'invalid')==='invalid')rememberInboxRejected(claim.doc,result);
           Cloud.inboxErr='收件匣指令資料有誤，已保留供核對';
         }
       }catch(error){
@@ -5125,6 +5125,17 @@ function processInbox(docs){
       }
     }
   }).catch(()=>{Cloud.inboxErr='收件匣處理未完成，已保留指令供核對'}).finally(()=>{if(typeof refreshInboxUI==="function")refreshInboxUI()});
+}
+
+/* 被拒指令回條：kv/botinfo 的 inboxRejected，作法同 inboxDone。待處理清單只列 40 筆，舊的無效指令會把新的擠掉，
+   所以另外留最近被拒的原因給機器人查；不含金額，畫面不顯示。 */
+function rememberInboxRejected(doc,why){
+  try{const x=doc.data()||{},{from,...row}=inboxDoneInfo(doc);
+    if(x.rid!=null)row.rid=String(x.rid).slice(0,200);if(x.gid!=null)row.gid=String(x.gid).slice(0,200);
+    row.why=why&&why!=='invalid'?why:inboxInvalidReason(x)||'驗證未通過';
+    const slot=[...row.id].reduce((h,c)=>(h*31+c.charCodeAt(0))%200,0);
+    Cloud.base().collection('kv').doc('botinfo').set({inboxRejected:{['k'+slot]:JSON.stringify({...row,at:Date.now(),ver:window.APP_VER})}},{merge:true}).catch(()=>{});
+  }catch(e){}
 }
 
 async function claimInbox(db,ref,token){

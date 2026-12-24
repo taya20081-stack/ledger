@@ -44,6 +44,9 @@ function readableMonths(now) {
   });
 }
 
+// App 寫在 kv/botinfo 的回條欄位（inboxDone／inboxRejected），新的在前。
+const receipts = field => Object.values(field?.mapValue?.fields??{}).map(v=>JSON.parse(v.stringValue)).sort((a,b)=>b.at-a.at);
+
 async function readLedger(args, env, request = globalThis.fetch, now = Date.now()) {
   // 分類清單模式：{"catalog":true}。讀 kv/botinfo（App 同步的支出／收入分類與子類別、帳戶），不需日期、不受月份視窗限制。
   const catalogOnly = args && typeof args === 'object' && !Array.isArray(args) && args.catalog === true &&
@@ -113,7 +116,7 @@ async function readLedger(args, env, request = globalThis.fetch, now = Date.now(
     const cats = JSON.parse(catalog.cats?.stringValue??'{}');
     // app：App 最後一次看收件匣的版本、時間與尚未完成的指令（不在 pending 且 at 晚於送出時間＝已處理）。
     return {status:'found',verified:true,app:JSON.parse(catalog.inbox?.stringValue??'null'),
-      done:Object.values(catalog.inboxDone?.mapValue?.fields??{}).map(v=>JSON.parse(v.stringValue)).sort((a,b)=>b.at-a.at),catalog:{
+      done:receipts(catalog.inboxDone),rejected:receipts(catalog.inboxRejected).slice(0,20),catalog:{
       expense:cats.exp??[],income:cats.inc??[],
       accounts:JSON.parse(catalog.accts?.stringValue??'[]'),
       projects:JSON.parse(catalog.projs?.stringValue??'[]'),
