@@ -1228,7 +1228,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.89';
+window.APP_VER='v5.0.90';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4277,10 +4277,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     const onErr=e=>{this.state='error';this.err=e.code==='permission-denied'?'沒有權限：請確認 Firestore 規則已發布':String(e.message||e);refreshCloudUI()};
     this.unsub.push(this.base().collection('kv').onSnapshot(snap=>{
       const changed=[];
-      snap.docChanges().forEach(ch=>{if(ch.type==='removed'||ch.doc.metadata.hasPendingWrites)return;const d=ch.doc.data();this.remoteKV[ch.doc.id]=d.u||0;
-        if(ch.doc.id===BK_META){this.bkMeta=d;bkRefresh();return}
-        if(!SYNC_KV.includes(ch.doc.id))return;
-        if((S.kvu[ch.doc.id]||0)<(d.u||0)){applyKV(ch.doc.id,d);changed.push(ch.doc.id)}});
+      snap.docChanges().forEach(ch=>{if(ch.type!=='removed')this.applyKvDoc(ch.doc,changed)});
       if(!this.firstK){this.firstK=true;this.maybeReconcile()}
       if(changed.length){recompute();scheduleRender();if(changed.includes('settings'))ntfLater()}
       this.touch(snap);
@@ -4297,6 +4294,31 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     const inboxTimer=setInterval(()=>{if(document.visibilityState==='visible'&&this.decided)this.pollInbox()},60000);
     this.unsub.push(()=>clearInterval(inboxTimer));
     this.listenMonths(onErr);
+  },
+  applyKvDoc(doc,changed){
+    if(doc.metadata.hasPendingWrites)return;
+    const d=doc.data();this.remoteKV[doc.id]=d.u||0;
+    if(doc.id===BK_META){this.bkMeta=d;bkRefresh();return}
+    if(!SYNC_KV.includes(doc.id))return;
+    if((S.kvu[doc.id]||0)<(d.u||0)){applyKV(doc.id,d);changed.push(doc.id)}
+  },
+  /* 下拉同步（已完成首次對帳時）：只向伺服器讀近幾個月與設定，不重抓整本帳；更早月份仍由既有監聽器接收。 */
+  async pullRefresh(){
+    const user=this.user,db=this.db,queue=this.q;
+    const current=()=>this.user===user&&this.db===db&&this.q===queue&&this.decided&&!this.deleting;
+    if(!current())throw new Error('尚未完成首次同步');
+    const today=TODAY(),y=+today.slice(0,4),m=+today.slice(5,7),view=S.view==='home'&&!S.stack?.length?(S.day||'').slice(0,7):'';
+    const near=[-2,-1,0,1].map(k=>{const d=new Date(Date.UTC(y,m-1+k,1));return d.toISOString().slice(0,7)});
+    const months=[...new Set([...near,view].filter(x=>/^\d{4}-\d{2}$/.test(x)))];
+    const col=this.base().collection(MCOL),server={source:'server'};
+    const [kv,...snaps]=await Promise.all([this.base().collection('kv').get(server),...months.map(x=>col.doc(x).get(server))]);
+    if(!current())throw new Error('同步已重新啟動');
+    const changed=[];kv.forEach(doc=>this.applyKvDoc(doc,changed));
+    const rows=this.readMonthRows(snaps.filter(x=>x.exists));
+    if(rows.length)await this.queueIncomingRows(rows);
+    if(this.localReadError)throw new Error('同步資料存到此裝置失敗');
+    if(changed.length){recompute();scheduleRender();if(changed.includes('settings'))ntfLater()}
+    this.lastSync=Date.now();refreshCloudUI();this.drain();this.pollInbox();
   },
   readMonthRows(docs){
     const incoming=[];
@@ -7475,7 +7497,15 @@ document.addEventListener('touchcancel',daySwipeEnd,{passive:true});
   if(dy<-10||dx>dy*0.6&&dx>16){P=null;return}if(window.scrollY>0){P=null;return}const ok=dy>=90&&dx<dy*0.5;if(ok!==P.ok){P.ok=ok;if(ok)hint('放開即同步',0,0);else{clearTimeout(ht);const el=document.getElementById('pull-sync');if(el)el.classList.remove('on')}}},{passive:true});
  const end=()=>{const d=P;P=null;if(!d||!d.ok||busy){if(!busy){clearTimeout(ht);const el=document.getElementById('pull-sync');if(el)el.classList.remove('on')}return}
   if(!window.Cloud||!Cloud.user||!Cloud.available()){hint('尚未登入雲端',1,1800);return}
-  busy=true;hint('同步中…',0,0);Cloud.err='';Cloud.start();
+  busy=true;hint('同步中…',0,0);
+  if(Cloud.decided&&Cloud.state!=='error'){
+   let to;const late=new Promise((_,no)=>{to=setTimeout(()=>no('timeout'),10000)});
+   Promise.race([Cloud.pullRefresh(),late]).then(()=>hint('已同步 '+hhmm(),0,1800),e=>{
+    if(e==='timeout'){hint('同步逾時：網路較慢，仍在背景進行',1,4500);return}
+    hint('同步失敗：'+(e?.message||e)+'（重新連線中）',1,3500);Cloud.err='';Cloud.start()}).finally(()=>{clearTimeout(to);busy=false});
+   return}
+  // 尚未完成首次同步時，重啟會丟掉已下載的進度；只有出錯或卡超過 30 秒才重新連線
+  if(Cloud.state==='error'||!Cloud.startedAt||Date.now()-Cloud.startedAt>30000){Cloud.err='';Cloud.start()}
   const t0=Date.now(),iv=setInterval(()=>{const st=Cloud.state,el=Date.now()-t0;
    if(el<900)return;
    if(st==='ok'||st==='error'||el>10000){clearInterval(iv);busy=false;
