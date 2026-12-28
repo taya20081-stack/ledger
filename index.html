@@ -1222,13 +1222,29 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 .row .s.record-meta-pairs>span{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;grid-column:auto}
 .row:has(.record-meta-pairs){grid-template-columns:48px minmax(0,1fr) auto;column-gap:14px;padding-inline:4px;align-items:center}
 .row:has(.record-meta-pairs) .t{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+/* 觸控目標至少 44×44（觸控裝置） */
+@media (pointer:coarse){
+#app .btn.sm,#app .chip,#app .seg>button,#app .mtabs button,#app .grph,#app .acct-period-btn,#app .catrow .btns button,#app select.in,#app [data-act="proj-budget"],
+.sheet .mtabs button,.sheet .seg>button,.sheet .btn.sm,.sheet select.cursel{min-height:44px}
+#app .btn.sm,#app .seg>button,#app .mtabs button,.sheet .mtabs button,.sheet .seg>button,.sheet .btn.sm,#app .ibtn,#app .catrow .badge{min-width:44px}
+#app .ibtn,#app .catrow .badge{min-height:44px}
+#app details>summary.lbl{display:list-item;line-height:44px}
+#app .catcard.catrow{gap:0}
+#app .catrow-main{padding-left:4px}
+#app .catcard.catrow{margin-inline:-10px}
+#app .catrow .btns button{padding-inline:0}
+#app .catrow-main .hint{white-space:nowrap;letter-spacing:0;font-size:var(--fs-xs)}
+#app .toolbar.sx{gap:2px}
+#app .toolbar.sx .seg{padding:0;gap:0;border:0}
+#app .toolbar.sx .seg>button{padding-inline:0}
+}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.90';
+window.APP_VER='v5.0.91';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
