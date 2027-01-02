@@ -1244,7 +1244,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.91';
+window.APP_VER='v5.0.92';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -4387,6 +4387,7 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     let failed=false;
     try{
       const n=await applyRemoteRecs(batch,false,current);
+      if(n)this.localReceivedNew=true;
       if(!current())return;
       for(const x of batch)if(rows.get(x.id)===x)rows.delete(x.id);
       this.localReadError=false;
@@ -4401,6 +4402,8 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
         if(!failed&&rows.size)this.flushIncomingRows();
         else if(!failed){
           this.inboxReceiveReady?.();
+          // 首次對帳完成後才檢查：此時刪除標記都到齊，不會把刪掉的加值又補回來。
+          if(this.localReceivedNew&&this.decided){this.localReceivedNew=false;this.autoloadAfterSync?.()}
           if(this.inboxWakeAfterReceive){
             this.inboxWakeAfterReceive=false;
             if(this.decided)this.pollInbox();
@@ -4525,10 +4528,12 @@ const Cloud={cfg:null,user:null,db:null,auth:null,state:'off',err:'',unsub:[],fi
     if(mode!=='cloud')this.track([this.base().collection('kv').doc('botinfo').set(botInfo(),{merge:true})]);
     this.state='ok';recompute();render(true);bkAutoSoon();refreshCloudUI();this.backfillSum();
     unifyShops().catch(onActionError);
+    this.autoloadAfterSync?.();
     if(push.length&&mode!=='cloud')toast('已排入雲端上傳 '+push.length.toLocaleString()+' 筆');
     this.pollInbox();
   },
-  stop(){this.inboxWakeAfterReceive=false;this.inboxReceiveReady?.();clearTimeout(this.localReceiveTimer);clearTimeout(this.localReconcileTimer);this.localIncoming=new Map();this.localReceiveBusy=false;this.localReadError=false;this.localReconcileMode=null;this.localCloudReplaced=false;this.unsub.forEach(f=>{try{f()}catch(e){}});this.unsub=[];this.wakeRead=null;this.wakeAt=0;this.inboxOk=0;this.inboxConnectionError=false;this.inboxReadDenied=false;this.inboxWriteDenied='';this.inboxStorageBlocked=false;this.inboxErr='';this.inboxSplits=[];this.inboxInvalid=[]},
+  autoloadAfterSync(){autoloadSoon()},
+  stop(){this.localReceivedNew=false;this.inboxWakeAfterReceive=false;this.inboxReceiveReady?.();clearTimeout(this.localReceiveTimer);clearTimeout(this.localReconcileTimer);this.localIncoming=new Map();this.localReceiveBusy=false;this.localReadError=false;this.localReconcileMode=null;this.localCloudReplaced=false;this.unsub.forEach(f=>{try{f()}catch(e){}});this.unsub=[];this.wakeRead=null;this.wakeAt=0;this.inboxOk=0;this.inboxConnectionError=false;this.inboxReadDenied=false;this.inboxWriteDenied='';this.inboxStorageBlocked=false;this.inboxErr='';this.inboxSplits=[];this.inboxInvalid=[]},
   pushRecs(list){
     if(!this.user||!this.decided||!list.length)return;
     const call=++this.qCall;let size=0;
@@ -7558,7 +7563,7 @@ async function runAutoload(){
     mine.sort(alSort);
     for(const r of mine){bal+=val(r);
       const ex=exist.get(r.id)||[];let n=0;for(const e of ex){if(!e.x)bal+=val(e);n=Math.max(n,+e.id.split('_').pop()+1)}
-      const pre='al_'+a.id+'_'+r.id+'_';if(S.byId.get(pre+n)?.x||n===0&&S.byId.get(pre+'0_o')?.x)continue;   // 使用者刪過這次加值 → 尊重
+      const pre='al_'+a.id+'_'+r.id+'_';if(ex.length&&ex.every(e=>e.x)||n===0&&S.byId.get(pre+'0_o')?.x)continue;   // 使用者刪過這次加值 → 尊重
       if(val(r)>=0||bal>=al.thr)continue;
       const times=Math.min(20,Math.ceil((al.thr-bal)/al.amt));   // 一次扣款需要加值幾次，合併成一筆轉帳（例：不足 1,000 ＝ 一筆 1,000，而非兩筆 500）
       if(times>0){const tot=al.amt*times;const id='al_'+a.id+'_'+r.id+'_'+n;const k='alk_'+a.id+'_'+r.id+'_'+n;
@@ -7571,8 +7576,10 @@ async function runAutoload(){
   alBusy=true;try{await mutate(add)}finally{alBusy=false}
   toast('已自動加值 '+add.length/2+' 次');return add.length/2;
 }
+/* 雲端同步收進來的記錄不經 mutate（例如 Claude 直寫），同步完成後要另外檢查自動加值 */
+function autoloadSoon(){if(!S.accts.some(alActive))return;clearTimeout(alTimer);alTimer=setTimeout(()=>runAutoload().then(n=>{if(n)render(true)}).catch(onActionError),250)}
 const _mutateAL=mutate;
-mutate=async function(add=[],del=[],...options){await _mutateAL(add,del,...options);if(!alBusy&&S.accts.some(alActive)){clearTimeout(alTimer);alTimer=setTimeout(()=>runAutoload().then(n=>{if(n)render(true)}).catch(onActionError),250)}};
+mutate=async function(add=[],del=[],...options){await _mutateAL(add,del,...options);if(!alBusy)autoloadSoon()};
 function alFields(a){const al=a.al||{};const on=alActive(a);const opts=S.accts.filter(x=>x.id!==a.id&&!x.arch).map(x=>`<option value="${x.id}" ${al.from===x.id?'selected':''}>${esc(x.name)}</option>`).join('');
   return`<div class="card stack" id="al-card" style="gap:8px;margin-top:0${alAllowed(a)?'':';display:none'}"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="al-on" ${on?'checked':''}> <b>自動加值</b><span class="hint">（悠遊卡、一卡通等）</span></label>
   <div class="grid3"><label class="field"><span>餘額低於</span><input class="in num" id="al-thr" inputmode="decimal" value="${al.thr??100}"></label><label class="field"><span>自動加值</span><input class="in num" id="al-amt" inputmode="decimal" value="${al.amt??500}"></label><label class="field"><span>扣款帳戶</span><select class="in" id="al-from"><option value="">選擇</option>${opts}</select></label></div>

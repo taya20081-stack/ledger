@@ -51,7 +51,7 @@ function fixture(local=[], choices={}) {
     return batch;
   };
   const timers=[];
-  const context={setTimeout:f=>{timers.push(f);return f},clearTimeout:f=>{const i=timers.indexOf(f);if(i>=0)timers.splice(i,1)},replaceFromCloud,navigator:{onLine:true},S,D,Date,Map,Set,Promise,TODAY:()=> '2026-12-03',SYNC_KV:[],applyRemoteRecs,refreshCloudUI(){},scheduleRender(){},
+  const context={setTimeout:f=>{timers.push(f);return f},clearTimeout:f=>{const i=timers.indexOf(f);if(i>=0)timers.splice(i,1)},replaceFromCloud,navigator:{onLine:true},S,D,Date,Map,Set,Promise,TODAY:()=> '2026-12-03',SYNC_KV:[],applyRemoteRecs,refreshCloudUI(){},scheduleRender(){},autoloadSoon(){},
     $:()=>null,askSyncMode:(localN,cloudN)=>{options.push([localN,cloudN]);return choices.pick.promise},
     recompute(){D.live=S.recs.filter(r=>!r.x)},render(){},bkAutoSoon(){},async unifyShops(){},onActionError(){},toast(){},botInfo(){return {}},
     showBusy(){},hideBusy(){},defaultCats(){return {}}, DB:{clear:()=>choices.clear?.promise,putKV:async()=>{}}};
