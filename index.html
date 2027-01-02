@@ -1244,7 +1244,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-t);outline-off
 <div id="app"></div>
 <script>
 window.FIREBASE_CONFIG={"apiKey":"AIzaSyBJXlXSuctjCBbOifJX8DpewQ869cEcLxo","authDomain":"money-app-54e0d.firebaseapp.com","projectId":"money-app-54e0d","storageBucket":"money-app-54e0d.firebasestorage.app","messagingSenderId":"19895742426","appId":"1:19895742426:web:0a4d66e6621155a7abdae3"};
-window.APP_VER='v5.0.92';
+window.APP_VER='v5.0.93';
 'use strict';
 /* ================= utilities ================= */
 const p2=n=>String(n).padStart(2,'0');
@@ -7565,8 +7565,10 @@ async function runAutoload(){
       const ex=exist.get(r.id)||[];let n=0;for(const e of ex){if(!e.x)bal+=val(e);n=Math.max(n,+e.id.split('_').pop()+1)}
       const pre='al_'+a.id+'_'+r.id+'_';if(ex.length&&ex.every(e=>e.x)||n===0&&S.byId.get(pre+'0_o')?.x)continue;   // 使用者刪過這次加值 → 尊重
       if(val(r)>=0||bal>=al.thr)continue;
-      const times=Math.min(20,Math.ceil((al.thr-bal)/al.amt));   // 一次扣款需要加值幾次，合併成一筆轉帳（例：不足 1,000 ＝ 一筆 1,000，而非兩筆 500）
-      if(times>0){const tot=al.amt*times;const id='al_'+a.id+'_'+r.id+'_'+n;const k='alk_'+a.id+'_'+r.id+'_'+n;
+      // LINE Pay 實際扣款方式：餘額不足時先補差額，補完仍低於門檻再按加值金額儲值。
+      const gap=/line\s*pay/i.test(a.name||'')&&bal<0?-bal:0;
+      const times=Math.max(0,Math.min(20,Math.ceil((al.thr-bal-gap)/al.amt)));   // 一次扣款需要加值幾次，合併成一筆轉帳（例：不足 1,000 ＝ 一筆 1,000，而非兩筆 500）
+      if(gap+times*al.amt>0){const tot=gap+al.amt*times;const id='al_'+a.id+'_'+r.id+'_'+n;const k='alk_'+a.id+'_'+r.id+'_'+n;
         const from=D.acct.get(al.from);const sub=a.grp==='信用卡'?'信用卡繳款':'轉帳';
         const base={dt:r.dt,tm:r.tm||'00:00',o:(r.o||0)+0.5,n:'自動加值',sh:'',p:'',ds:'',tg:'autoload',w:'',f:0,d:0,g:''};
         add.push({...base,id:id+'_o',a:from.id,t:'轉出',c:'轉帳',s:sub,m:-tot,k},{...base,id,a:a.id,t:'轉入',c:'轉帳',s:sub,m:tot,k,o:base.o+0.1});

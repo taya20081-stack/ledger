@@ -11,8 +11,8 @@ const code = cut('let alBusy=false', 'function alFields') + '\nconst Cloud={' +
   cut('  autoloadAfterSync(){', '  stop(){') + '};';
 
 // 測試用假資料
-function device({decided = true} = {}) {
-  const accts = [{id: 'w', grp: '電子支付', init: 255, al: {on: true, thr: 100, amt: 300, from: 'bank', since: '2026-11-11'}},
+function device({decided = true, name = '儲值帳戶'} = {}) {
+  const accts = [{id: 'w', name, grp: '電子支付', init: 255, al: {on: true, thr: 100, amt: 300, from: 'bank', since: '2026-11-11'}},
     {id: 'bank', grp: '銀行', init: 10000}];
   const S = {accts, recs: [], byId: new Map()};
   const D = {acct: new Map(accts.map(a => [a.id, a]))};
@@ -66,4 +66,23 @@ test('首次對帳完成前不加值', async () => {
   const d = device({decided: false});
   await d.sync([expense()]);
   assert.equal(d.topups().length, 0);
+});
+
+test('LINE Pay 先補差額再儲值，總資產守恆', async () => {
+  const d = device({name: 'Line Pay Money'});
+  await d.sync([expense()]);
+  assert.equal(d.topups().length, 2);
+  assert.equal(d.bal('w'), 300);
+  assert.equal(d.bal('bank'), 10000 - 714);
+  assert.equal(d.total(), 10255 - 669);
+  await d.sync([expense({u: 9})]);
+  assert.equal(d.total(), 10255 - 669);
+  assert.equal(d.bal('w'), 300);
+});
+
+test('LINE Pay 餘額未透支時照舊按加值金額', async () => {
+  const d = device({name: 'LINE Pay Money'});
+  await d.sync([expense({m: -200})]);
+  assert.equal(d.bal('w'), 355);
+  assert.equal(d.total(), 10255 - 200);
 });
